@@ -1,6 +1,6 @@
 # Backlog
 
-Asked for, not built, in no order.
+Asked for, not built, in no order. What is planned for which week is in `ROADMAP.md`.
 
 - **German, what is left.** The window is in German, and so are the experts that come with the
   editor. What the app itself reports is still English: error messages about files, providers and

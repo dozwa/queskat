@@ -1,0 +1,41 @@
+# Roadmap
+
+One epic a week, in the order of what matters most to those who use the editor now. The dates
+and the state of each epic are on the [project board](https://github.com/users/dozwa/projects/2)
+(fields "Start date", "Target date", "Priority" and "Size"); this page says why the order is
+what it is. Laid out on 2026-11-29.
+
+| Week | Epic | Relevance | Effort | Issues |
+|---|---|---|---|---|
+| 30 Nov – 6 Dec 2026 | #61 Alpha 0.2.1: what is on `dev` is tried in the app's own window and released | P0 | L | #60, the whole Dev column |
+| 7 – 13 Dec 2026 | #62 Updates that install themselves | P0 | M | #33, #38, #25 |
+| 14 – 20 Dec 2026 | #63 Usage figures switched on, with the server, the key and the legal texts | P1 | L | #15, #28, #14 |
+| 21 – 27 Dec 2026 | #64 Colour schemes | P2 | S | #40 |
+| 28 Dec 2026 – 3 Jan 2027 | #65 AI use outside the editor, finished | P1 | M | #4 |
+| 4 – 10 Jan 2027 | #66 Projects of several files, finished | P1 | M | #26 |
+| 11 – 17 Jan 2027 | #67 German throughout | P2 | M | none besides the epic |
+| 18 – 24 Jan 2027 | #68 A second brain, first step | P2 | L | #49 |
+
+Relevance: P0 is what testers wait for now, P1 is what the editor's purpose needs, P2 is what
+makes it better. Effort: XS to XL, where M is about a week for one person with the AI.
+
+## Why this order
+
+- **The release first.** More than forty finished issues are in no release. Nothing new is
+  worth more to a tester than what is built already.
+- **Updates next**, because every release after it is cheap for testers only if the editor
+  fetches it. The key pair must be in 0.2.1 already, so it is the first step of the first week.
+- **Usage figures third**: it is the only way to learn who uses what, and most of its work is
+  the maintainer's outside this repository, so it can run beside the trial of the updates.
+- **The small epic in the short week.** Colour schemes are of lower relevance than the two
+  after them, but small, and the two after them need testers who answer.
+- **Then the two half-built parts of the editor's purpose**: outside AI use, and projects.
+
+## Not in a week yet
+
+| Issue | Relevance | Effort | Why not yet |
+|---|---|---|---|
+| #3 Mermaid diagrams | P2 | M | an investigation first: a robust way to export them |
+| #2 LaTeX support | P2 | L | what it should cover is not decided |
+| #1 Working together from a shared folder | P2 | XL | an investigation; changes how a project is saved |
+| #27 AI as a service with accounts | P2 | XL | our server would see manuscripts: a decision before any work |

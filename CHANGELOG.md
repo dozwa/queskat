@@ -611,6 +611,8 @@ Nothing yet.
   marked text must also be listed in the disclosure. (#37)
 - The tests of the editor wait for the editor's last timer before the test window goes, so a
   run on a slow computer no longer fails with every test passed.
+- `ROADMAP.md`: one epic a week until the end of January 2027, with the reasons for the order;
+  priority, size and dates of each issue are on the project board. (#61 to #68)
 
 ### 0.1.0, alpha (2026-11-24)
 
