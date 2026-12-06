@@ -13,7 +13,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-##### Added
+Nothing yet.
+
+## Releases
+
+### 0.2.3, alpha (2026-12-06)
+
+###### Added
 
 - **Commit, pull and push from the editor**, for a document that lies in a git repository,
   markdown or LaTeX, with any server (GitHub, GitLab, your own) or none. "Sync…" in the head of
@@ -119,7 +125,7 @@ to a new heading with its version and date; the release workflow does that (see 
   changes the author chooses: compare the two texts, take the file's (their own is then kept as a
   saved state), or keep theirs. Until they have chosen nothing is saved, by hand or by itself. (#2)
 
-##### Changed
+###### Changed
 
 - **Experts ask the author no questions.** A report had "Questions for the author", which could
   be answered into the briefing. Experts now give problems and observations only; questions are
@@ -135,8 +141,6 @@ to a new heading with its version and date; the release workflow does that (see 
 
 - **A file that is not UTF-8 is refused in words.** The editor says that it does not open such a
   file and why, instead of a system error. (#2)
-
-## Releases
 
 ### 0.2.2, alpha (2026-12-02)
 
