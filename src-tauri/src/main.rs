@@ -685,6 +685,12 @@ fn figures(editor: State<Editor>, text: String) -> queskat_core::words::Figures 
     queskat_core::words::figures(&text, editor.format())
 }
 
+/// The document's sections by their headings, each with its lines: what a review can be asked of.
+#[tauri::command]
+fn sections(editor: State<Editor>, text: String) -> Vec<queskat_core::part::Section> {
+    queskat_core::part::sections(&text, editor.format())
+}
+
 /// How the open document would name a picture the author chose.
 #[tauri::command]
 fn picture(editor: State<Editor>, path: String) -> Result<queskat_app::picture::Picture, String> {
@@ -1064,6 +1070,9 @@ struct AskInput {
     /// What the author set of a report's form for this one question.
     #[serde(default)]
     form: queskat_core::report::FormChoice,
+    /// The part of the document to review, where the author marked one.
+    #[serde(default)]
+    part: Option<queskat_core::part::Part>,
 }
 
 #[derive(Serialize)]
@@ -1101,7 +1110,16 @@ async fn ask(app: tauri::AppHandle, editor: State<'_, Editor>, input: AskInput, 
     );
     let document_text = input.document_text.clone();
     editor.counted.lock().unwrap().request(&settings.backend, &settings.model);
-    let ask = Ask { text: input.text, reply_to: input.reply_to, persona: input.persona, document_text: input.document_text, model: settings.model, command, form: input.form };
+    let ask = Ask {
+        text: input.text,
+        reply_to: input.reply_to,
+        persona: input.persona,
+        document_text: input.document_text,
+        model: settings.model,
+        command,
+        form: input.form,
+        part: input.part,
+    };
     let outcome = session
         .ask(backend.as_ref(), ask, &mut |event| {
             let _ = on_event.send(match event {
@@ -1613,6 +1631,7 @@ fn main() {
             move_document,
             pictures_to_move,
             count_selection,
+            sections,
             figures,
             ask,
             stop_answer,

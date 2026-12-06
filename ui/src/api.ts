@@ -112,6 +112,8 @@ export type TurnRow = {
   who: string
   /** The answer as a report of single points, where it is one; `use` then follows from the points. */
   report: Report | null
+  /** The part of the document the review covers, where it was not asked of the whole. */
+  part?: Part | null
 }
 
 /** What the author says became of a point of a report: taken up, solved another way, not taken up. */
@@ -140,6 +142,11 @@ export type Report = {
   rest: string
   counts: { problems: number; observations: number; adopted: number; adapted: number; rejected: number; open: number }
 }
+/** A section of the document as its heading opens it, with the lines it runs over (counted from 1); it holds its subsections. */
+export type Section = { title: string; level: number; from: number; to: number }
+/** The part of the document a review is asked of: its lines, the headings of the sections marked (none for a selection), and whether the AI is given it alone. */
+export type Part = { ranges: [number, number][]; sections: string[]; alone: boolean }
+
 /** What is set of a report's form for one question; what is absent is as the settings say. */
 export type FormChoice = { extent?: Preferences['reportExtent']; threshold?: Preferences['reportThreshold']; detail?: Preferences['reportDetail'] }
 
@@ -551,6 +558,8 @@ export const api = {
   countSelection: (text: string, from: number, to: number) => invoke<Counted>('count_selection', { text, from, to }),
   /** The detail behind the count of words: the sections with their words, and how many pictures, tables, cited sources and footnotes. */
   figures: (text: string) => invoke<Figures>('figures', { text }),
+  /** The document's sections by their headings, each with its lines. */
+  sections: (text: string) => invoke<Section[]>('sections', { text }),
   picturesToMove: (target: string, text: string) => invoke<PicturesToMove>('pictures_to_move', { target, text }),
   moveDocument: (target: string, text: string, pictures?: 'copy' | 'leave') => invoke<Opened>('move_document', { target, text, pictures: pictures ?? null }),
   /** Saves; returns the AI text found in what changed since the last save, now logged. Writes nothing over a file that was changed outside the editor. */
@@ -652,7 +661,7 @@ export const api = {
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
-  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice }, onEvent: (event: AskEvent) => void) => {
+  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part }, onEvent: (event: AskEvent) => void) => {
     const channel = new Channel<AskEvent>()
     channel.onmessage = onEvent
     return invoke<AskResult>('ask', { input, onEvent: channel })

@@ -175,6 +175,8 @@ pub struct TurnRow {
     pub who: String,
     /// The answer as a report of single points, where it is one; `use` then follows from the points.
     pub report: Option<ReportView>,
+    /// The part of the document the review covers, where it was not asked of the whole.
+    pub part: Option<queskat_core::part::Part>,
 }
 
 /// One point of a report with what the author said became of it.
@@ -1980,6 +1982,7 @@ impl Session {
             .iter()
             .map(|t| TurnRow {
                 report: report_of(t),
+                part: queskat_core::turn::part_of(t.prompt),
                 id: t.prompt.id.clone(),
                 ts: t.prompt.ts.clone(),
                 category: t.category.clone(),

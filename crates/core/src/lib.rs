@@ -12,6 +12,7 @@ pub mod guard;
 pub mod host;
 pub mod latex;
 pub mod log;
+pub mod part;
 pub mod paste_tracking;
 pub mod personas;
 pub mod project;

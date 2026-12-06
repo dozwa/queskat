@@ -12,6 +12,10 @@ export const shared: typeof pattern = {
     threshold: { name: 'Ab welchem Gewicht', major: 'nur schwere Probleme', medium: 'schwere und mittlere Probleme', all: 'auch kleine Probleme und Beobachtungen' },
     detail: { name: 'Wie viel ein Punkt sagt', finding: 'den Befund', why: 'den Befund und warum er zählt', hint: 'den Befund, warum er zählt, und einen Hinweis' },
   },
+  lines: ranges => `${ranges.length === 1 && ranges[0]![0] === ranges[0]![1] ? 'Zeile' : 'Zeilen'} ${ranges.map(([from, to]) => (from === to ? `${from}` : `${from}–${to}`)).join(', ')}`,
+  part(part) {
+    return part.sections.length === 0 ? this.lines(part.ranges) : `${this.lines(part.ranges)} (${part.sections.join('; ')})`
+  },
   modelUntested: 'Ungetestetes Modell: Es hält sich womöglich nicht an die Assist-only-Regeln. Alles, was es sagt, wird trotzdem protokolliert, und Ihren Text kann es nicht ändern.',
   modelFailed: 'Dieses Modell hat sich im Test nicht an die Assist-only-Regeln gehalten. Alles, was es sagt, wird trotzdem protokolliert, und Ihren Text kann es nicht ändern.',
   more: 'Mehr',

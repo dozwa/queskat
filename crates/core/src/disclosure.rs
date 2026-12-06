@@ -886,7 +886,13 @@ pub fn prompts_appendix(entries: &[LogEntry], name: &str, lang: Lang, format: Do
             .map(|r| format!(" · {}{}", if de { "Antwort auf " } else { "in reply to " }, when_of.get(r).map_or(r, String::as_str)))
             .unwrap_or_default();
         let flag = if t.response.ai_text_flag { " · [AI-TEXT]" } else { "" };
-        format!("{} · {}{report}{reply} · {use_}{chapter}{flag}", minute(&p.ts), category_label(lang, &t.category))
+        // a review of a part of the document names the part, so that it is not read as one of the whole
+        let part = crate::turn::part_of(p)
+            .map(|part| {
+                format!(" · {}{}{}", if de { "nur " } else { "only " }, part.label(lang), if part.alone { pick(", sent alone", ", allein gesendet") } else { String::new() })
+            })
+            .unwrap_or_default();
+        format!("{} · {}{report}{reply}{part} · {use_}{chapter}{flag}", minute(&p.ts), category_label(lang, &t.category))
     };
     let or_dash = |text: &str| if text.is_empty() { "–".to_string() } else { text.to_string() };
     let quoted = |text: &str| -> Vec<String> { py_splitlines(&or_dash(py_strip(text))).iter().map(|line| format!("> {line}")).collect() };

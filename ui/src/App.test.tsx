@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { Part, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -32,7 +32,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -85,7 +85,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -328,6 +328,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
     openGuide: async which => void calls.pages.push(which),
+    sections: async () => [{ title: 'Thesis', level: 1, from: 1, to: 3 }, ...(options.headings ?? []).map((title, at) => ({ title, level: 2, from: 4 + at, to: 4 + at }))],
     figures: async () => ({ sections: [{ title: 'Thesis', level: 1, words: 5 }, ...(options.headings ?? []).map(title => ({ title, level: 2, words: 0 }))], pictures: 2, tables: 1, cited: 3, footnotes: 0 }),
     countSelection: async (text, from, to) => {
       const part = text.slice(from, to)
@@ -547,7 +548,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
         return { id, answer, isAiText: false, refused: 0, cutOff: 'The author stopped it.', withoutTools: false }
       }
       onEvent({ kind: 'text', text: answer })
-      turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: ['read_document'], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: experts.find(e => e.id === input.persona)?.name ?? '', report: options.report === undefined || input.replyTo !== null ? null : reportOf(options.report) })
+      turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: ['read_document'], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: experts.find(e => e.id === input.persona)?.name ?? '', report: options.report === undefined || input.replyTo !== null ? null : reportOf(options.report), part: input.part ?? null })
       return { id, answer, isAiText: false, refused: 0, cutOff: null, withoutTools: options.withoutTools ?? false }
     },
     logView: async text => view(text),
@@ -3887,4 +3888,46 @@ test('the form of a report is set for one question where it is asked, and for ev
   await user.click(dialog.getByRole('button', { name: 'Save' }))
   await waitFor(() => expect(calls.project.at(-1)).toEqual(['set', { reportExtent: 'several', reportThreshold: 'major', reportDetail: 'hint' }]))
   expect(calls.preferences.at(-1)).toMatchObject({ reportThreshold: 'all' })
+})
+
+test('a review can be asked of what is selected or of sections, alone or with the rest as context, and the answer says what it covers', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ report: POINTS, headings: ['Methods', 'Results'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+
+  // nothing chosen: the whole document, and no part is sent
+  expect(screen.getByText('What is reviewed: the whole document')).toBeTruthy()
+  await user.click(screen.getByText(/^What is reviewed/))
+
+  // sections by their headings: the lines are those the document has when the question is sent
+  await user.click(screen.getByRole('radio', { name: 'sections' }))
+  await user.click(screen.getByRole('button', { name: 'Feedback' }))
+  expect(await screen.findByText(/No section is ticked/)).toBeTruthy()
+  expect(calls.asked).toEqual([])
+  await user.click(await screen.findByRole('checkbox', { name: /Methods/ }))
+  await user.click(screen.getByRole('checkbox', { name: /Results/ }))
+  expect(screen.getByText('What is reviewed: lines 4, 5 (Methods; Results)')).toBeTruthy()
+  expect(screen.getByText(/The AI can read the whole document/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Feedback' }))
+  await screen.findByRole('region', { name: 'Report' })
+  expect(calls.asked[0]).toMatchObject({ command: 'feedback', part: { ranges: [[4, 4], [5, 5]], sections: ['Methods', 'Results'], alone: false } })
+  expect(screen.getByText('Covers only lines 4, 5 (Methods; Results)')).toBeTruthy()
+
+  // what is selected, sent alone
+  await user.click(screen.getByRole('button', { name: 'New question' }))
+  act(() => lastEditor.select(0, 8))
+  await user.click(screen.getByText(/^What is reviewed/))
+  await user.click(screen.getByRole('radio', { name: 'what is selected (line 1)' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Send this part alone' }))
+  expect(screen.getByText(/and nothing else of the document/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Language' }))
+  await waitFor(() => expect(calls.asked[1]).toMatchObject({ command: 'language', part: { ranges: [[1, 1]], sections: [], alone: true } }))
+
+  // a question typed to the assistant is about what it says: no part goes with it
+  await user.click(await screen.findByRole('button', { name: 'New question' }))
+  await user.type(screen.getByLabelText('Ask the AI'), 'Is the title good?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await waitFor(() => expect(calls.asked).toHaveLength(3))
+  expect(calls.asked[2]).not.toHaveProperty('part')
 })

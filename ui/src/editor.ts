@@ -356,7 +356,8 @@ export type EditorHandlers = {
   /** A picture was pasted from the clipboard, or dropped where a browser hands the page the file itself. The cursor is where it belongs. */
   onPicture?(file: File): void
   /** What is selected changed: from where to where, in the editor's positions; the same twice for a bare cursor. */
-  onSelect?(from: number, to: number): void
+  /** `lines` are the first and last line the selection holds text of, counted from 1. */
+  onSelect?(from: number, to: number, lines: [number, number]): void
   /** A picture the text names, by the way it is written, as an address the view can draw; null when it cannot be drawn. */
   loadPicture?(way: string): Promise<string | null>
 }
@@ -424,7 +425,12 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         }),
         spelling.of(attributes(true, 'en')),
         EditorView.updateListener.of(update => {
-          if (update.selectionSet || update.docChanged) handlers.onSelect?.(update.state.selection.main.from, update.state.selection.main.to)
+          if (update.selectionSet || update.docChanged) {
+            const { from, to } = update.state.selection.main
+            const [first, last] = [update.state.doc.lineAt(from), update.state.doc.lineAt(to)]
+            // a selection that ends before a line's first character holds nothing of that line
+            handlers.onSelect?.(from, to, [first.number, last.number > first.number && to === last.from ? last.number - 1 : last.number])
+          }
           if (update.startState.field(exportDifferences) !== update.state.field(exportDifferences)) handlers.onChecked?.(update.state.field(exportDifferences))
           if (!update.docChanged) return
           // the file's text, taken as it is: nothing the author changed

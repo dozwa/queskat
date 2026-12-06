@@ -373,6 +373,10 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .form-of-report summary { cursor: pointer; color: var(--soft); }
 .form-of-report[open] { display: grid; gap: 6px; }
 .form-of-report label { display: grid; gap: 2px; }
+.part-to-review label.choice { display: flex; gap: 6px; align-items: baseline; }
+.part-to-review [role='radiogroup'] { display: grid; gap: 3px; }
+.sections-to-review { list-style: none; margin: 0; padding: 0 0 0 20px; display: grid; gap: 2px; max-height: 11rem; overflow: auto; }
+.part-covered { font-size: var(--size-small); color: var(--soft); margin: 0 0 6px; }
 
 .classify { display: grid; gap: 7px; margin-top: 12px; font-size: var(--size-small); }
 .classify .row { gap: 5px; }

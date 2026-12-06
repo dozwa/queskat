@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { AiTextRow, Attached, Conversations, ExternalUse, FormChoice, LogView, NewAttachment, PartyView, PointUse, Report, ReportPoint, ThreadMessage, TurnRow, Use } from './api'
+import type { AiTextRow, Attached, Conversations, ExternalUse, FormChoice, LogView, NewAttachment, Part, PartyView, PointUse, Section, Report, ReportPoint, ThreadMessage, TurnRow, Use } from './api'
 import { Dialog } from './dialogs'
 import { Sprite } from './experts'
 import type { Live } from './App'
@@ -293,6 +293,63 @@ function FormOfReport({ form, onChange }: { form: FormChoice; onChange(form: For
   )
 }
 
+/** What of the document a review is asked of, as the author chose it here; the lines are read when the question is sent. */
+type Reviewed = { kind: 'whole' | 'selection' | 'sections'; /** The sections ticked, each by its heading and which of that name it is. */ ticked: string[]; alone: boolean }
+const WHOLE: Reviewed = { kind: 'whole', ticked: [], alone: false }
+/** A section's name among the document's: its heading, and which of that heading it is, so that two "Summary" stay two. */
+const keysOf = (sections: Section[]) => sections.map((section, at) => `${sections.slice(0, at).filter(other => other.title === section.title).length}:${section.title}`)
+
+/** The part the choice comes to now, or why there is none: nothing selected, no section ticked. Null for the whole document. */
+function partOf(reviewed: Reviewed, selection: [number, number] | null, sections: Section[]): Part | null | 'nothingSelected' | 'nothingTicked' {
+  if (reviewed.kind === 'whole') return null
+  if (reviewed.kind === 'selection') return selection === null ? 'nothingSelected' : { ranges: [selection], sections: [], alone: reviewed.alone }
+  const keys = keysOf(sections)
+  const marked = sections.filter((_, at) => reviewed.ticked.includes(keys[at]!))
+  return marked.length === 0 ? 'nothingTicked' : { ranges: marked.map(section => [section.from, section.to]), sections: marked.map(section => section.title), alone: reviewed.alone }
+}
+
+/** What of the document the experts and the ready-made requests review: all of it, what is selected, or sections by their headings. */
+function PartToReview({ reviewed, onChange, selection, sections, onOpen }: { reviewed: Reviewed; onChange(reviewed: Reviewed): void; selection: [number, number] | null; sections: Section[]; onOpen(): void }) {
+  const keys = keysOf(sections)
+  const part = partOf(reviewed, selection, sections)
+  const lines = (from: number, to: number) => m.shared.lines([[from, to]])
+  const kind = (value: Reviewed['kind'], label: string, isOff = false) => (
+    <label className="choice">
+      <input type="radio" name="part-to-review" checked={reviewed.kind === value} disabled={isOff} onChange={() => (onChange({ ...reviewed, kind: value }), value === 'sections' && onOpen())} />
+      {label}
+    </label>
+  )
+  return (
+    <details className="form-of-report part-to-review" onToggle={e => e.currentTarget.open && onOpen()}>
+      <summary>{m.panels.partToReview}: {part === null ? m.panels.partWhole : typeof part === 'string' ? m.panels[part] : m.shared.part(part)}</summary>
+      <div role="radiogroup" aria-label={m.panels.partToReview}>
+        {kind('whole', m.panels.partWhole)}
+        {kind('selection', selection === null ? m.panels.partSelectionNone : m.panels.partSelection(lines(selection[0], selection[1])), selection === null && reviewed.kind !== 'selection')}
+        {kind('sections', sections.length === 0 && reviewed.kind === 'sections' ? m.panels.partSectionsNone : m.panels.partSections)}
+      </div>
+      {reviewed.kind === 'sections' && sections.length > 0 && (
+        <ul className="sections-to-review" aria-label={m.panels.partSections}>
+          {sections.map((section, at) => (
+            <li key={keys[at]} style={{ paddingInlineStart: `${(section.level - 1) * 14}px` }}>
+              <label className="choice">
+                <input type="checkbox" checked={reviewed.ticked.includes(keys[at]!)} onChange={e => onChange({ ...reviewed, ticked: e.target.checked ? [...reviewed.ticked, keys[at]!] : reviewed.ticked.filter(key => key !== keys[at]) })} />
+                {section.title === '' ? m.panels.partUntitled : section.title} <span className="muted">{lines(section.from, section.to)}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {reviewed.kind !== 'whole' && (
+        <label className="choice">
+          <input type="checkbox" checked={reviewed.alone} onChange={e => onChange({ ...reviewed, alone: e.target.checked })} />
+          {m.panels.partAlone}
+        </label>
+      )}
+      <small className="muted">{reviewed.kind === 'whole' ? m.panels.partHint : reviewed.alone ? m.panels.partSentAlone : m.panels.partSentWithRest}</small>
+    </details>
+  )
+}
+
 /** The four choices under an AI input, or the choice the author made. */
 export function Classify({ turn, onAnnotate }: { turn: Pick<TurnRow, 'id' | 'use' | 'note'>; onAnnotate(id: string, use: Use, note: string): void }) {
   const [note, setNote] = useState(turn.note)
@@ -331,7 +388,11 @@ type AskProps = {
   /** Said above the question field: an untested model, a model without tools. */
   notice: string
   party: PartyView | null
-  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice): void
+  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part): void
+  /** The lines the selection in the document holds, if something is selected. */
+  selection: [number, number] | null
+  /** The document's sections as they are now. */
+  loadSections(): Promise<Section[]>
   onAnnotate(id: string, use: Use, note: string): void
   /** What became of points of a report. */
   onPoints: OnPoints
@@ -360,7 +421,7 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
   { id: 'consistency', get label() { return m.panels.consistency }, get hint() { return m.panels.consistencyHint }, get request() { return m.panels.consistencyRequest } },
 ]
 
-export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
+export function AskPanel({ thread, live, turns, isReady, notice, party, selection, loadSections, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
   const [text, setText] = useState('')
   /** The ready-made request that was clicked with nothing typed, though it needs something to go on. */
   const [needs, setNeeds] = useState('')
@@ -371,6 +432,18 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
   const [asked, setAsked] = useState('')
   /** What the author set of the report's form for the questions asked here; nothing set is as the settings say. */
   const [form, setForm] = useState<FormChoice>({})
+  /** What of the document is reviewed, and the sections it can be chosen from. */
+  const [reviewed, setReviewed] = useState<Reviewed>(WHOLE)
+  const [sections, setSections] = useState<Section[]>([])
+  const [lacks, setLacks] = useState<'' | 'nothingSelected' | 'nothingTicked'>('')
+  const readSections = () => loadSections().then(found => (setSections(found), found), () => sections)
+  /** The part to send with a review: the lines as the document has them now. False when the choice comes to nothing, which is said. */
+  const partNow = async (): Promise<Part | undefined | false> => {
+    const part = partOf(reviewed, selection, reviewed.kind === 'sections' ? await readSections() : sections)
+    if (typeof part === 'string') return (setLacks(part), false)
+    setLacks('')
+    return part ?? undefined
+  }
   const expertOf = (id: string) => party?.experts.find(e => e.id === id)
   // a reply goes to whoever spoke last in the thread
   const inThread = [...thread].reverse().find(message => message.role === 'ai')?.persona ?? ''
@@ -382,20 +455,25 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
     // also once the log knows the new turn: its choices appear under the answer
   }, [thread, live?.text, turns.length])
 
-  const send = () => {
+  const send = async () => {
     const question = text.trim()
     if (question === '' || live !== null) return
-    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to, undefined, isReply ? undefined : form)
+    // a part is reviewed by an expert; a question typed to the assistant is about what it says
+    const part = isReply || to === '' ? undefined : await partNow()
+    if (part === false) return
+    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to, undefined, isReply ? undefined : form, part)
     setText('')
   }
 
   /** An action button: what is typed narrows it; with nothing typed it asks its own question. */
-  const start = (action: (typeof ACTIONS)[number]) => {
+  const start = async (action: (typeof ACTIONS)[number]) => {
     const typed = text.trim()
     if (live !== null) return
     // nothing to ask with: the reason is said at the field, not left to a greyed button's tooltip
     if (typed === '' && action.request === '') return setNeeds(action.id)
-    onAsk(typed === '' ? action.request : typed, null, null, action.id, form)
+    const part = await partNow()
+    if (part === false) return
+    onAsk(typed === '' ? action.request : typed, null, null, action.id, form, part)
     setText('')
   }
 
@@ -419,6 +497,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
                 {message.role === 'author' ? m.panels.you : message.persona === '' ? m.panels.assistant : (expertOf(message.persona)?.name ?? message.who)} <span className="muted">{when(message.ts)}</span>
                 {isAnswer && turn?.isAiText && <span className="flag" title={m.panels.aiTextInAnswer}>{m.panels.aiText}</span>}
               </h3>
+              {isAnswer && turn?.part != null && <p className="part-covered" role="note">{m.panels.partCovered(m.shared.part(turn.part))}</p>}
               {isAnswer && turn?.report != null ? (
                 <ReportCards turn={turn.id} report={turn.report} onJump={onJump} onPoints={onPoints} />
               ) : isAnswer ? (
@@ -456,7 +535,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
           className="composer"
           onSubmit={e => {
             e.preventDefault()
-            send()
+            void send()
           }}
         >
           {notice !== '' && <p className="notice" role="note">{notice}</p>}
@@ -467,19 +546,21 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
             value={text}
             onChange={e => (setText(e.target.value), setNeeds(''))}
             onKeyDown={e => {
-              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send()
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send()
             }}
           />
           {!isReply && to === '' && (
             <div className="actions" role="group" aria-label={m.panels.readyMade}>
               {ACTIONS.map(action => (
-                <button key={action.id} type="button" title={action.hint} disabled={live !== null} onClick={() => start(action)}>
+                <button key={action.id} type="button" title={action.hint} disabled={live !== null} onClick={() => void start(action)}>
                   {action.label}
                 </button>
               ))}
             </div>
           )}
+          {!isReply && <PartToReview reviewed={reviewed} onChange={next => (setReviewed(next), setLacks(''))} selection={selection} sections={sections} onOpen={() => void readSections()} />}
           {!isReply && <FormOfReport form={form} onChange={setForm} />}
+          {lacks !== '' && <p className="hint" role="status">{m.panels[lacks === 'nothingSelected' ? 'partLacksSelection' : 'partLacksSections']}</p>}
           {needs !== '' && <p className="hint" role="status">{m.panels.needsText(ACTIONS.find(action => action.id === needs)?.label ?? '')}</p>}
           <div className="row">
             <button className="primary" type="submit" disabled={live !== null || text.trim() === ''}>
@@ -748,6 +829,7 @@ export function LogPanel({ log, onOpen, onJump, onComment, chats, onExternal, on
                 <span className="muted">{when(turn.ts)}</span>
               </span>
               <span className="asked">{turn.replyTo !== null ? '↳ ' : ''}{turn.asked}</span>
+              {turn.part != null && <span className="muted part-covered">{m.panels.partCovered(m.shared.part(turn.part))}</span>}
               <span className="muted excerpt">{turn.excerpt}</span>
             </button>
           </li>

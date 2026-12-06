@@ -172,6 +172,8 @@ pub struct Ask {
     pub model: String,
     /// What the author set of a report's form for this one question; the rest is as the settings say.
     pub form: crate::report::FormChoice,
+    /// The part of the document the author marked for a review; None for the whole document.
+    pub part: Option<crate::part::Part>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -251,11 +253,22 @@ fn history(entries: &[LogEntry], reply_to: &str, party: &Party) -> Vec<Message> 
 }
 
 /// What a model without tools is told instead: the rules, and the document itself.
-fn system_without_tools(contract: &str, document_text: &str) -> String {
-    format!(
-        "{contract}\n- You have no tools in this conversation. The document as it is now follows, with line numbers added; you cannot write notes.\n\n# The document\n\n{}",
-        numbered(document_text)
-    )
+fn system_without_tools(contract: &str, document_text: &str, alone: Option<(&crate::part::Part, crate::words::Format)>) -> String {
+    match alone {
+        Some((part, format)) => format!(
+            "{contract}\n- You have no tools in this conversation. The part of the document you are given follows, with the line numbers of the whole document; you cannot write notes.\n\n# The part of the document\n\n{}",
+            part.numbered(document_text, format)
+        ),
+        None => format!(
+            "{contract}\n- You have no tools in this conversation. The document as it is now follows, with line numbers added; you cannot write notes.\n\n# The document\n\n{}",
+            numbered(document_text)
+        ),
+    }
+}
+
+/// The part a logged question was asked about, as its entry keeps it.
+pub fn part_of(prompt: &PromptEntry) -> Option<crate::part::Part> {
+    serde_json::from_value(prompt.extra.get("part")?.clone()).ok()
 }
 
 pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on_event: &mut (dyn FnMut(TurnEvent) + Send)) -> Result<TurnOutcome, TurnError> {
@@ -276,6 +289,18 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     });
     let action = if expert.is_none() { started_by.as_deref().and_then(crate::actions::action) } else { None };
     let mut ask = ask;
+    // a part is reviewed by an expert or an action; a question the author types is about what it says.
+    // A reply stays with the part its conversation began with.
+    let part = match ask.reply_to.as_deref() {
+        Some(to) => thread_of(&earlier, to, &party, "Assistant").first().and_then(|first| {
+            earlier.iter().find_map(|e| match e {
+                LogEntry::Prompt(p) if p.id == first.id => part_of(p),
+                _ => None,
+            })
+        }),
+        None => ask.part.take().filter(|_| expert.is_some() || action.is_some()),
+    }
+    .and_then(|part| part.within(ask.document_text.split('\n').count()));
     if ask.text.trim().is_empty() {
         match action.filter(|_| ask.reply_to.is_none()) {
             Some(action) if !action.request.is_empty() => ask.text = action.request.to_string(),
@@ -291,6 +316,10 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     let mut extra = serde_json::Map::new();
     if !knowledge.names.is_empty() {
         extra.insert("files".into(), serde_json::json!(knowledge.names));
+    }
+    // a review of a part says so on the record, so that it is never taken for one of the whole document
+    if let Some(part) = part.as_ref().filter(|_| ask.reply_to.is_none()) {
+        extra.insert("part".into(), serde_json::json!(part));
     }
 
     // the question is on the record, with the text it was asked about, before anything is sent
@@ -339,20 +368,30 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     } else if expert.is_some() {
         contract.push_str(&format!("\n\n{}", crate::report::REPLY_RULES));
     }
+    if let Some(part) = &part {
+        contract.push_str(&format!("\n\n{}", part.rules()));
+    }
     // the author's choice of the answers' language replaces the rules that leave it open, and is said again at the very end
     let mut closing = String::new();
     if let Some(lang) = workspace.answer_language() {
         contract = with_answer_language(&contract, &workspace.manuscript_language(), lang);
         closing = answer_language_rule(lang);
     }
-    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model };
+    let alone = part.as_ref().filter(|part| part.alone);
+    let format = crate::words::Format::of(&workspace.sidecar.name);
+    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model, alone };
     let mut without_tools = !backend.uses_tools();
     if !without_tools {
         // a file of a project: the AI may read the project's other files, and is told that they are there
         contract.push_str(&project_section(&context));
     }
     let mut request = if without_tools {
-        ModelRequest { system: system_without_tools(&contract, &ask.document_text) + &closing, messages, tools: Vec::new(), model: ask.model.clone() }
+        ModelRequest {
+            system: system_without_tools(&contract, &ask.document_text, alone.map(|part| (part, format))) + &closing,
+            messages,
+            tools: Vec::new(),
+            model: ask.model.clone(),
+        }
     } else {
         ModelRequest { system: format!("{contract}{closing}"), messages, tools: tool_defs_for(host, &workspace.sidecar), model: ask.model.clone() }
     };
@@ -423,7 +462,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
                 // the backend just learned that its model has no tools: ask again, with the document in the question
                 Err(_) if !without_tools && !backend.uses_tools() && round == 0 => {
                     without_tools = true;
-                    request.system = system_without_tools(&contract, &ask.document_text) + &closing;
+                    request.system = system_without_tools(&contract, &ask.document_text, alone.map(|part| (part, format))) + &closing;
                     request.tools.clear();
                     continue;
                 }

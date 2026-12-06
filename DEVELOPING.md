@@ -178,6 +178,9 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
   points, and what the author said of each. The log keeps the points with the answer and one
   `point` entry per word on a point; the annotation of the whole answer is never written but
   follows on reading (`report::settled` in `Log::read`).
+  `part.rs` is a review of a part of the document: the sections with their lines, and the part
+  the author marked. The question's log entry keeps it under `part`; a part sent alone is all
+  `read_document` and `search_document` give of the open document.
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
 - `crates/app`: one open document, as the window uses it; the export through pandoc. `build.rs`

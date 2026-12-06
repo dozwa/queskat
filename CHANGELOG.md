@@ -102,6 +102,16 @@ to a new heading with its version and date; the release workflow does that (see 
   (the finding; with why; with a hint). For every question in the settings under "Reports", for
   one document there too, and for a single question under "Form of the report" where it is asked.
 
+- **A review can be asked of a part of the document.** Under the question field, "What is
+  reviewed" takes the whole document, what is selected in the text, or sections ticked by their
+  headings (a section holds its subsections); it works the same in a `.tex` file. It holds for the
+  experts asked there and for the ready-made requests, not for a question typed to the assistant.
+  The AI comments on the marked lines only and can still read the rest, so that it knows what the
+  part belongs to; "Send this part alone" gives it those lines and the document's headings and
+  nothing else, and the field says which of the two is sent. Places keep the line numbers of the
+  whole document. The answer, the Log tab, the AI log and the prompts appendix name the part, so a
+  review of a part is not taken for one of the whole document. (#77)
+
 - **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
   another program may write the file while it is open. With nothing unsaved in the window, the
   file's text is loaded again, the cursor stays where it was, and a line says so. With unsaved

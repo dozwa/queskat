@@ -83,6 +83,7 @@ export const bridgeApi: Api = {
   tourSeen: async () => {},
   countSelection: (text, from, to) => call('count_selection', { text, from, to }),
   figures: text => call('figures', { text }),
+  sections: text => call('sections', { text }),
   picturesToMove: (target, text) => call('pictures_to_move', { target, text }),
   moveDocument: (target, text, pictures) => call('move_document', { target, text, pictures: pictures ?? null }),
   saveDocument: text => call('save_document', { text }),
