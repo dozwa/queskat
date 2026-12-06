@@ -164,20 +164,30 @@ pub struct ToolContext<'a> {
     pub document_text: &'a str,
     /// The model the turn runs on, for a note's header.
     pub model: &'a str,
+    /// The part of the document the AI is given alone, when the author sent no more than that.
+    pub alone: Option<&'a crate::part::Part>,
 }
 
 pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
     let text_of = |key: &str| input.get(key).and_then(Value::as_str).unwrap_or("").to_string();
     let notes = context.sidecar.notes_dir();
     match name {
-        "read_document" => ToolResult::ok(numbered(context.document_text)),
+        "read_document" => ToolResult::ok(match context.alone {
+            Some(part) => part.numbered(context.document_text, crate::words::Format::of(&context.sidecar.name)),
+            None => numbered(context.document_text),
+        }),
         "search_document" => {
             let query = text_of("query").to_lowercase();
             if query.trim().is_empty() {
                 return ToolResult::failed("search_document needs a query.");
             }
-            let hits: Vec<String> =
-                context.document_text.split('\n').enumerate().filter(|(_, line)| line.to_lowercase().contains(&query)).map(|(i, line)| format!("{}| {line}", i + 1)).collect();
+            let hits: Vec<String> = context
+                .document_text
+                .split('\n')
+                .enumerate()
+                .filter(|(i, line)| context.alone.is_none_or(|part| part.holds(i + 1)) && line.to_lowercase().contains(&query))
+                .map(|(i, line)| format!("{}| {line}", i + 1))
+                .collect();
             ToolResult::ok(if hits.is_empty() { "No line contains that.".to_string() } else { hits.join("\n") })
         }
         "list_notes" => {
@@ -209,7 +219,7 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
                         .map(|(name, text, is_open)| match text {
                             Some(text) => format!(
                                 "{name} ({}){}",
-                                crate::text::plural(crate::words::count_words(text, crate::words::Format::Markdown), "word"),
+                                crate::text::plural(crate::words::count_words(text, crate::words::Format::of(name)), "word"),
                                 if *is_open { ", this document" } else { "" }
                             ),
                             None => format!("{name} (not found where the project names it)"),
@@ -218,6 +228,8 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
                         .join("\n"),
                 ),
                 "read_project_file" => match files.iter().find(|(file, _, _)| *file == text_of("name").trim()) {
+                    // the open document sent as a part alone is no more than that part here either
+                    Some((file, Some(text), true)) if context.alone.is_some() => ToolResult::ok(context.alone.unwrap().numbered(text, crate::words::Format::of(file))),
                     Some((_, Some(text), _)) => ToolResult::ok(numbered(text)),
                     Some((file, None, _)) => ToolResult::failed(format!("{file} is not where the project names it.")),
                     None => ToolResult::failed("The project has no file of that name. list_project_files gives the names."),
@@ -230,9 +242,13 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
                     // a word that is everywhere would be the whole project: the first lines of each file, and how many more there are
                     const MOST: usize = 40;
                     let mut found = Vec::new();
-                    for (file, text) in files.iter().filter_map(|(file, text, _)| text.as_ref().map(|text| (file, text))) {
-                        let hits: Vec<String> =
-                            text.split('\n').enumerate().filter(|(_, line)| line.to_lowercase().contains(&query)).map(|(i, line)| format!("{}| {line}", i + 1)).collect();
+                    for (file, text, is_open) in files.iter().filter_map(|(file, text, is_open)| text.as_ref().map(|text| (file, text, *is_open))) {
+                        let hits: Vec<String> = text
+                            .split('\n')
+                            .enumerate()
+                            .filter(|(i, line)| (!is_open || context.alone.is_none_or(|part| part.holds(i + 1))) && line.to_lowercase().contains(&query))
+                            .map(|(i, line)| format!("{}| {line}", i + 1))
+                            .collect();
                         if !hits.is_empty() {
                             let more = hits.len().saturating_sub(MOST);
                             found.push(format!(
@@ -249,9 +265,11 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
         "search_bibliography" => {
             let bibliography = crate::sources::load_bibliography(context.host, context.sidecar, context.document_text);
             if bibliography.files.is_empty() {
-                return ToolResult::ok(
-                    "The document has no bibliography file: its front matter names none (bibliography: refs.bib) and the author added none in the editor's Sources tab.",
-                );
+                return ToolResult::ok(if context.sidecar.format() == crate::words::Format::Latex {
+                    "The document has no bibliography the editor can read: it names no file (\\bibliography{refs} or \\addbibresource{refs.bib}), writes none out itself (thebibliography), and the author added none in the editor's Sources tab."
+                } else {
+                    "The document has no bibliography file: its front matter names none (bibliography: refs.bib) and the author added none in the editor's Sources tab."
+                });
             }
             let hits = crate::sources::search(&bibliography.entries, &text_of("query"), 15);
             let files = bibliography.files.iter().map(|f| f.name.as_str()).collect::<Vec<_>>().join(", ");

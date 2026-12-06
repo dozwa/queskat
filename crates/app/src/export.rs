@@ -315,7 +315,7 @@ impl Layout {
 }
 
 /// Where programs are looked for. An app started from the Dock or the Start menu does not get the shell's PATH.
-fn program_dirs() -> Vec<PathBuf> {
+pub(crate) fn program_dirs() -> Vec<PathBuf> {
     let mut dirs = own_dirs();
     dirs.extend(std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect::<Vec<_>>()).unwrap_or_default());
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
@@ -421,7 +421,7 @@ fn csl_ids(csl: &str) -> BTreeSet<String> {
 
 /// Which references the export uses: what Zotero gave for the cited keys (already written to `zotero_file`), then the document's own files.
 pub fn references(bibliography: &queskat_core::sources::Bibliography, document_text: &str, zotero: Option<(&str, &str)>) -> References {
-    let cited = cited_keys(document_text);
+    let cited = cited_keys(document_text, queskat_core::words::Format::Markdown);
     let from_zotero = zotero.map(|(_, csl)| csl_ids(csl)).unwrap_or_default();
     // pandoc reads BibTeX, CSL JSON and RIS; a PubMed export has no citekeys to cite by anyway
     let readable = bibliography.files.iter().filter(|file| file.error.is_none() && file.format != "MEDLINE");

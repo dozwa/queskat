@@ -7,6 +7,7 @@
 use crate::BackendSettings;
 use queskat_core::disclosure::Lang;
 use queskat_core::host::DiskHost;
+use queskat_core::report::{word, Form};
 use queskat_core::stored;
 use queskat_core::turn::Languages;
 use queskat_core::watch::Pace;
@@ -62,6 +63,12 @@ pub struct Preferences {
     pub ai_language: String,
     /// The disclosure's language: 'document' (the writing language), 'en' or 'de'.
     pub disclosure_language: String,
+    /// A report of an expert: how many points it may hold: 'few' (the three that matter most), 'several' (up to seven) or 'all'.
+    pub report_extent: String,
+    /// From which weight on a report names something: 'major', 'medium' or 'all' (minor problems and observations too).
+    pub report_threshold: String,
+    /// How much a point of a report says: 'finding', 'why' (with why it matters) or 'hint' (with a hint as well).
+    pub report_detail: String,
     /// Live review: the pause before a review, in seconds.
     pub live_pause_seconds: u32,
     /// Live review: at least this many seconds between two reviews.
@@ -107,6 +114,9 @@ impl Default for Preferences {
             writing_language: "document".into(),
             ai_language: "auto".into(),
             disclosure_language: "document".into(),
+            report_extent: "several".into(),
+            report_threshold: "all".into(),
+            report_detail: "hint".into(),
             live_pause_seconds: (pace.pause_ms / 1000) as u32,
             live_gap_seconds: (pace.gap_ms / 1000) as u32,
             live_per_hour: pace.per_hour as u32,
@@ -118,6 +128,11 @@ impl Default for Preferences {
         }
     }
 }
+
+/// The words for the form of a report, as `queskat_core::report` knows them.
+pub const REPORT_EXTENTS: &[&str] = &["few", "several", "all"];
+pub const REPORT_THRESHOLDS: &[&str] = &["major", "medium", "all"];
+pub const REPORT_DETAILS: &[&str] = &["finding", "why", "hint"];
 
 /// One of the allowed words, or the standard.
 fn one_of(value: &str, allowed: &[&str], standard: &str) -> String {
@@ -154,6 +169,9 @@ impl Preferences {
         self.writing_language = one_of(&self.writing_language, &["document", "en", "de"], &standard.writing_language);
         self.ai_language = one_of(&self.ai_language, &["auto", "en", "de"], &standard.ai_language);
         self.disclosure_language = one_of(&self.disclosure_language, &["document", "en", "de"], &standard.disclosure_language);
+        self.report_extent = one_of(&self.report_extent, REPORT_EXTENTS, &standard.report_extent);
+        self.report_threshold = one_of(&self.report_threshold, REPORT_THRESHOLDS, &standard.report_threshold);
+        self.report_detail = one_of(&self.report_detail, REPORT_DETAILS, &standard.report_detail);
         self.live_pause_seconds = self.live_pause_seconds.clamp(5, 600);
         self.live_gap_seconds = self.live_gap_seconds.clamp(15, 3600);
         self.live_per_hour = self.live_per_hour.clamp(1, 120);
@@ -169,6 +187,16 @@ impl Preferences {
             _ => None,
         };
         Languages { manuscript: chosen(&self.writing_language), answers: chosen(&self.ai_language) }
+    }
+
+    /// The form of the experts' reports, as set here.
+    pub fn report_form(&self) -> Form {
+        let standard = Form::default();
+        Form {
+            extent: word(&self.report_extent).unwrap_or(standard.extent),
+            threshold: word(&self.report_threshold).unwrap_or(standard.threshold),
+            detail: word(&self.report_detail).unwrap_or(standard.detail),
+        }
     }
 
     /// How many saved states a document keeps: none where the author did not switch that on.

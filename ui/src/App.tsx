@@ -1,22 +1,23 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use } from './api'
+import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse, Part } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
-import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
+import { BuildDialog, DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
 import { FormatBar, MarkdownHelp } from './formatbar'
+import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
 import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
-import { StatesDialog } from './states'
+import { OutsideDialog, StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
 
@@ -81,13 +82,30 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const editor = useRef<Editor | null>(null)
   const [doc, setDoc] = useState<Opened | null>(null)
   const [isDirty, setDirty] = useState(false)
+  const dirtyRef = useRef(isDirty)
+  dirtyRef.current = isDirty
+  /** The file's text, where the file was changed outside the editor while the window holds unsaved changes: nothing is saved until the author has chosen. */
+  const [outside, setOutside] = useState<string | null>(null)
+  const outsideRef = useRef(outside)
+  outsideRef.current = outside
+  /** Something the author is told and that stays until dismissed: the file was loaded again. */
+  const [told, setTold] = useState('')
+  /** A picture was placed in a LaTeX document that does not load the package it is set with: said until dismissed or mended. */
+  const [graphicx, setGraphicx] = useState<LatexView | null>(null)
+  /** The LaTeX document as a whole, for the detail of the count: asked for when that is opened. */
+  const [latexWhole, setLatexWhole] = useState<LatexView | null>(null)
+  const looking = useRef(false)
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [tab, setTab] = useState<Tab>('ask')
   const [log, setLog] = useState<LogView>(EMPTY_LOG)
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  /** The repository the document lies in; null for a document in none, or where git is not there. */
+  const [git, setGit] = useState<GitState | null>(null)
+  /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
+  const [sidecarWas, setSidecarWas] = useState<Sidecar | null>(null)
   /** The step of the tour that is shown; null when it is not running. */
   const [tourStep, setTourStep] = useState<number | null>(null)
   /** The editor asked for support at this start, and the author answered. */
@@ -181,21 +199,98 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }, [api])
 
+  /**
+   * Looks whether the document's file is still what the editor last read or wrote: a pull, a sync or
+   * another program may have written it. With nothing unsaved here, the file's text is taken as it
+   * is; with unsaved changes the author chooses, and nothing is saved until then.
+   */
+  /** Looks at the repository the document lies in: what the button in the head shows. Returns what it found. */
+  const lookAtGit = useCallback(async () => {
+    try {
+      const found = await api.gitState(editor.current?.getText() ?? '')
+      setGit(found)
+      return found
+    } catch {
+      // git is not there, or does not answer: then there is no button, and nothing is wrong with the document
+      setGit(null)
+      return null
+    }
+  }, [api])
+  const lookAtDisk = useCallback(async (isOwn = false) => {
+    if (editor.current === null || looking.current) return
+    looking.current = true
+    try {
+      const found = await api.documentOnDisk()
+      if (found.state !== 'changed') {
+        // put back as it was: there is nothing left to choose
+        if (found.state === 'same' && outsideRef.current !== null) setOutside(null)
+        return
+      }
+      if (dirtyRef.current) return setOutside(found.text)
+      const text = await api.reloadDocument(null)
+      // typed in that very moment: then it is the author's to choose after all
+      if (dirtyRef.current) return setOutside(text)
+      editor.current?.replaceText(text)
+      setOutside(null)
+      // what the editor's own pull or merge brought is said by the Sync dialog
+      if (!isOwn) setTold(m.app.outsideReloaded)
+      await refreshLog()
+    } catch {
+      // a file that cannot be read: the next save says so
+    } finally {
+      looking.current = false
+    }
+  }, [api, refreshLog])
+
   /** Saves the text; false when that failed and the changes are still unsaved. */
   const save = useCallback(async (): Promise<boolean> => {
     if (editor.current === null) return true
+    // the file was changed outside: the author chooses first which text stays
+    if (outsideRef.current !== null) return false
     try {
-      const rows = await api.saveDocument(editor.current.getText())
+      const saved = await api.saveDocument(editor.current.getText())
+      if (saved.changedOutside) {
+        await lookAtDisk()
+        return false
+      }
       setDirty(false)
       setError('')
-      if (rows.length > 0) setFound(foundNotice(rows))
+      if (saved.found.length > 0) setFound(foundNotice(saved.found))
       await refreshLog()
+      void lookAtGit()
       return true
     } catch (e) {
       fail(e)
       return false
     }
-  }, [api, refreshLog])
+  }, [api, refreshLog, lookAtDisk, lookAtGit])
+
+  /** The author takes the file's text; theirs is kept as a saved state first. */
+  const takeOutside = async () => {
+    if (editor.current === null) return
+    try {
+      const text = await api.reloadDocument(editor.current.getText())
+      editor.current.replaceText(text)
+      setDirty(false)
+      setOutside(null)
+      setDialog(null)
+      setError('')
+      await refreshLog()
+    } catch (e) {
+      fail(e)
+    }
+  }
+  /** The author keeps their text; the next save writes over the file. */
+  const keepMine = async () => {
+    try {
+      await api.keepDocument()
+      setOutside(null)
+      setDialog(null)
+      setError('')
+    } catch (e) {
+      fail(e)
+    }
+  }
 
   const pasted = useCallback(
     async (text: string, line: number) => {
@@ -337,6 +432,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const counting = useRef<number | undefined>(undefined)
   const selecting = useRef<number | undefined>(undefined)
   const [selected, setSelected] = useState<Counted | null>(null)
+  /** The lines the selection holds, for a review of what is selected. */
+  /** The expert the author wants a part reviewed by, while the Ask tab is open for that choice. */
+  const [partFor, setPartFor] = useState<string | null>(null)
+  // the choice is made once: leaving the Ask tab ends it
+  useEffect(() => {
+    if (tab !== 'ask') setPartFor(null)
+  }, [tab])
+  const [selectedLines, setSelectedLines] = useState<[number, number] | null>(null)
   /** The detail behind the count, asked for when its panel is opened. */
   const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
@@ -350,6 +453,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setThread([])
       setLive(null)
       setError('')
+      setOutside(null)
+      setTold('')
+      setGraphicx(null)
+      setLatexWhole(null)
+      editor.current?.setFormat(opened.format)
       editor.current?.setText(opened.text)
       setDirty(false)
       setLog(await api.logView(opened.text))
@@ -366,6 +474,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setWatchStatus('')
       setNewHints(0)
       editor.current?.focus()
+      // in a repository the author says once what happens to the editor's own files there
+      const repository = await api.gitState(opened.text).catch(() => null)
+      setGit(repository)
+      if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
+        setSidecarWas(null)
+        setDialog(now => now ?? 'sidecar')
+      }
     },
     [api],
   )
@@ -393,8 +508,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onChecked: setDiffers,
       // the view draws the pictures the text names; the window reads no files itself
       loadPicture: way => api.pictureShown(way),
-      onSelect: (from, to) => {
+      onSelect: (from, to, lines) => {
         window.clearTimeout(selecting.current)
+        setSelectedLines(from === to ? null : lines)
         if (from === to) return setSelected(null)
         selecting.current = window.setTimeout(() => {
           const text = editor.current?.getText()
@@ -402,6 +518,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         }, 200)
       },
     })
+    editor.current.setFormat(doc.format)
     editor.current.setText(doc.text)
     setDirty(false)
     editor.current.focus()
@@ -492,7 +609,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string) => {
+  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part) => {
     if (editor.current === null || live !== null) return
     setError('')
     setTab('ask')
@@ -507,7 +624,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         return now
       })
     try {
-      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), documentText: editor.current.getText() }, onEvent)
+      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), documentText: editor.current.getText() }, onEvent)
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
@@ -559,6 +676,16 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  /** What became of points of a report: the log has it, and what the author did with the answer follows. */
+  const sayOfPoints = async (turn: string, points: string[], use: PointUse | 'open', note: string) => {
+    try {
+      await api.setPoints(turn, points, use, note)
+      await refreshLog()
+    } catch (e) {
+      fail(e)
+    }
+  }
+
   const annotate = async (id: string, use: Use, note: string) => {
     try {
       await api.annotate(id, use, note)
@@ -598,9 +725,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '')
   const saveIfChanged = async () => {
     if (!isDirty || editor.current === null) return
-    const rows = await api.saveDocument(editor.current.getText())
+    if (outside !== null) throw m.app.outsideChoose
+    const saved = await api.saveDocument(editor.current.getText())
+    if (saved.changedOutside) {
+      await lookAtDisk()
+      throw m.app.outsideChoose
+    }
     setDirty(false)
-    if (rows.length > 0) setFound(foundNotice(rows))
+    if (saved.found.length > 0) setFound(foundNotice(saved.found))
   }
   const openFile = async (path: string) => {
     try {
@@ -658,14 +790,27 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [picturesFolder, setPicturesFolder] = useState('images')
   const pastePictureRef = useRef<(file: File) => Promise<void>>(async () => {})
   const dropFilesRef = useRef<(paths: string[], x: number, y: number) => Promise<void>>(async () => {})
+  const isLatex = doc?.format === 'latex'
+  /** The export is pandoc's reading of markdown: a LaTeX document is built by LaTeX instead. */
+  const exportIt = () => setDialog(isLatex ? 'build' : 'export')
+  /** Writes a picture into the text. In LaTeX it is set by a package: where the document does not load that, the author is told. */
+  const placePicture = (path: string) => {
+    editor.current?.format('image', path)
+    if (!isLatex) return
+    void api.latexView(editor.current?.getText() ?? '').then(whole => setGraphicx(whole !== null && whole.needsGraphicx ? whole : null), () => {})
+  }
+  const addGraphicx = () => {
+    if (editor.current?.loadPackage('graphicx') !== true) return fail(m.app.latexNoPreamble)
+    setGraphicx(null)
+  }
   const insertPicture = async () => {
     if (doc === null) return
     try {
-      const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)))
+      const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)), doc.format)
       if (file === null) return
       const seen = await api.picture(file)
       // outside the document's folder the author says whether it is copied
-      if (seen.isInside) editor.current?.format('image', seen.path)
+      if (seen.isInside) placePicture(seen.path)
       else setChosenPicture({ file, seen })
     } catch (e) {
       fail(e)
@@ -674,7 +819,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const copyPicture = async (file: string, into: string) => {
     setChosenPicture(null)
     try {
-      editor.current?.format('image', (await api.copyPicture(file, into)).path)
+      placePicture((await api.copyPicture(file, into)).path)
       setPicturesFolder(await api.picturesFolder())
     } catch (e) {
       fail(e)
@@ -686,7 +831,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (kind === undefined) return fail(m.app.notAPicture(file.type))
     try {
       const saved = await api.pastePicture(kind, Array.from(new Uint8Array(await file.arrayBuffer())))
-      editor.current?.format('image', saved.path)
+      placePicture(saved.path)
     } catch (e) {
       fail(e)
     }
@@ -699,7 +844,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     for (const file of paths) {
       try {
         const seen = await api.picture(file)
-        if (seen.isInside) editor.current?.format('image', seen.path)
+        if (seen.isInside) placePicture(seen.path)
         // one question at a time: a picture outside the folder is asked about, and the rest of the drop waits for another
         else return setChosenPicture({ file, seen })
       } catch (e) {
@@ -717,6 +862,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
       ),
     [api],
   )
+  // the file belongs to others too: looked at whenever the window is come back to, and every few seconds while it is in front
+  const lookRef = useRef(lookAtDisk)
+  lookRef.current = lookAtDisk
+  const isOpen = doc !== null
+  useEffect(() => {
+    if (!isOpen) return
+    const look = () => void lookRef.current()
+    const timer = window.setInterval(() => document.hasFocus() && look(), 3000)
+    window.addEventListener('focus', look)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', look)
+    }
+  }, [isOpen])
   // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
   useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
   useEffect(
@@ -742,7 +901,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     else if (action === 'calm') void setCalm(!preferences.calm)
     else if (doc === null) return
     else if (action === 'save') void save()
-    else if (action === 'export') setDialog('export')
+    else if (action === 'export') exportIt()
     else if (action === 'find') editor.current?.find()
     else if (action === 'ask') {
       setTab('ask')
@@ -893,12 +1052,21 @@ export function App({ api, makeEditor = createEditor }: Props) {
           className="count"
           label={m.app.countDetail}
           title={m.app.countDetailTitle}
-          onOpen={() => void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))}
+          onOpen={() => {
+            void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))
+            if (isLatex) void api.latexView(editor.current?.getText() ?? '').then(setLatexWhole, () => setLatexWhole(null))
+          }}
           opener={selected === null ? <span className="muted">{m.app.words(log.words)} · {m.app.chars(log.chars.withSpaces)}</span> : <span className="muted counted-selection" role="status">{m.app.selectedCount(selected.words, selected.chars.withSpaces)}</span>}
         >
-          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
+          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} latex={isLatex ? latexWhole : null} />
         </Popover>
-        <button data-tour="finish" onClick={() => setDialog('export')}>{m.app.export}</button>
+        {git !== null && (
+          <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
+            {m.git.open}
+            {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging)}</span>}
+          </button>
+        )}
+        <button data-tour="finish" onClick={exportIt} title={isLatex ? m.app.buildPdfTitle : undefined}>{isLatex ? m.app.buildPdf : m.app.export}</button>
         <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
@@ -922,6 +1090,26 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button className="link" onClick={() => setStoredSeen(true)}>{m.app.dismiss}</button>
         </div>
       )}
+      {outside !== null && (
+        <div className="notice waits" role="alert">
+          <p>{m.app.outsideChanged}</p>
+          <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
+          <button className="link" onClick={() => void takeOutside()}>{m.app.outsideTake}</button>
+          <button className="link" onClick={() => void keepMine()}>{m.app.outsideKeep}</button>
+        </div>
+      )}
+      {told !== '' && (
+        <p className="found" role="status">
+          {told} <button className="link" onClick={() => setTold('')}>{m.app.dismiss}</button>
+        </p>
+      )}
+      {graphicx !== null && (
+        <p className="found" role="status">
+          {graphicx.isMain ? m.app.latexNeedsGraphicx : m.app.latexNeedsGraphicxIn(graphicx.main)}{' '}
+          {graphicx.isMain && <button className="link" onClick={addGraphicx}>{m.app.latexAddGraphicx}</button>}{' '}
+          <button className="link" onClick={() => setGraphicx(null)}>{m.app.dismiss}</button>
+        </p>
+      )}
       {found !== '' && (
         <p className="found" role="status">
           {found}{' '}
@@ -936,7 +1124,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       )}
       <div className="work" ref={work} style={panelWidth === null ? undefined : ({ '--panel': `${panelWidth}px` } as CSSProperties)}>
         <section className="page" data-tour="write">
-          {look.buttons && <FormatBar keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
+          {look.buttons && <FormatBar writing={doc.format} keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
           <div className="sheet" ref={host} />
         </section>
         <aside className="panel" data-tour="panel">
@@ -984,7 +1172,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}
@@ -1006,6 +1194,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onPrompt={(id, prompt) => void changeParty(() => api.setPrompt(id, prompt))}
               canAsk={(settings?.isReady ?? true) && live === null}
               onReview={id => void ask(m.app.reviewRequest, null, id)}
+              onReviewPart={id => (setThread([]), setPartFor(id), setTab('ask'))}
               onBrief={(key, body) => void changeParty(() => api.setBrief(key, body))}
               onMember={(id, isMember) => void changeParty(() => api.setMember(id, isMember))}
               onAdd={(name, role, looksAt) => changeParty(() => api.addExpert(name, role, looksAt))}
@@ -1031,6 +1220,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           ) : tab === 'sources' && sources !== null ? (
             <SourcesPanel
               view={sources}
+              writing={doc.format}
               onAdd={async () => {
                 const path = await api.pickBibliography()
                 if (path !== null) await withSources(text => api.addBibliography(path, text))
@@ -1053,7 +1243,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
                   if (from >= part.total || isStopped()) return
                 }
               }}
-              onCite={key => editor.current?.insert(`[@${key}]`)}
+              onCite={key => editor.current?.insert(isLatex ? `\\cite{${key}}` : `[@${key}]`)}
             />
           ) : (
             <LogPanel log={log} onAnnotate={annotate} onOpen={openTurn} onJump={line => editor.current?.jumpToLine(line)} chats={{ pick: api.pickChat, read: api.readChats }} onExternal={async stated => {
@@ -1084,10 +1274,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
         </span>
         <span className="spacer" />
         <span className="looks" role="group" aria-label={m.app.looks}>
-          <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={m.app.markdownButtonsTitle}>{m.app.markdownButtons}</button>
+          <button aria-pressed={look.buttons} onClick={() => turn('buttons')} title={isLatex ? m.app.latexButtonsTitle : m.app.markdownButtonsTitle}>{isLatex ? m.app.latexButtons : m.app.markdownButtons}</button>
           <button aria-pressed={look.lineNumbers} onClick={() => turn('lineNumbers')} title={m.app.lineNumbersTitle}>{m.app.lineNumbers}</button>
-          <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>
-          <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>
+          {/* a LaTeX document is its source, and has no export of the editor's to give hints for */}
+          {!isLatex && <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>}
+          {!isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>}
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (
@@ -1111,9 +1302,23 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {settingsDialog}
       {otherDialogs}
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
-      {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (placePicture(chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
+      {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
+      {dialog === 'sync' && doc !== null && (
+        <SyncDialog
+          api={api}
+          name={doc.name}
+          getText={() => editor.current?.getText() ?? ''}
+          beforeWork={saveIfChanged}
+          onPulled={() => lookAtDisk(true)}
+          onSidecar={was => (setSidecarWas(was ?? 'exclude'), setDialog('sidecar'))}
+          onClose={() => (setDialog(null), void lookAtGit())}
+        />
+      )}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
+      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
@@ -1125,16 +1330,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
  * The detail behind the count in the head of the window: both counts of characters, the selection beside the
  * document while there is one, the sections with their words, what else the text holds, and what is left out.
  */
-function CountDetail({ whole, selected, figures }: { whole: Counted; selected: Counted | null; figures: Figures | null }) {
+function CountDetail({ whole, selected, figures, latex = null }: { whole: Counted; selected: Counted | null; figures: Figures | null; /** A LaTeX document of several files, as a whole. */ latex?: LatexView | null }) {
   const t = m.app
   const n = (value: number) => value.toLocaleString(shownLanguage)
   const rows: [string, (of: Counted) => number][] = [[t.detailWords, of => of.words], [t.detailChars, of => of.chars.withSpaces], [t.detailCharsBare, of => of.chars.withoutSpaces]]
+  const wholeLatex = latex !== null && latex.files.length > 1 ? t.detailWholeLatex(latex.main, latex.files.length, n(latex.words)) : ''
   const others = figures === null ? [] : [t.detailPictures(figures.pictures), t.detailTables(figures.tables), t.detailCited(figures.cited), t.detailFootnotes(figures.footnotes)]
   const asText = () =>
     [
       ...rows.map(([name, of]) => `${name}: ${n(of(whole))}${selected !== null ? ` (${t.detailSelected}: ${n(of(selected))})` : ''}`),
       ...(figures?.sections ?? []).map(section => `${'  '.repeat(Math.max(section.level - 1, 0))}${section.title === '' ? t.detailBeforeHeadings : section.title}: ${n(section.words)}`),
       others.join(', '),
+      ...(wholeLatex === '' ? [] : [wholeLatex]),
     ].join('\n')
   const [isCopied, setCopied] = useState(false)
   return (
@@ -1162,6 +1369,8 @@ function CountDetail({ whole, selected, figures }: { whole: Counted; selected: C
         </>
       )}
       {figures !== null && <p>{others.join(' · ')}</p>}
+      {wholeLatex !== '' && <p>{wholeLatex}</p>}
+      {latex !== null && latex.missing.length > 0 && <p className="hint">{t.detailLatexMissing(latex.missing.join(', '))}</p>}
       <p className="muted">{t.detailLeftOut}</p>
       <div className="row">
         <button onClick={() => void navigator.clipboard.writeText(asText()).then(() => setCopied(true), () => {})}>{t.detailCopy}</button>

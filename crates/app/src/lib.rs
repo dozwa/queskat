@@ -2,9 +2,12 @@
 //! export the disclosure. The window (`src-tauri`) only passes these on, so everything here runs
 //! and is tested without one.
 
+pub mod build;
 pub mod diagnostics;
+pub mod disk;
 pub mod export;
 pub mod feedback;
+pub mod git;
 pub mod layouts;
 pub mod linked;
 pub mod outside;
@@ -63,12 +66,74 @@ pub struct Opened {
     pub path: String,
     pub name: String,
     pub text: String,
+    /// What the document is written in: 'markdown' or 'latex', by its name.
+    pub format: Format,
     /// The manuscript's language, 'en' or 'de'.
     pub language: String,
     /// AI logs in this folder whose document is gone, offered when this document has none: it may be that document, renamed.
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
     pub notices: Vec<queskat_core::stored::Notice>,
+}
+
+/// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
+pub const NO_LATEX_EXPORT: &str =
+    "A LaTeX document is not exported through pandoc: its PDF is made by LaTeX itself, from the document's own class and packages. Use “Build PDF”, or build it in Overleaf.";
+
+/// A LaTeX document as a whole, for the window: its main file and the files that one takes in.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LatexView {
+    /// The main file, by its way from the open document's folder.
+    pub main: String,
+    /// The open document is the main file.
+    pub is_main: bool,
+    /// All files of the document by their way from the main file's folder, the main file first.
+    pub files: Vec<String>,
+    /// Files that are taken in and are not there, as written.
+    pub missing: Vec<String>,
+    /// The words of all files together, as `texcount` counts them with the files taken in.
+    pub words: usize,
+    /// No file loads the graphicx package, and the class is not one known to: `\includegraphics` would be unknown.
+    pub needs_graphicx: bool,
+}
+
+/// What a build of the PDF would do, before it is asked for.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSetup {
+    pub tools: build::BuildTools,
+    /// The engine the document asks for, of those installed; None when there is none.
+    pub engine: Option<String>,
+    /// Where the PDF goes: beside the main file, under its name.
+    pub pdf: String,
+    pub document: LatexView,
+}
+
+/// Classes that load graphicx themselves.
+const CLASSES_WITH_GRAPHICX: [&str; 12] =
+    ["beamer", "elsarticle", "acmart", "revtex4", "revtex4-1", "revtex4-2", "svjour3", "sn-jnl", "mdpi", "frontiersSCNS", "copernicus", "tufte-handout"];
+
+/// What a new LaTeX document starts with, so that it is one LaTeX can set at once.
+pub const NEW_LATEX: &str = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
+
+/// What a new document starts with, by its name: nothing for markdown.
+pub fn new_document_text(path: &str) -> &'static str {
+    if Format::of(path) == Format::Latex {
+        NEW_LATEX
+    } else {
+        ""
+    }
+}
+
+/// What a save did.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Saved {
+    /// The AI text found in what changed since the last save, now logged.
+    pub found: Vec<AiTextRow>,
+    /// Nothing was written: the file is no longer what the editor last read or wrote.
+    pub changed_outside: bool,
 }
 
 /// An AI log without its document.
@@ -108,6 +173,33 @@ pub struct TurnRow {
     /// The expert who answered: its id and name; '' for the assistant itself.
     pub persona: String,
     pub who: String,
+    /// The answer as a report of single points, where it is one; `use` then follows from the points.
+    pub report: Option<ReportView>,
+    /// The part of the document the review covers, where it was not asked of the whole.
+    pub part: Option<queskat_core::part::Part>,
+}
+
+/// One point of a report with what the author said became of it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PointView {
+    #[serde(flatten)]
+    pub point: queskat_core::report::Point,
+    /// 'adopted' (taken up), 'adapted' (solved another way), 'rejected' (not taken up), or '' while it is open.
+    #[serde(rename = "use")]
+    pub use_: String,
+    pub note: String,
+}
+
+/// A report as the window shows it: its verdict, its points, and how many stand how.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportView {
+    pub verdict: String,
+    pub points: Vec<PointView>,
+    /// What the answer said besides the verdict and the points.
+    pub rest: String,
+    pub counts: queskat_core::report::Counts,
 }
 
 /// A write the guard refused, or a change it undid.
@@ -394,8 +486,10 @@ pub struct PartyView {
 
 pub struct Session {
     pub workspace: Workspace,
-    /// The document as it was last saved or opened: what a save is compared with.
+    /// The document as it was last saved or opened, with `\n` between its lines: what a save is compared with.
     saved: Mutex<String>,
+    /// The document's file as the editor last read or wrote it, with the line endings it has (`disk`).
+    disk: Mutex<String>,
     /// What live review remembers while the document is open.
     live: Mutex<LiveState>,
     is_reviewing: AtomicBool,
@@ -405,6 +499,8 @@ pub struct Session {
     project: Option<String>,
     /// How many saved states the author wants kept to go back to; 0 for none (`states`).
     kept_states: std::sync::atomic::AtomicU32,
+    /// Set to stop the build of a LaTeX document's PDF that is running.
+    build_stop: Arc<AtomicBool>,
 }
 
 /// Live review as the Live tab shows it.
@@ -587,7 +683,7 @@ impl Session {
     pub fn open_in(host: Arc<dyn Host>, path: &str, projects: Option<&str>) -> Result<(Session, Opened), String> {
         // one spelling for a document, however it was named: its settings are found by its path
         let path = &project_files::native(&project_files::document_to_open(host.as_ref(), path)?);
-        let text = host.read(path).map_err(|e| format!("{path} could not be opened: {e}"))?;
+        let raw = host.read(path).map_err(|e| disk::unreadable(path, &e))?;
         // a folder last worked on before the editor was called QuesKat: its `.cowriting/` is copied to `.queskat/`, once
         queskat_core::sidecar::Sidecar::for_document(path)
             .bring_legacy(host.as_ref())
@@ -607,23 +703,40 @@ impl Session {
         let project = project.map(|(file, _)| file);
         let mut notices = workspace.sidecar.look_over(workspace.host.as_ref());
         notices.extend(stored::look_at::<VerifyFile>(workspace.host.as_ref(), &workspace.sidecar.verify_json(), &stored::VERIFY));
-        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &text) };
-        let opened = Opened { path: path.to_string(), name: workspace.sidecar.name.clone(), text, language: workspace.language.clone(), orphans, notices };
+        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw) };
+        // the window works with `\n` between lines; a save gives the file its own endings back
+        let text = disk::lf(&raw);
+        let opened = Opened {
+            path: path.to_string(),
+            name: workspace.sidecar.name.clone(),
+            format: workspace.sidecar.format(),
+            text,
+            language: workspace.language.clone(),
+            orphans,
+            notices,
+        };
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
         let live = Mutex::new(LiveState { baseline, ..Default::default() });
         let session = Session {
             workspace,
             saved: Mutex::new(opened.text.clone()),
+            disk: Mutex::new(raw),
             live,
             is_reviewing: AtomicBool::new(false),
             projects: projects.map(String::from),
             project,
             kept_states: Default::default(),
+            build_stop: Default::default(),
         };
         session.remember_place();
         session.refresh_linked();
         Ok((session, opened))
+    }
+
+    /// What the document is written in: markdown or LaTeX, by its name.
+    pub fn format(&self) -> Format {
+        self.workspace.sidecar.format()
     }
 
     /// The log's folder notes where its document lies. When document and log are moved together
@@ -639,24 +752,51 @@ impl Session {
         }
     }
 
-    /// The only code that writes the document: the author's own save.
+    /// The author's own save. Besides it, only going back to a saved state and taking what is on
+    /// disk (`disk`) change what the document is, and neither writes a word the author did not choose.
     /// Returns the AI text it found in what changed since the last save, now logged.
+    /// A file that was changed outside the editor is not written over: that is an error here,
+    /// and `save_checked` says it in a form the window can ask the author about.
     pub fn save(&self, text: &str) -> Result<Vec<AiTextRow>, String> {
+        let saved = self.save_checked(text)?;
+        if saved.changed_outside {
+            return Err("The document was not saved: its file was changed outside the editor since it was last read. Nothing was written over.".into());
+        }
+        Ok(saved.found)
+    }
+
+    /// Saves, unless the file is no longer what the editor last read or wrote: then nothing is
+    /// written, and the author decides between their text and the file's.
+    pub fn save_checked(&self, text: &str) -> Result<Saved, String> {
         let host = self.workspace.host.as_ref();
-        host.write(&self.workspace.sidecar.document, text).map_err(|e| format!("The document could not be saved: {e}"))?;
+        let document = &self.workspace.sidecar.document;
+        let mut disk = self.disk.lock().unwrap();
+        match host.read(document) {
+            Ok(now) if now != *disk => return Ok(Saved { found: Vec::new(), changed_outside: true }),
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(format!("The document was not saved: its file was changed outside the editor and can no longer be read ({e}). Nothing was written over."));
+            }
+            // as it was left, or gone: a file that was taken away is written again
+            _ => {}
+        }
+        // the file keeps its line endings: only the lines the author changed are other bytes
+        let written = disk::with_endings(&disk, text);
+        host.write(document, &written).map_err(|e| format!("The document could not be saved: {e}"))?;
+        *disk = written.clone();
+        drop(disk);
         let before = std::mem::replace(&mut *self.saved.lock().unwrap(), text.to_string());
         // a document that has a sidecar keeps it up to date; one that never asked the AI gets none
         let found = if self.workspace.sidecar.info(host).is_none() {
             Vec::new()
         } else {
-            self.workspace.sidecar.ensure(host, text).map_err(error)?;
+            self.workspace.sidecar.ensure(host, &written).map_err(error)?;
             self.remember_place();
-            let changed = changed_paragraphs(&before, text, Format::Markdown);
+            let changed = changed_paragraphs(&before, text, self.format());
             self.log_ai_text(changed.iter().map(|p| (p.text.as_str(), p.start)), "typed", text)?
         };
         // after the log has what this save found: a state's moment is what the log is set back to with it
         self.keep_state(text)?;
-        Ok(found)
+        Ok(Saved { found, changed_outside: false })
     }
 
     /// What was just pasted or dropped into the document, at this line: compared with the logged
@@ -733,6 +873,11 @@ impl Session {
         *self.workspace.languages.write().unwrap() = languages;
     }
 
+    /// The form of the experts' reports as the settings have it for this document. Holds from the next question on.
+    pub fn set_report_form(&self, form: queskat_core::report::Form) {
+        *self.workspace.form.write().unwrap() = form;
+    }
+
     /// How often live review asks from now on, as the author set it.
     pub fn set_pace(&self, pace: Pace) {
         self.live.lock().unwrap().pace = pace;
@@ -777,7 +922,7 @@ impl Session {
         let today = self.workspace.host.now();
         let progress = read_plan(&self.workspace).map(|plan| {
             let (points, at) = check.map(|c| (c.points, Some(c.ts))).unwrap_or_default();
-            scope_progress(&plan, document_text, &points, at.as_deref(), today.get(..10).unwrap_or(&today))
+            scope_progress(&plan, document_text, self.format(), &points, at.as_deref(), today.get(..10).unwrap_or(&today))
         });
         let (plan, holds_all) = (queskat_core::scope::parse_scope(&text), queskat_core::scope::fields_hold(&text));
         ScopeView { text, template: SCOPE_TEMPLATE.to_string(), template_de: SCOPE_TEMPLATE_DE.to_string(), progress, plan, holds_all }
@@ -806,7 +951,7 @@ impl Session {
     pub fn sources_view(&self, document_text: &str) -> SourcesView {
         let host = self.workspace.host.as_ref();
         let bibliography = load_bibliography(host, &self.workspace.sidecar, document_text);
-        let cited = cited_keys(document_text);
+        let cited = cited_keys(document_text, self.format());
         // a key the files do not hold is only missing when there are files to hold it
         let missing = if bibliography.files.is_empty() {
             Vec::new()
@@ -883,6 +1028,9 @@ impl Session {
     /// cited keys, as CSL JSON; without it only the document's bibliography files are used.
     /// With `pdf.whole_project`, for a file of a project, the export is of all its files in their order.
     pub fn export_document(&self, format: FileFormat, target: &str, document_text: &str, zotero: Option<&str>, pdf: &PdfChoice) -> Result<DocumentExport, String> {
+        if self.format() == Format::Latex {
+            return Err(NO_LATEX_EXPORT.into());
+        }
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         export::check_target(format, target, &sidecar.document)?;
         let whole = self.whole_text(pdf, document_text)?;
@@ -969,7 +1117,14 @@ impl Session {
         let warnings = made?;
         // Typst sets what it has no typeface for in another one and says nothing; a LaTeX stops, and its words were passed on above
         let missing_fonts = if matches!((format, &engine), (FileFormat::Pdf, Some(("typst", _)))) { export::fonts_not_here(&layout.fonts()) } else { Vec::new() };
-        Ok(DocumentExport { path: target.to_string(), cited: cited_keys(document_text).len(), from_zotero: used.from_zotero, missing: used.missing, warnings, missing_fonts })
+        Ok(DocumentExport {
+            path: target.to_string(),
+            cited: cited_keys(document_text, Format::Markdown).len(),
+            from_zotero: used.from_zotero,
+            missing: used.missing,
+            warnings,
+            missing_fonts,
+        })
     }
 
     /// How this project's exports are set, when that was ever chosen here: a call for papers asks for a
@@ -1011,10 +1166,14 @@ impl Session {
 
     /// The export with the references looked up in the author's Zotero, when it is running.
     pub async fn export_document_online(&self, format: FileFormat, target: &str, document_text: &str, pdf: &PdfChoice) -> Result<DocumentExport, String> {
+        // refused before anything is asked of Zotero
+        if self.format() == Format::Latex {
+            return Err(NO_LATEX_EXPORT.into());
+        }
         // of the whole project, the keys every file cites
         let whole = self.whole_text(pdf, document_text)?;
         let document_text_cited = whole.as_ref().map_or(document_text, |whole| whole.text.as_str());
-        let cited: Vec<String> = cited_keys(document_text_cited).into_iter().collect();
+        let cited: Vec<String> = cited_keys(document_text_cited, self.format()).into_iter().collect();
         let zotero = queskat_backends::lookup::better_bibtex_export(&cited).await;
         self.export_document(format, target, document_text, zotero.as_ref().map(|(csl, _)| csl.as_str()), pdf)
     }
@@ -1076,7 +1235,7 @@ impl Session {
     pub async fn check_references_part(&self, references: &dyn References, document_text: &str, from: usize, is_cited_only: bool) -> Result<CheckedPart, String> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let bibliography = load_bibliography(host, sidecar, document_text);
-        let cited = cited_keys(document_text);
+        let cited = cited_keys(document_text, self.format());
         let entries: Vec<_> = bibliography.entries.into_iter().filter(|entry| !is_cited_only || (!entry.derived && cited.contains(&entry.key))).collect();
         if entries.is_empty() {
             return Err(if is_cited_only {
@@ -1187,8 +1346,86 @@ impl Session {
 
     /// How this document would name a picture of the author's: by its way from the document's folder.
     pub fn picture(&self, path: &str) -> Result<picture::Picture, String> {
+        if self.format() == Format::Latex {
+            picture::check_for_latex(path)?;
+            return picture::seen_from(&self.pictures_from(), path).for_latex();
+        }
         picture::check(path)?;
         Ok(picture::seen_from(&self.workspace.sidecar.folder, path))
+    }
+
+    /// The folder pictures are named from: the document's, and for a file of a LaTeX document
+    /// its main file's, since LaTeX looks for every picture from there.
+    fn pictures_from(&self) -> String {
+        if self.format() != Format::Latex {
+            return self.workspace.sidecar.folder.clone();
+        }
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), &self.workspace.sidecar.document, &self.saved.lock().unwrap());
+        if whole.root == self.workspace.sidecar.document {
+            self.workspace.sidecar.folder.clone()
+        } else {
+            project_files::native(&whole.folder)
+        }
+    }
+
+    /// A LaTeX document as a whole: its main file, the files that one takes in, and their words together. None for markdown.
+    pub fn latex_view(&self, document_text: &str) -> Option<LatexView> {
+        if self.format() != Format::Latex {
+            return None;
+        }
+        let document = &self.workspace.sidecar.document;
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), document, document_text);
+        let is_main = whole.root == *document;
+        let text = whole.text();
+        let loads_graphicx = text.contains("graphicx") || queskat_core::latex::class(&whole.parts[0].text).is_some_and(|class| CLASSES_WITH_GRAPHICX.contains(&class.as_str()));
+        Some(LatexView {
+            main: picture::relative(&self.workspace.sidecar.folder, &whole.root).unwrap_or_else(|| whole.root.clone()),
+            is_main,
+            files: whole.parts.iter().map(|part| picture::relative(&whole.folder, &part.path).unwrap_or_else(|| part.path.clone())).collect(),
+            words: whole.parts.iter().map(|part| count_text_words(&part.text, Format::Latex)).sum(),
+            missing: whole.missing,
+            needs_graphicx: !loads_graphicx,
+        })
+    }
+
+    /// What there is to build the PDF with, the engine the document asks for, and where the PDF goes.
+    pub fn build_setup(&self, document_text: &str) -> Result<BuildSetup, String> {
+        let document = self.latex_view(document_text).ok_or("Only a LaTeX document is built; a markdown document is exported.")?;
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), &self.workspace.sidecar.document, document_text);
+        let tools = build::tools();
+        let engine = build::engine_for(&whole.parts[0].text, &whole.text(), &tools.engines);
+        let pdf = std::path::Path::new(&project_files::native(&whole.root)).with_extension("pdf").to_string_lossy().into_owned();
+        Ok(BuildSetup { tools, engine, pdf, document })
+    }
+
+    /// Builds the PDF of this LaTeX document with the LaTeX on the computer, beside its main file
+    /// (`build`). `engine` is the author's choice; None for the one the document asks for. LaTeX
+    /// reads the files on disk: a document with unsaved changes is refused, the window saves first.
+    pub fn build_pdf(&self, document_text: &str, engine: Option<&str>) -> Result<build::Built, String> {
+        let setup = self.build_setup(document_text)?;
+        if *self.saved.lock().unwrap() != document_text {
+            return Err("The document has changes that are not saved, and LaTeX builds from the file. Save it, then build.".into());
+        }
+        if !setup.document.missing.is_empty() {
+            return Err(format!(
+                "The document takes in {}, and {} not there. LaTeX looks for files from the folder of the main file ({}).",
+                setup.document.missing.join(", "),
+                if setup.document.missing.len() == 1 { "that file is" } else { "those files are" },
+                setup.document.main
+            ));
+        }
+        let chosen = match engine {
+            Some(engine) if !setup.tools.engines.iter().any(|here| here == engine) => return Err(format!("{engine} is not installed on this computer.")),
+            Some(engine) => engine.to_string(),
+            None => setup.engine.clone().ok_or(build::NO_LATEX)?,
+        };
+        let main = std::path::Path::new(&setup.pdf).with_extension("tex").to_string_lossy().into_owned();
+        build::build(&main, &chosen, engine.is_some(), &self.build_stop)
+    }
+
+    /// Stops the build that is running, if one is.
+    pub fn stop_build(&self) {
+        self.build_stop.store(true, Ordering::SeqCst);
     }
 
     /// A picture the text names, as the view draws it (`picture::shown`).
@@ -1198,6 +1435,10 @@ impl Session {
 
     /// Copies a picture into `images/` beside the document; the picture itself stays where and as it is.
     pub fn copy_picture(&self, path: &str) -> Result<picture::Picture, String> {
+        if self.format() == Format::Latex {
+            picture::check_for_latex(path)?;
+            return picture::copy_beside(&self.pictures_from(), &self.pictures_folder(), path)?.for_latex();
+        }
         picture::copy_beside(&self.workspace.sidecar.folder, &self.pictures_folder(), path)
     }
 
@@ -1221,6 +1462,10 @@ impl Session {
     /// Saves a picture that came without a file (from the clipboard) beside the document, and returns it as the document names it.
     pub fn paste_picture(&self, kind: &str, content: &[u8]) -> Result<picture::Picture, String> {
         let day: String = self.workspace.host.now().chars().take(10).collect();
+        if self.format() == Format::Latex {
+            picture::check_kind_for_latex(kind)?;
+            return picture::save_beside(&self.pictures_from(), &self.pictures_folder(), kind, content, &day)?.for_latex();
+        }
         picture::save_beside(&self.workspace.sidecar.folder, &self.pictures_folder(), kind, content, &day)
     }
 
@@ -1267,7 +1512,7 @@ impl Session {
         })
     }
 
-    /// What this project sets differently from the general settings: languages, the pace of live review, and its AI.
+    /// What this project sets differently from the general settings: languages, the form of the reports, the pace of live review, and its AI.
     /// The linked files are not touched.
     pub fn set_overrides(&self, overrides: Project) -> Result<(), String> {
         let word = |value: Option<String>, allowed: &[&str]| value.filter(|v| allowed.contains(&v.as_str()));
@@ -1275,6 +1520,9 @@ impl Session {
             project.writing_language = word(overrides.writing_language, &["document", "en", "de"]);
             project.ai_language = word(overrides.ai_language, &["auto", "en", "de"]);
             project.disclosure_language = word(overrides.disclosure_language, &["document", "en", "de"]);
+            project.report_extent = word(overrides.report_extent, preferences::REPORT_EXTENTS);
+            project.report_threshold = word(overrides.report_threshold, preferences::REPORT_THRESHOLDS);
+            project.report_detail = word(overrides.report_detail, preferences::REPORT_DETAILS);
             project.live_pause_seconds = overrides.live_pause_seconds;
             project.live_gap_seconds = overrides.live_gap_seconds;
             project.live_per_hour = overrides.live_per_hour;
@@ -1305,6 +1553,9 @@ impl Session {
         here.writing_language = project.writing_language.unwrap_or(here.writing_language);
         here.ai_language = project.ai_language.unwrap_or(here.ai_language);
         here.disclosure_language = project.disclosure_language.unwrap_or(here.disclosure_language);
+        here.report_extent = project.report_extent.unwrap_or(here.report_extent);
+        here.report_threshold = project.report_threshold.unwrap_or(here.report_threshold);
+        here.report_detail = project.report_detail.unwrap_or(here.report_detail);
         here.live_pause_seconds = project.live_pause_seconds.unwrap_or(here.live_pause_seconds);
         here.live_gap_seconds = project.live_gap_seconds.unwrap_or(here.live_gap_seconds);
         here.live_per_hour = project.live_per_hour.unwrap_or(here.live_per_hour);
@@ -1348,7 +1599,17 @@ impl Session {
     /// Moves or renames the document, and its AI log, notes and settings with it. The text given is what is written.
     /// The pictures a move to `target` would leave behind: the text names them by a way from the document's folder.
     pub fn pictures_to_move(&self, target: &str, document_text: &str) -> picture::ToMove {
-        picture::to_move(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder)
+        picture::to_move(document_text, self.format(), &self.workspace.sidecar.folder, &self.moved_folder(target))
+    }
+
+    /// The folder a move to `target` takes the document to, as far as its pictures go. A file of
+    /// a LaTeX document that is not its main file names its pictures from the main file's folder,
+    /// and a move changes nothing about them: for such a file it is the folder it is in.
+    fn moved_folder(&self, target: &str) -> String {
+        if self.format() == Format::Latex && self.pictures_from() != self.workspace.sidecar.folder {
+            return self.workspace.sidecar.folder.clone();
+        }
+        queskat_core::sidecar::Sidecar::for_document(target).folder
     }
 
     /// Moves the document as `move_document` does, and sees to the pictures it names from its folder:
@@ -1356,7 +1617,7 @@ impl Session {
     /// the manuscript the editor makes itself, and only when the author chose it for this move.
     /// Returns the text as it is at the new place.
     pub fn move_with_pictures(&self, target: &str, document_text: &str, along: picture::Along) -> Result<String, String> {
-        let (text, copies) = picture::carried(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder, along);
+        let (text, copies) = picture::carried(document_text, self.format(), &self.workspace.sidecar.folder, &self.moved_folder(target), along);
         self.move_document(target, &text)?;
         picture::copy_all(&copies).map_err(|e| format!("The document is at its new place, but not all of its pictures: {e}"))?;
         Ok(text)
@@ -1370,14 +1631,20 @@ impl Session {
         if std::path::Path::new(target) == std::path::Path::new(&sidecar.document) {
             return Err("That is where the document already is.".into());
         }
-        let lower = target.to_lowercase();
-        if !(lower.ends_with(".md") || lower.ends_with(".markdown")) {
+        // a document stays what it is written in: a new name does not make markdown of LaTeX
+        if self.format() == Format::Latex {
+            if Format::of(target) != Format::Latex {
+                return Err("The document is LaTeX: it needs a name that ends in .tex.".into());
+            }
+        } else if !project_files::is_markdown(target) {
             return Err("The document needs a name that ends in .md.".into());
         }
         if host.exists(&to.dir()) {
             return Err(format!("{} has an AI log of its own there. Choose another name, so that neither log is lost.", to.name));
         }
         // the new file first, then the log, the old file last: whatever fails, nothing is lost
+        // the file keeps its line endings at the new place too
+        let document_text = &disk::with_endings(&self.disk.lock().unwrap(), document_text);
         host.write(target, document_text).map_err(|e| format!("{target} could not be written: {e}"))?;
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
@@ -1465,7 +1732,7 @@ impl Session {
         let before = if stated.id.is_empty() { Vec::new() } else { self.standing(&stated.id)?.attachments };
         let (mut attachments, dropped): (Vec<_>, Vec<_>) = before.into_iter().partition(|old| stated.attachments.iter().any(|kept| kept.file == old.file));
         if !stated.add.is_empty() {
-            self.workspace.sidecar.ensure(host, &self.saved.lock().unwrap()).map_err(error)?;
+            self.workspace.sidecar.ensure(host, &self.disk.lock().unwrap()).map_err(error)?;
         }
         let mut added = Vec::new();
         let kept = stated.add.iter().try_for_each(|new| {
@@ -1519,7 +1786,7 @@ impl Session {
         if let Some(old) = &entry.replaces {
             self.standing(old)?;
         }
-        workspace.sidecar.ensure(host, &self.saved.lock().unwrap()).map_err(error)?;
+        workspace.sidecar.ensure(host, &self.disk.lock().unwrap()).map_err(error)?;
         entry.id = host.new_id();
         entry.ts = host.now();
         entry.session = workspace.session.clone();
@@ -1669,6 +1936,11 @@ impl Session {
         self.workspace.log.append(&LogEntry::Annotation(entry)).map_err(error)
     }
 
+    /// What became of points of a report: 'adopted', 'adapted', 'rejected', or 'open' to take an earlier word back.
+    pub fn set_points(&self, turn: &str, points: &[String], use_: &str, note: &str) -> Result<(), String> {
+        queskat_core::report::set_points(&self.workspace, turn, points, use_, note)
+    }
+
     pub fn thread(&self, id: &str) -> Result<Vec<ThreadMessage>, String> {
         let entries = self.workspace.log.read().map_err(error)?;
         let party = self.workspace.party();
@@ -1688,9 +1960,29 @@ impl Session {
         let entries = self.workspace.log.read().map_err(error)?;
         let today: String = self.workspace.host.now().chars().take(10).collect();
         let party = self.workspace.party();
+        let said = queskat_core::report::states(&entries);
+        let report_of = |t: &queskat_core::disclosure::Turn| {
+            let report = t.response.report.as_ref()?;
+            let of_turn = said.get(t.prompt.id.as_str());
+            let points = report
+                .points
+                .iter()
+                .map(|point| {
+                    let stands = of_turn.and_then(|of_turn| of_turn.get(point.id.as_str()));
+                    PointView {
+                        point: point.clone(),
+                        use_: stands.map(|said| said.use_.clone()).unwrap_or_default(),
+                        note: stands.map(|said| said.note.clone()).unwrap_or_default(),
+                    }
+                })
+                .collect();
+            Some(ReportView { verdict: report.verdict.clone(), points, rest: readable(&report.rest), counts: queskat_core::report::Counts::of(report, of_turn) })
+        };
         let mut rows: Vec<TurnRow> = turns(&entries)
             .iter()
             .map(|t| TurnRow {
+                report: report_of(t),
+                part: queskat_core::turn::part_of(t.prompt),
                 id: t.prompt.id.clone(),
                 ts: t.prompt.ts.clone(),
                 category: t.category.clone(),
@@ -1758,8 +2050,8 @@ impl Session {
             ai_text,
             external,
             saved_states: self.saved_state_count(),
-            words: count_text_words(document_text, Format::Markdown),
-            chars: count_chars(document_text, Format::Markdown),
+            words: count_text_words(document_text, self.format()),
+            chars: count_chars(document_text, self.format()),
         })
     }
 
@@ -1795,7 +2087,10 @@ impl Session {
         let path = std::path::Path::new(&beside);
         let name = path.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
         let lower = name.to_lowercase();
-        let stem = [".queskat.json", ".json", ".markdown", ".md"].iter().find(|ending| lower.ends_with(*ending)).map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
+        let stem = [".queskat.json", ".json", ".markdown", ".md", ".tex"]
+            .iter()
+            .find(|ending| lower.ends_with(*ending))
+            .map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
         let folder = path.parent().unwrap_or(std::path::Path::new(""));
         let named = |part: &str| folder.join(format!("{stem}.ai-{part}.{language}.{extension}")).to_string_lossy().into_owned();
         let mut paths = vec![named("register")];

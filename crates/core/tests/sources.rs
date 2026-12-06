@@ -115,23 +115,23 @@ fn the_front_matter_names_the_bibliography_one_file_or_several() {
 
 #[test]
 fn only_citations_in_the_prose_count_as_cited() {
-    assert_eq!(cited_keys(DOCUMENT).into_iter().collect::<Vec<_>>(), ["ghost1999", "lee2021", "smith2020"]);
+    assert_eq!(cited_keys(DOCUMENT, queskat_core::words::Format::Markdown).into_iter().collect::<Vec<_>>(), ["ghost1999", "lee2021", "smith2020"]);
 }
 
 #[test]
 fn a_key_that_is_only_in_a_comment_is_not_cited_as_it_is_in_no_export() {
     let text =
         "Breaks help [@smith2020]. <!-- see also @hidden2001 -->\n\n<!--\nA paragraph set aside [@aside1999].\n\nAnd its second half, @smith2020.\n-->\n\nAs @lee2021 found.\n";
-    assert_eq!(cited_keys(text).into_iter().collect::<Vec<_>>(), ["lee2021", "smith2020"]);
+    assert_eq!(cited_keys(text, queskat_core::words::Format::Markdown).into_iter().collect::<Vec<_>>(), ["lee2021", "smith2020"]);
     // a comment that is never closed comments nothing out: pandoc exports that text too
-    assert_eq!(cited_keys("An open mark <!-- and @still2020 cited.\n").into_iter().collect::<Vec<_>>(), ["still2020"]);
+    assert_eq!(cited_keys("An open mark <!-- and @still2020 cited.\n", queskat_core::words::Format::Markdown).into_iter().collect::<Vec<_>>(), ["still2020"]);
 }
 
 #[test]
 fn the_ai_can_search_the_authors_references_and_change_none_of_them() {
     let host = MemoryHost::default();
     let sidecar = Sidecar::for_document("/work/thesis.md");
-    let context = ToolContext { host: &host, sidecar: &sidecar, document_text: DOCUMENT, model: "scripted" };
+    let context = ToolContext { host: &host, sidecar: &sidecar, document_text: DOCUMENT, model: "scripted", alone: None };
     assert!(tool_defs().iter().any(|tool| tool.name == "search_bibliography"));
 
     // the front matter names a file that is not there: the tool says so, it does not fail the turn

@@ -1,0 +1,399 @@
+//! The PDF of a LaTeX document, built by the LaTeX the author has on this computer, from the
+//! document's own class and packages, in the main file's folder: what `latexmk main.tex` in a
+//! terminal would give, and the files it leaves are those LaTeX leaves there anyway.
+//!
+//! The editor brings no LaTeX and changes none: nothing is installed, no package is fetched by
+//! the editor, no setting of TeX is written, and no variable of TeX's is set for the run. What is
+//! run is `latexmk` where it is there (it knows how often LaTeX has to run, and runs BibTeX or
+//! Biber), else the engine itself with BibTeX or Biber between its runs, or Tectonic.
+
+use crate::export::{find_program, program_dirs};
+use regex::Regex;
+use serde::Serialize;
+use std::io::Read;
+use std::path::Path;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::LazyLock;
+use std::time::{Duration, Instant};
+
+/// The programs that set a LaTeX document, in the order they are fallen back to.
+const ENGINES: [&str; 4] = ["pdflatex", "xelatex", "lualatex", "tectonic"];
+
+pub const NO_LATEX: &str =
+    "No LaTeX was found on this computer. The PDF of a LaTeX document is built by LaTeX itself: install TeX Live, MacTeX, MiKTeX or Tectonic, or build the document in Overleaf.";
+pub const STOPPED: &str = "The build was stopped.";
+
+/// The longest a build may take before it is stopped: a document that waits for something never ends by itself.
+const LONGEST: Duration = Duration::from_secs(15 * 60);
+
+/// What is there to build with.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildTools {
+    /// The engines found on this computer.
+    pub engines: Vec<String>,
+    pub has_latexmk: bool,
+}
+
+pub fn tools() -> BuildTools {
+    BuildTools {
+        engines: ENGINES.iter().filter(|engine| find_program(engine).is_some()).map(|engine| engine.to_string()).collect(),
+        has_latexmk: find_program("latexmk").is_some(),
+    }
+}
+
+static PROGRAM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mi)^[ \t]*%+[ \t]*!\s*TEX\s+(?:TS-)?program\s*=[ \t]*([A-Za-z]+)").unwrap());
+static UNICODE_PACKAGE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^}]*\b(?:fontspec|unicode-math|polyglossia|xeCJK|mathspec)\b").unwrap());
+static LUA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"\\directlua\b|\\(?:usepackage|RequirePackage)\s*(?:\[[^\]]*\]\s*)?\{[^}]*\b(?:luacode|luatextra|luaotfload)\b").unwrap());
+
+/// The engine the document asks for: the one its main file names (`% !TEX program = xelatex`),
+/// XeLaTeX or LuaLaTeX when it loads a package only they have, else pdfLaTeX. Of those on this
+/// computer; None when there is none. `text` is the document without comments, `main` its main file as it is.
+pub fn engine_for(main: &str, text: &str, here: &[String]) -> Option<String> {
+    let has = |name: &str| here.iter().any(|engine| engine == name);
+    if let Some(named) = PROGRAM.captures(main).map(|named| named[1].to_lowercase()).filter(|named| has(named)) {
+        return Some(named);
+    }
+    let wanted: &[&str] = if LUA.is_match(text) {
+        &["lualatex", "tectonic", "xelatex"]
+    } else if UNICODE_PACKAGE.is_match(text) {
+        &["xelatex", "lualatex", "tectonic"]
+    } else {
+        &["pdflatex", "tectonic", "xelatex", "lualatex"]
+    };
+    wanted.iter().find(|name| has(name)).map(|name| name.to_string()).or_else(|| here.first().cloned())
+}
+
+/// What a build made.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Built {
+    /// The PDF, beside the main file.
+    pub path: String,
+    /// The engine that set it.
+    pub engine: String,
+    pub with_latexmk: bool,
+    pub pages: Option<usize>,
+    /// Keys the text cites and LaTeX found in no bibliography: set as [?].
+    pub undefined_citations: Vec<String>,
+    /// Labels the text refers to and nothing defines: set as ??.
+    pub undefined_references: Vec<String>,
+    /// LaTeX's own record of the build, beside the PDF.
+    pub log: String,
+}
+
+/// What a program said and whether it ended well.
+struct Ran {
+    is_ok: bool,
+    said: String,
+}
+
+/// Runs a program in `folder` until it ends, the author stops it, or it takes too long.
+fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result<Ran, String> {
+    let name = program.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut command = Command::new(program);
+    // the programs LaTeX calls itself (bibtex, kpsewhich, makeindex) are found where it is
+    let path = std::env::join_paths(program.parent().map(Path::to_path_buf).into_iter().chain(program_dirs())).map_err(|e| e.to_string())?;
+    command.args(args).current_dir(folder).env("PATH", path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        // a group of its own, so that stopping latexmk stops the LaTeX it started
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    let mut child = command.spawn().map_err(|e| format!("{name} could not be started: {e}"))?;
+    let read = |mut from: Box<dyn Read + Send>| {
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = from.read_to_end(&mut bytes);
+            String::from_utf8_lossy(&bytes).into_owned()
+        })
+    };
+    let (out, err) = (read(Box::new(child.stdout.take().expect("piped"))), read(Box::new(child.stderr.take().expect("piped"))));
+    let started = Instant::now();
+    let kill = |child: &mut std::process::Child| {
+        #[cfg(unix)]
+        let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
+        #[cfg(windows)]
+        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = child.kill();
+        let _ = child.wait();
+    };
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status,
+            Ok(None) if stop.load(Ordering::SeqCst) => {
+                kill(&mut child);
+                return Err(STOPPED.into());
+            }
+            Ok(None) if started.elapsed() > LONGEST => {
+                kill(&mut child);
+                return Err(format!("{name} did not finish within {} minutes and was stopped.", LONGEST.as_secs() / 60));
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(40)),
+            Err(e) => return Err(format!("{name} did not finish: {e}")),
+        }
+    };
+    let said = format!("{}{}", out.join().unwrap_or_default(), err.join().unwrap_or_default());
+    Ok(Ran { is_ok: status.success(), said })
+}
+
+static NOT_FOUND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"LaTeX Error: File `([^']+)' not found").unwrap());
+static AT_LINE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?:\./)?([^:\n]+\.[A-Za-z]+):(\d+): (.*)$").unwrap());
+static CITATION: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"Citation `([^']+)'(?: on page \d+)? undefined|entry could be found for\s+`([^']+)'|I didn't find a database entry for .([^\x22\n]+).").unwrap());
+static REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Reference `([^']+)' on page \d+ undefined").unwrap());
+static PAGES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)Output written on .{0,300}?\((\d+) pages?").unwrap());
+
+/// Why LaTeX stopped, in words an author can act on; None when its record names no error.
+pub fn explain(log: &str) -> Option<String> {
+    if let Some(file) = NOT_FOUND.captures(log).map(|found| found[1].to_string()) {
+        let (stem, kind) = file.rsplit_once('.').unwrap_or((&file, ""));
+        return Some(match kind {
+            "sty" | "cls" => format!(
+                "The document needs the {} {stem}, and the LaTeX on this computer does not have it ({file} was not found). Install it with your LaTeX's own package manager (TeX Live and MacTeX: tlmgr install {stem}; MiKTeX: the MiKTeX Console), then build again. The editor installs nothing into your LaTeX.",
+                if kind == "cls" { "class" } else { "package" }
+            ),
+            _ => format!("LaTeX did not find {file}, which the document names. It looks for files from the folder of the main file."),
+        });
+    }
+    let lines: Vec<&str> = log.lines().collect();
+    let at = lines.iter().position(|line| AT_LINE.is_match(line) || line.starts_with("! "))?;
+    let first = match AT_LINE.captures(lines[at]) {
+        Some(found) => format!("{}, line {}: {}", &found[1], &found[2], &found[3]),
+        None => lines[at][2..].to_string(),
+    };
+    // what LaTeX adds: its hint, and the line it stopped at (`l.12 …`)
+    let mut told = vec![first];
+    for line in lines[at + 1..].iter().take(8) {
+        if line.trim().is_empty() && told.len() > 1 {
+            break;
+        }
+        if !line.trim().is_empty() {
+            told.push(line.trim_end().to_string());
+        }
+        if line.starts_with("l.") {
+            break;
+        }
+    }
+    Some(told.join("\n"))
+}
+
+fn unique(found: impl Iterator<Item = String>) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    for one in found {
+        if !all.contains(&one) {
+            all.push(one);
+        }
+    }
+    all
+}
+
+/// What LaTeX's record says of a build that ended well: the pages, and what it could not resolve.
+fn remarks(log: &str) -> (Option<usize>, Vec<String>, Vec<String>) {
+    // a record breaks its lines at 79 characters, also inside a key: those are put together again
+    let whole = log.replace("\r\n", "\n");
+    let mut joined = String::with_capacity(whole.len());
+    for line in whole.split('\n') {
+        joined.push_str(line);
+        if line.chars().count() != 79 {
+            joined.push('\n');
+        }
+    }
+    let pages = PAGES.captures_iter(&joined).last().and_then(|found| found[1].parse().ok());
+    let citations = unique(CITATION.captures_iter(&joined).filter_map(|found| found.get(1).or(found.get(2)).or(found.get(3)).map(|key| key.as_str().to_string())));
+    let references = unique(REFERENCE.captures_iter(&joined).map(|found| found[1].to_string()));
+    (pages, citations, references)
+}
+
+/// A file as text, whatever it is written in: LaTeX's record is not always UTF-8.
+fn read_lossy(path: &Path) -> String {
+    std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default()
+}
+
+/// What to say when a program failed: LaTeX's reason from its record, else the last lines the program said.
+fn failure(name: &str, log: &str, said: &str) -> String {
+    match explain(log).or_else(|| explain(said)) {
+        Some(why) => format!("LaTeX could not build the PDF.\n{why}"),
+        None => {
+            let lines: Vec<&str> = said.lines().map(str::trim_end).filter(|line| !line.trim().is_empty()).collect();
+            format!("{name} could not build the PDF:\n{}", lines[lines.len().saturating_sub(12)..].join("\n"))
+        }
+    }
+}
+
+/// Whether the folder has a file that tells latexmk how to build: then it is not told an engine unless the author chose one.
+fn has_own_rules(folder: &str) -> bool {
+    ["latexmkrc", ".latexmkrc"].iter().any(|name| {
+        std::fs::read_to_string(Path::new(folder).join(name))
+            .is_ok_and(|rules| rules.contains("pdf_mode") || rules.contains("pdflatex") || rules.contains("lualatex") || rules.contains("xelatex"))
+    })
+}
+
+/// Builds the PDF of the document whose main file is `main`. `engine` is the one to set it with;
+/// `is_chosen` when the author chose it and the document's own rules for latexmk are passed over.
+/// The files are read from disk: the open document has to be saved.
+pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, String> {
+    build_with(main, engine, is_chosen, true, stop)
+}
+
+/// `build`, with latexmk passed over when `may_use_latexmk` is not set: the engine is then run by the editor.
+pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bool, stop: &AtomicBool) -> Result<Built, String> {
+    stop.store(false, Ordering::SeqCst);
+    let path = Path::new(main);
+    let (Some(folder), Some(name), Some(job)) =
+        (path.parent().map(|folder| folder.to_string_lossy().into_owned()), path.file_name().and_then(|name| name.to_str()), path.file_stem().and_then(|job| job.to_str()))
+    else {
+        return Err(format!("{main} is not a file LaTeX can build."));
+    };
+    if !path.is_file() {
+        return Err(format!("{main} is not there: LaTeX builds from the file on disk."));
+    }
+    let program = find_program(engine).ok_or_else(|| format!("{engine} is not installed on this computer."))?;
+    let (log, pdf) = (Path::new(&folder).join(format!("{job}.log")), Path::new(&folder).join(format!("{job}.pdf")));
+    const QUIET: [&str; 3] = ["-interaction=nonstopmode", "-halt-on-error", "-file-line-error"];
+    let latexmk = find_program("latexmk").filter(|_| engine != "tectonic" && may_use_latexmk);
+    let mut with_latexmk = false;
+    let mut ran = None;
+    if engine == "tectonic" {
+        ran = Some(("Tectonic", run(&program, &["--keep-logs", name], &folder, stop)?));
+    } else if let Some(latexmk) = latexmk {
+        let mut args: Vec<&str> = Vec::new();
+        if is_chosen || !has_own_rules(&folder) {
+            args.push(match engine {
+                "xelatex" => "-xelatex",
+                "lualatex" => "-lualatex",
+                _ => "-pdf",
+            });
+        }
+        args.extend(QUIET);
+        args.push(name);
+        // latexmk is a Perl program: where Perl is missing (MiKTeX on Windows) it does not start, and the engine is run itself
+        match run(&latexmk, &args, &folder, stop) {
+            Ok(done) if done.is_ok || log.is_file() => {
+                with_latexmk = true;
+                ran = Some(("latexmk", done));
+            }
+            Err(stopped) if stopped == STOPPED => return Err(stopped),
+            _ => {}
+        }
+    }
+    let (ran_name, done) = match ran {
+        Some(ran) => ran,
+        None => (engine, by_hand(&program, name, job, &folder, &QUIET, stop)?),
+    };
+    let record = read_lossy(&log);
+    if !done.is_ok {
+        return Err(failure(ran_name, &record, &done.said));
+    }
+    if !pdf.is_file() {
+        return Err(format!("{ran_name} ended without an error, but there is no {job}.pdf beside {name}. If the folder has a latexmkrc that builds elsewhere or builds no PDF, choose the engine here."));
+    }
+    let (pages, undefined_citations, undefined_references) = remarks(&record);
+    Ok(Built {
+        path: pdf.to_string_lossy().into_owned(),
+        engine: engine.to_string(),
+        with_latexmk,
+        pages,
+        undefined_citations,
+        undefined_references,
+        log: log.to_string_lossy().into_owned(),
+    })
+}
+
+/// The engine run as often as the document needs, with BibTeX or Biber after its first run: what latexmk would do.
+fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], stop: &AtomicBool) -> Result<Ran, String> {
+    let mut args: Vec<&str> = quiet.to_vec();
+    args.push(name);
+    let mut done = run(engine, &args, folder, stop)?;
+    if !done.is_ok {
+        return Ok(done);
+    }
+    let in_folder = |ending: &str| Path::new(folder).join(format!("{job}.{ending}"));
+    // the references: Biber where biblatex asks for it, BibTeX where the document names a database
+    let references = if in_folder("bcf").is_file() {
+        Some("biber")
+    } else if read_lossy(&in_folder("aux")).contains("\\bibdata{") {
+        Some("bibtex")
+    } else {
+        None
+    };
+    if let Some(tool) = references {
+        let program = find_program(tool)
+            .ok_or_else(|| format!("The document's references are made by {tool}, which was not found beside your LaTeX. Install it there, or build with latexmk."))?;
+        let made = run(&program, &[job], folder, stop)?;
+        if !made.is_ok {
+            let lines: Vec<&str> = made.said.lines().filter(|line| !line.trim().is_empty()).collect();
+            return Err(format!("{tool} could not read the references:\n{}", lines[lines.len().saturating_sub(10)..].join("\n")));
+        }
+    }
+    // again until the numbers stand: twice after new references, once for a table of contents
+    for _ in 0..3 {
+        done = run(engine, &args, folder, stop)?;
+        if !done.is_ok || !read_lossy(&in_folder("log")).contains("Rerun to get") {
+            break;
+        }
+    }
+    Ok(done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn here(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| name.to_string()).collect()
+    }
+
+    #[test]
+    fn the_engine_is_the_one_the_document_asks_for_among_those_installed() {
+        let all = here(&["pdflatex", "xelatex", "lualatex"]);
+        assert_eq!(engine_for("", "\\documentclass{article}", &all).as_deref(), Some("pdflatex"));
+        assert_eq!(engine_for("", "\\usepackage[no-math]{fontspec}", &all).as_deref(), Some("xelatex"));
+        assert_eq!(engine_for("", "\\usepackage{amsmath,polyglossia}", &here(&["pdflatex", "lualatex"])).as_deref(), Some("lualatex"));
+        assert_eq!(engine_for("", "\\usepackage{luacode}", &all).as_deref(), Some("lualatex"));
+        assert_eq!(engine_for("% !TEX TS-program = LuaLaTeX\n", "", &all).as_deref(), Some("lualatex"));
+        assert_eq!(engine_for("% !TeX program = xelatex\n", "", &here(&["pdflatex"])).as_deref(), Some("pdflatex"), "a named engine that is not here is passed over");
+        assert_eq!(engine_for("", "", &here(&["tectonic"])).as_deref(), Some("tectonic"));
+        assert_eq!(engine_for("", "", &[]), None);
+    }
+
+    #[test]
+    fn a_missing_package_is_named_with_what_to_do_about_it() {
+        let log = "(./paper.tex\nLaTeX2e <2024-11-01>\n\n./paper.tex:3: LaTeX Error: File `siunitx.sty' not found.\n\nType X to quit or <RETURN> to proceed,\n";
+        let told = explain(log).unwrap();
+        assert!(told.contains("the package siunitx") && told.contains("tlmgr install siunitx") && told.contains("installs nothing"), "{told}");
+        assert!(explain("! LaTeX Error: File `journal.cls' not found.").unwrap().contains("the class journal"));
+        assert!(explain("! LaTeX Error: File `fig/plot.png' not found.").unwrap().contains("did not find fig/plot.png"));
+    }
+
+    #[test]
+    fn an_error_is_told_with_its_file_its_line_and_what_latex_stopped_at() {
+        let log = "This is pdfTeX\n(./paper.tex\n./chapters/one.tex:12: Undefined control sequence.\nl.12 A \\wrong\n             command.\nThe control sequence at the end\n";
+        assert_eq!(explain(log).unwrap(), "chapters/one.tex, line 12: Undefined control sequence.\nl.12 A \\wrong");
+        assert_eq!(
+            explain("text\n! Missing $ inserted.\n<inserted text> \n                $\nl.7 a_b\n\nmore").unwrap(),
+            "Missing $ inserted.\n<inserted text>\n                $\nl.7 a_b"
+        );
+        assert_eq!(explain("Output written on paper.pdf (2 pages, 1234 bytes)."), None);
+    }
+
+    #[test]
+    fn what_latex_could_not_resolve_is_listed_once_and_the_pages_are_read() {
+        let log = "LaTeX Warning: Citation `ghost1999' on page 1 undefined on input line 9.\nPackage natbib Warning: Citation `ghost1999' on page 2 undefined on input line 30.\nLaTeX Warning: Reference `fig:plan' on page 2 undefined on input line 31.\nLaTeX Warning: Citation `other' undefined on input line 4.\nOutput written on paper.pdf (3 pages, 51234 bytes).\n";
+        assert_eq!(remarks(log), (Some(3), here(&["ghost1999", "other"]), here(&["fig:plan"])));
+        // a key broken over two lines of the record is one key
+        let broken = format!("LaTeX Warning: Citation `{}\ntail' on page 1 undefined on input line 2.\n", "k".repeat(54));
+        assert_eq!(broken.lines().next().unwrap().chars().count(), 79);
+        assert_eq!(remarks(&broken).1, [format!("{}tail", "k".repeat(54))]);
+        assert_eq!(remarks("Output written on paper.pdf (1 page, 9 bytes).").0, Some(1));
+    }
+}

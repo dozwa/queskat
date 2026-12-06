@@ -284,6 +284,62 @@ fn day(ts: &str) -> &str {
     first_chars(ts, 10)
 }
 
+/// What became of a point of a report, as the disclosure says it.
+fn point_label(lang: Lang, use_: &str) -> &'static str {
+    match (use_, lang == Lang::De) {
+        ("adopted", false) => "taken up",
+        ("adopted", true) => "umgesetzt",
+        ("adapted", false) => "solved another way",
+        ("adapted", true) => "anders gelöst",
+        ("rejected", false) => "not taken up",
+        ("rejected", true) => "nicht übernommen",
+        (_, false) => "open",
+        (_, true) => "offen",
+    }
+}
+
+/// How many points stand how: "problems: 2, observations: 1; taken up: 1, …".
+fn counts_line(counts: &crate::report::Counts, lang: Lang) -> String {
+    let (problems, observations) = if lang == Lang::De { ("Probleme", "Beobachtungen") } else { ("problems", "observations") };
+    let stand = [("adopted", counts.adopted), ("adapted", counts.adapted), ("rejected", counts.rejected), ("open", counts.open)];
+    format!("{problems}: {}, {observations}: {}; {}", counts.problems, counts.observations, stand.map(|(use_, n)| format!("{}: {n}", point_label(lang, use_))).join(", "))
+}
+
+/// The points of a report one by one, each with its place, the beginning of its finding, what became of it and the author's comment.
+fn point_lines(report: &crate::report::Report, said: Option<&std::collections::BTreeMap<&str, crate::report::Said>>, lang: Lang) -> Vec<String> {
+    let de = lang == Lang::De;
+    report
+        .points
+        .iter()
+        .map(|point| {
+            let kind = match (point.kind, de) {
+                (crate::report::Kind::Problem, _) => "Problem",
+                (crate::report::Kind::Observation, false) => "Observation",
+                (crate::report::Kind::Observation, true) => "Beobachtung",
+            };
+            let weight = match (point.weight, de) {
+                (Some(crate::report::Weight::Major), false) => ", major",
+                (Some(crate::report::Weight::Major), true) => ", schwer",
+                (Some(crate::report::Weight::Medium), false) => ", medium",
+                (Some(crate::report::Weight::Medium), true) => ", mittel",
+                (Some(crate::report::Weight::Minor), false) => ", minor",
+                (Some(crate::report::Weight::Minor), true) => ", klein",
+                (None, _) => "",
+            };
+            let place = match (point.line, point.to, de) {
+                (0, _, _) => String::new(),
+                (line, 0, false) => format!(", line {line}"),
+                (line, 0, true) => format!(", Zeile {line}"),
+                (line, to, false) => format!(", lines {line}–{to}"),
+                (line, to, true) => format!(", Zeilen {line}–{to}"),
+            };
+            let stands = said.and_then(|said| said.get(point.id.as_str()));
+            let note = stands.map(|said| py_squash(&said.note, None)).filter(|note| !note.is_empty()).map(|note| format!(" ({note})")).unwrap_or_default();
+            format!("{kind}{weight}{place}: {} — {}{note}", py_squash(&point.finding, Some(100)), point_label(lang, stands.map_or("open", |said| said.use_.as_str())))
+        })
+        .collect()
+}
+
 fn minute(ts: &str) -> String {
     first_chars(ts, 16).replace('T', " ")
 }
@@ -641,6 +697,29 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
         "Die Verantwortung für Inhalt, Quellen und Formulierungen liegt vollständig bei der Autorin bzw. dem Autor. Bitte an die Vorgaben der Zielinstitution anpassen.",
     );
 
+    // reports of single points: what became of the points, all reports together
+    let said = crate::report::states(entries);
+    let mut counts = crate::report::Counts::default();
+    let reports: Vec<&Turn> = all.iter().filter(|t| t.response.report.as_ref().is_some_and(|report| !report.points.is_empty())).collect();
+    for t in &reports {
+        counts.add(t.response.report.as_ref().expect("filtered"), said.get(t.prompt.id.as_str()));
+    }
+    let points_note = (!reports.is_empty()).then(|| {
+        if de {
+            format!(
+                "Berichte aus einzelnen Punkten: {} ({}). Die Einordnung eines Berichts als Ganzes folgt aus seinen Punkten; offene Beobachtungen zählen dabei nicht.",
+                reports.len(),
+                counts_line(&counts, lang)
+            )
+        } else {
+            format!(
+                "Reports of single points: {} ({}). What the author did with a report as a whole follows from its points; observations left open do not count for it.",
+                reports.len(),
+                counts_line(&counts, lang)
+            )
+        }
+    });
+
     let mut out: Vec<String> = Vec::new();
     match format {
         DocFormat::Md => {
@@ -648,7 +727,11 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             for r in &rows {
                 out.push(format!("| {}{} | {} | {} | {} | {} |", r.purpose, if r.is_language { " ¹" } else { "" }, r.tool, r.extent, r.use_, r.chapters));
             }
-            out.extend([String::new(), format!("¹ {lang_note}"), String::new(), format!("## {examples_head}"), String::new()]);
+            out.extend([String::new(), format!("¹ {lang_note}"), String::new()]);
+            if let Some(note) = &points_note {
+                out.extend([note.clone(), String::new()]);
+            }
+            out.extend([format!("## {examples_head}"), String::new()]);
             for r in rows.iter().filter(|r| !r.examples.is_empty()) {
                 out.push(format!("**{}**", r.purpose));
                 out.extend(r.examples.iter().map(|e| if de { format!("- „{e}“") } else { format!("- “{e}”") }));
@@ -724,15 +807,11 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
                 }
                 out.push(format!("{}{row_end}", cells.map(|text| format!("{cell}{text}")).join(" & ")));
             }
-            out.extend([
-                "\\hline".to_string(),
-                close.to_string(),
-                String::new(),
-                format!("\\noindent(1) {}", e(&lang_note)),
-                String::new(),
-                sub(&examples_head),
-                "\\begin{itemize}".to_string(),
-            ]);
+            out.extend(["\\hline".to_string(), close.to_string(), String::new(), format!("\\noindent(1) {}", e(&lang_note)), String::new()]);
+            if let Some(note) = &points_note {
+                out.extend([format!("\\noindent {}", e(note)), String::new()]);
+            }
+            out.extend([sub(&examples_head), "\\begin{itemize}".to_string()]);
             for r in &rows {
                 out.extend(r.examples.iter().map(|example| format!("  \\item \\textit{{{}:}} {}", e(&r.purpose), e(example))));
             }
@@ -807,11 +886,25 @@ pub fn prompts_appendix(entries: &[LogEntry], name: &str, lang: Lang, format: Do
             .map(|r| format!(" · {}{}", if de { "Antwort auf " } else { "in reply to " }, when_of.get(r).map_or(r, String::as_str)))
             .unwrap_or_default();
         let flag = if t.response.ai_text_flag { " · [AI-TEXT]" } else { "" };
-        format!("{} · {}{report}{reply} · {use_}{chapter}{flag}", minute(&p.ts), category_label(lang, &t.category))
+        // a review of a part of the document names the part, so that it is not read as one of the whole
+        let part = crate::turn::part_of(p)
+            .map(|part| {
+                format!(" · {}{}{}", if de { "nur " } else { "only " }, part.label(lang), if part.alone { pick(", sent alone", ", allein gesendet") } else { String::new() })
+            })
+            .unwrap_or_default();
+        format!("{} · {}{report}{reply}{part} · {use_}{chapter}{flag}", minute(&p.ts), category_label(lang, &t.category))
     };
     let or_dash = |text: &str| if text.is_empty() { "–".to_string() } else { text.to_string() };
     let quoted = |text: &str| -> Vec<String> { py_splitlines(&or_dash(py_strip(text))).iter().map(|line| format!("> {line}")).collect() };
     let note_of = |t: &Turn| t.annotation.and_then(|a| a.note.clone()).filter(|n| !n.is_empty());
+    // a report's points, each with what became of it
+    let said = crate::report::states(entries);
+    let points_head = pick("Points", "Punkte");
+    let points_of = |t: &Turn| -> Option<(String, Vec<String>)> {
+        let report = t.response.report.as_ref().filter(|report| !report.points.is_empty())?;
+        let of_turn = said.get(t.prompt.id.as_str());
+        Some((counts_line(&crate::report::Counts::of(report, of_turn), lang), point_lines(report, of_turn, lang)))
+    };
 
     let mut out: Vec<String> = Vec::new();
     match format {
@@ -824,6 +917,11 @@ pub fn prompts_appendix(entries: &[LogEntry], name: &str, lang: Lang, format: Do
                 if with_answers {
                     out.extend([format!("**{answer_head} ({}):**", t.response.model.as_deref().unwrap_or("?")), String::new()]);
                     out.extend(quoted(&t.response.answer));
+                    out.push(String::new());
+                }
+                if let Some((counts, lines)) = points_of(t) {
+                    out.extend([format!("**{points_head} ({counts}):**"), String::new()]);
+                    out.extend(lines.iter().map(|line| format!("- {line}")));
                     out.push(String::new());
                 }
                 if let Some(note) = note_of(t) {
@@ -842,6 +940,12 @@ pub fn prompts_appendix(entries: &[LogEntry], name: &str, lang: Lang, format: Do
                 out.push(format!("  {}", or_dash(&e(&py_squash(&t.prompt.text, None)))));
                 if with_answers {
                     out.push(format!("  \\\\ \\textit{{{} ({}):}} {}", e(&answer_head), e(t.response.model.as_deref().unwrap_or("?")), e(&py_squash(&t.response.answer, None))));
+                }
+                if let Some((counts, lines)) = points_of(t) {
+                    out.push(format!("  \\\\ \\textit{{{} ({}):}}", e(&points_head), e(&counts)));
+                    out.push("  \\begin{itemize}".to_string());
+                    out.extend(lines.iter().map(|line| format!("    \\item {}", e(line))));
+                    out.push("  \\end{itemize}".to_string());
                 }
                 if let Some(note) = note_of(t) {
                     out.push(format!("  \\\\ \\textit{{{}:}} {}", e(&note_head), e(&py_squash(&note, None))));

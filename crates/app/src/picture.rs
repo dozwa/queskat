@@ -2,11 +2,16 @@
 //! the document, and a copy of it beside the document when the author wants one. The picture
 //! itself is only read, never moved or changed.
 
+use queskat_core::words::Format;
 use serde::Serialize;
 use std::path::Path;
 
 /// What the export can put into a PDF or a Word file.
 pub const KINDS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "svg", "webp", "pdf"];
+/// What LaTeX sets with `\includegraphics`, whichever engine builds the PDF.
+pub const LATEX_KINDS: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
+/// Why another kind is refused in a LaTeX document.
+const NOT_FOR_LATEX: &str = "LaTeX sets PNG, JPEG and PDF. Save the picture as one of those first (a drawing as PDF), then place it.";
 /// The folder beside the document that copies go into, unless the project names another.
 pub const FOLDER: &str = "images";
 
@@ -79,6 +84,39 @@ pub fn seen_from(folder: &str, file: &str) -> Picture {
         Some(way) => Picture { is_inside: !way.starts_with("../"), path: written(&way), name },
         // no way from here to there: the full path, which holds on this computer only
         None => Picture { path: written(&file.replace('\\', "/")), name, is_inside: false },
+    }
+}
+
+impl Picture {
+    /// The same picture as LaTeX names it: the way as it is, in no brackets. LaTeX reads some
+    /// characters of a name as its own, and such a file is refused in words.
+    pub fn for_latex(mut self) -> Result<Picture, String> {
+        if let Some(inner) = self.path.strip_prefix('<').and_then(|path| path.strip_suffix('>')) {
+            self.path = inner.replace("%3C", "<").replace("%3E", ">");
+        }
+        match self.path.chars().find(|c| ['%', '#', '{', '}', '\\', '~', '$', '&', '^'].contains(c)) {
+            Some(c) => Err(format!("{} has a “{c}” in its name or its folder's, which LaTeX reads as a command. Give it a plain name, then place it.", self.path)),
+            None => Ok(self),
+        }
+    }
+}
+
+/// Whether the file is a picture LaTeX can set, going by its name.
+pub fn check_for_latex(file: &str) -> Result<(), String> {
+    let kind = Path::new(file).extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
+    if !LATEX_KINDS.contains(&kind.as_str()) {
+        return Err(format!("{file} cannot be placed in a LaTeX document: {NOT_FOR_LATEX}"));
+    }
+    check(file)
+}
+
+/// Whether a picture that came without a file, of the kind `kind`, is one LaTeX can set.
+pub fn check_kind_for_latex(kind: &str) -> Result<(), String> {
+    let kind = kind.trim_start_matches('.').to_ascii_lowercase();
+    if LATEX_KINDS.contains(&kind.as_str()) {
+        Ok(())
+    } else {
+        Err(format!("A picture of the kind “{kind}” cannot be placed in a LaTeX document: {NOT_FOR_LATEX}"))
     }
 }
 
@@ -165,12 +203,51 @@ fn put_beside(folder: &str, into: &str, stem: &str, kind: &str, content: &[u8]) 
 
 // ------------------------------------------------------------ when the document moves
 
-/// A picture the text names, `![description](way)`: where the way is written, and the way itself.
+/// A picture the text names, `![description](way)` or `\includegraphics{way}`: where the way is written, and the way itself.
 #[derive(Debug, Clone, PartialEq)]
 struct Named {
     /// The bytes of the text that hold the way, with its angle brackets if it has them.
     at: std::ops::Range<usize>,
     way: String,
+    /// What the file's name ends in beyond the way: LaTeX lets the ending be left out (`{fig/plot}`). Empty in markdown.
+    ending: &'static str,
+}
+
+impl Named {
+    /// The file's way from the document's folder.
+    fn file_way(&self) -> String {
+        format!("{}{}", self.way, self.ending)
+    }
+}
+
+/// The pictures a text names by a way from its own folder, in the order they are written. In
+/// LaTeX a picture named without its ending is found by the endings LaTeX tries, in `folder`.
+fn named_in(text: &str, format: Format, folder: &str) -> Vec<Named> {
+    if format != Format::Latex {
+        return named(text);
+    }
+    static INCLUDED: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"\\includegraphics\*?\s*(?:\[[^\]]*\]\s*)*\{([^}]*)\}").unwrap());
+    let mut found = Vec::new();
+    for included in INCLUDED.captures_iter(text) {
+        let (whole, inner) = (included.get(0).unwrap(), included.get(1).unwrap());
+        // one that is commented out is not the document's
+        let line = &text[text[..whole.start()].rfind('\n').map_or(0, |at| at + 1)..whole.start()];
+        if queskat_core::latex::without_comments(line) != line {
+            continue;
+        }
+        let way = inner.as_str().trim();
+        let at = inner.start() + (inner.as_str().len() - inner.as_str().trim_start().len());
+        if !is_from_the_document(way) {
+            continue;
+        }
+        let ending = if Path::new(&joined(folder, way)).is_file() {
+            ""
+        } else {
+            [".pdf", ".png", ".jpg", ".jpeg"].into_iter().find(|ending| Path::new(&joined(folder, &format!("{way}{ending}"))).is_file()).unwrap_or("")
+        };
+        found.push(Named { at: at..at + way.len(), way: way.to_string(), ending });
+    }
+    found
 }
 
 /// Whether a way leads from the document's folder: not a full path, and not an address (`https:`, `data:`).
@@ -196,7 +273,7 @@ fn named(text: &str) -> Vec<Named> {
         let written = &rest[..length];
         let way = written.strip_prefix('<').and_then(|w| w.strip_suffix('>')).map(|w| w.replace("%3C", "<").replace("%3E", ">")).unwrap_or_else(|| written.to_string());
         if is_from_the_document(&way) {
-            found.push(Named { at: open..open + length, way });
+            found.push(Named { at: open..open + length, way, ending: "" });
         }
         from = open + length;
     }
@@ -253,13 +330,13 @@ fn same_folder(a: &str, b: &str) -> bool {
 }
 
 /// The pictures of `text` that would no longer be found when the document goes from `from` to the folder `to`.
-pub fn to_move(text: &str, from: &str, to: &str) -> ToMove {
+pub fn to_move(text: &str, format: Format, from: &str, to: &str) -> ToMove {
     let mut found = ToMove::default();
     if same_folder(from, to) {
         return found;
     }
-    for picture in named(text) {
-        if !Path::new(&joined(from, &picture.way)).is_file() {
+    for picture in named_in(text, format, from) {
+        if !Path::new(&joined(from, &picture.file_way())).is_file() {
             continue;
         }
         let list = if picture.way.starts_with("../") { &mut found.outside } else { &mut found.inside };
@@ -272,17 +349,17 @@ pub fn to_move(text: &str, from: &str, to: &str) -> ToMove {
 
 /// The text for the document's new folder, and the copies to make for it (from, to). Nothing is
 /// written here. A way that leads to no file is left as it is: it was broken before.
-pub fn carried(text: &str, from: &str, to: &str, along: Along) -> (String, Vec<(String, String)>) {
+pub fn carried(text: &str, format: Format, from: &str, to: &str, along: Along) -> (String, Vec<(String, String)>) {
     if same_folder(from, to) {
         return (text.to_string(), Vec::new());
     }
     let (mut moved, mut copies, mut done) = (String::with_capacity(text.len()), Vec::new(), 0);
-    for picture in named(text) {
-        let file = joined(from, &picture.way);
+    for picture in named_in(text, format, from) {
+        let file = joined(from, &picture.file_way());
         if !Path::new(&file).is_file() {
             continue;
         }
-        let copy = joined(to, &picture.way);
+        let copy = joined(to, &picture.file_way());
         // a copy goes where the way leads from the new folder; a different file that is there already is not replaced
         let is_copied = along == Along::Copy && !picture.way.starts_with("../") && std::fs::read(&copy).map_or(true, |there| std::fs::read(&file).is_ok_and(|here| here == there));
         if is_copied {
@@ -292,7 +369,15 @@ pub fn carried(text: &str, from: &str, to: &str, along: Along) -> (String, Vec<(
             continue;
         }
         moved.push_str(&text[done..picture.at.start]);
-        moved.push_str(&seen_from(to, &file).path);
+        let seen = seen_from(to, &file);
+        match format {
+            // as LaTeX names it: in no brackets, and without the ending where the author left it out; a name LaTeX cannot read stays as it was
+            Format::Latex => match seen.for_latex() {
+                Ok(seen) => moved.push_str(seen.path.strip_suffix(picture.ending).unwrap_or(&seen.path)),
+                Err(_) => moved.push_str(&text[picture.at.clone()]),
+            },
+            Format::Markdown => moved.push_str(&seen.path),
+        }
         done = picture.at.end;
     }
     moved.push_str(&text[done..]);

@@ -15,6 +15,7 @@ pub const GUIDE_PAGES: &[&str] = &[
     "Setting-up-the-AI",
     "First-steps",
     "Writing-markdown",
+    "Writing-LaTeX",
     "Plan-and-progress",
     "Sources-and-citations",
     "Exporting-to-PDF-and-Word",

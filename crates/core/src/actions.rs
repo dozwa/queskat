@@ -20,21 +20,21 @@ pub struct Action {
     /// What the model is told to do, after the rules.
     #[serde(skip)]
     pub instructions: &'static str,
+    /// The answer is a report of single points (`crate::report`), whose form follows the instructions.
+    #[serde(skip)]
+    pub reports: bool,
 }
 
 pub const ACTIONS: &[Action] = &[
     Action {
         id: "feedback",
         label: "Feedback",
-        hint: "What works, the three biggest problems, one next step. Type a section's name to narrow it.",
+        hint: "A verdict on the whole and single points, each a problem or an observation. Type a section's name to narrow it.",
         request: "Feedback on the whole document.",
-        instructions: "Read the document; if the author names a section, keep to it. Then give feedback like an experienced writing-center tutor:
+        instructions: "Read the document; if the author names a section, keep to it. Then give feedback like an experienced writing-center tutor: higher-order concerns first (argument, structure, evidence), then clarity, language last.
 
-1. **What works** (1–2 points, specific).
-2. **Top 3 problems** in priority order (higher-order concerns first: argument, structure, evidence; then clarity; language last). For each: the line number or a quote of at most 10 words, what you noticed, why it matters for the reader, and a guiding question.
-3. **One next step** the author could take in their next writing session.
-
-Never provide rewritten sentences or paragraphs, and never \"show an example\" using the author's content. To illustrate a principle, use an unrelated, generic example. When a deeper look would help, name the expert from the review party the author could ask in the Experts tab.",
+Never provide rewritten sentences or paragraphs, and never \"show an example\" using the author's content. To illustrate a principle, use an unrelated, generic example. When a deeper look would help, name in a Hint the expert from the review party the author could ask in the Experts tab.",
+        reports: true,
     },
     Action {
         id: "socratic",
@@ -46,6 +46,7 @@ Never provide rewritten sentences or paragraphs, and never \"show an example\" u
 - Reflect back what you heard in a short paraphrase of *their* ideas (not polished prose), then ask the next question.
 - If they ask you to \"just write it\", explain kindly that this editor keeps them the author, and offer a bullet list of *their own* points collected from the dialogue as a planning aid (label it \"your points, collected by the AI\").
 - End when they feel ready to write; suggest a first sentence *type* (\"start with the gap in the literature\"), not a sentence.",
+        reports: false,
     },
     Action {
         id: "structure",
@@ -60,6 +61,7 @@ Never provide rewritten sentences or paragraphs, and never \"show an example\" u
 4. **3 questions** for the author.
 
 If the author wants to keep the outline, save it with write_note. Never propose replacement text.",
+        reports: false,
     },
     Action {
         id: "language",
@@ -75,6 +77,7 @@ If the author wants to keep the outline, save it with write_note. Never propose 
 - Do **not** restyle correct sentences. For style issues (wordiness, unclear reference, nominal style) add a second list \"Style hints\" with line and rule, **without** a rewrite.
 - Leave citekeys, labels, math, code and Markdown syntax untouched.
 - Remind the author in one line: these corrections are logged as language corrections, and they make the changes themselves.",
+        reports: false,
     },
     Action {
         id: "explain",
@@ -84,13 +87,14 @@ If the author wants to keep the outline, save it with write_note. Never propose 
         instructions: "Explain what the author asks about at the level they need (ask if unclear): intuition first, then the precise definition, a small example from a *different* context than their text, common pitfalls, and 2–3 references for further reading that you can verify, or say that you verified none.
 
 Offer to add a short entry to a glossary note (write_note, `glossary.md`; read the note first and keep what it holds). Make clear this is for their understanding: they write their own explanation in the manuscript and cite primary sources.",
+        reports: false,
     },
     Action {
         id: "consistency",
         label: "Consistency",
-        hint: "Terms, abbreviations, citation keys, numbering: a checklist of what does not agree. Reports only.",
+        hint: "Terms, abbreviations, citation keys, numbering: what does not agree, point by point. Reports only.",
         request: "Check the whole document for consistency.",
-        instructions: "Read the whole document and report, with line numbers and without changing anything:
+        instructions: "Read the whole document and report what does not agree, without changing anything:
 
 - Terms used in several variants (e.g. *participants/subjects*, *E-Mail/Email*).
 - Abbreviations used before their definition, or defined twice.
@@ -98,7 +102,8 @@ Offer to add a short entry to a glossary note (write_note, `glossary.md`; read t
 - Figures and tables never referred to in the text, and references to ones that do not exist.
 - Inconsistent number formats, units, capitalisation of headings, British and American spelling (or old and new German spelling).
 
-Output a checklist the author can work through.",
+Each thing that does not agree is one point: its place is the first line it shows at, and its Finding names the other lines.",
+        reports: true,
     },
 ];
 

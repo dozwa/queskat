@@ -55,6 +55,11 @@ impl Editor {
     fn session(&self) -> Result<Arc<Session>, String> {
         self.session.lock().unwrap().clone().ok_or_else(|| "No document is open.".to_string())
     }
+
+    /// What the open document is written in; markdown where none is open.
+    fn format(&self) -> Format {
+        self.session.lock().unwrap().as_ref().map_or(Format::Markdown, |session| session.format())
+    }
 }
 
 /// When the editor was started.
@@ -646,6 +651,7 @@ fn apply_here(session: &Session, general: &Preferences) {
     let here = session.preferences_here(general);
     session.set_pace(here.pace());
     session.set_languages(here.languages());
+    session.set_report_form(here.report_form());
     session.set_kept_states(general.states_to_keep());
 }
 
@@ -669,14 +675,20 @@ fn link_file(editor: State<Editor>, path: String, personas: Vec<String>) -> Resu
 
 /// The words and characters of the selected part of the text, by the document's own rules. `from` and `to` are the editor's positions.
 #[tauri::command]
-fn count_selection(text: String, from: usize, to: usize) -> queskat_core::words::Counted {
-    queskat_core::words::count_selection(&text, from, to)
+fn count_selection(editor: State<Editor>, text: String, from: usize, to: usize) -> queskat_core::words::Counted {
+    queskat_core::words::count_selection(&text, from, to, editor.format())
 }
 
 /// The detail behind the count in the head of the window: the sections with their words, and what else the text holds.
 #[tauri::command]
-fn figures(text: String) -> queskat_core::words::Figures {
-    queskat_core::words::figures(&text)
+fn figures(editor: State<Editor>, text: String) -> queskat_core::words::Figures {
+    queskat_core::words::figures(&text, editor.format())
+}
+
+/// The document's sections by their headings, each with its lines: what a review can be asked of.
+#[tauri::command]
+fn sections(editor: State<Editor>, text: String) -> Vec<queskat_core::part::Section> {
+    queskat_core::part::sections(&text, editor.format())
 }
 
 /// How the open document would name a picture the author chose.
@@ -775,7 +787,7 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
     let (session, opened) = Session::open_in(Arc::new(DiskHost), &path, projects_folder(&app).as_deref())?;
     apply_here(&session, &read_file(&app).preferences);
     *editor.session.lock().unwrap() = Some(Arc::new(session));
-    editor.counted.lock().unwrap().opened(&opened.path, count_words(&opened.text, Format::Markdown));
+    editor.counted.lock().unwrap().opened(&opened.path, count_words(&opened.text, opened.format));
     if let Some(log) = DIAGNOSTICS.get() {
         log.keep_document_private(&opened.path);
         log.note_document("opened", &opened.text);
@@ -786,11 +798,11 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
     Ok(opened)
 }
 
-/// A new, empty document at a path the author chose in the save dialog.
+/// A new document at a path the author chose in the save dialog: empty, or for a name that ends in `.tex` the few lines a LaTeX document needs.
 #[tauri::command]
 fn new_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> Result<Opened, String> {
     if !std::path::Path::new(&path).exists() {
-        std::fs::write(&path, "").map_err(|e| format!("{path} could not be created: {e}"))?;
+        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
     }
     open_document(app, editor, path)
 }
@@ -902,10 +914,109 @@ fn pictures_to_move(editor: State<Editor>, target: String, text: String) -> Resu
 }
 
 #[tauri::command]
-fn save_document(editor: State<Editor>, text: String) -> Result<Vec<AiTextRow>, String> {
-    let found = noting_failure("save", &text, editor.session()?.save(&text))?;
-    editor.counted.lock().unwrap().saved(count_words(&text, Format::Markdown));
-    Ok(found)
+fn save_document(editor: State<Editor>, text: String) -> Result<queskat_app::Saved, String> {
+    let saved = noting_failure("save", &text, editor.session()?.save_checked(&text))?;
+    if !saved.changed_outside {
+        editor.counted.lock().unwrap().saved(count_words(&text, editor.format()));
+    }
+    Ok(saved)
+}
+
+/// Whether the document's file is still what the editor last read or wrote: a pull or another program may have written it.
+#[tauri::command]
+fn document_on_disk(editor: State<Editor>) -> Result<queskat_app::disk::OnDisk, String> {
+    editor.session()?.on_disk()
+}
+
+/// The repository the open document lies in; null for a document in none.
+#[tauri::command]
+async fn git_state(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::git::GitState>, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.git_state(&document_text)).await.map_err(|e| e.to_string())?
+}
+
+/// What the author answered about the editor's own files in this repository.
+#[tauri::command]
+fn git_set_sidecar(editor: State<Editor>, choice: queskat_app::git::Sidecar) -> Result<(), String> {
+    queskat_app::git::set_sidecar(&editor.session()?.git_root()?, choice)
+}
+
+/// Commits the files the author chose, and no others.
+#[tauri::command]
+fn git_commit(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), String> {
+    queskat_app::git::commit(&editor.session()?.git_root()?, &paths, &message)
+}
+
+/// Takes build files out of the versioning, in a commit of its own; they stay on disk.
+#[tauri::command]
+fn git_untrack_build(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), String> {
+    queskat_app::git::untrack_build(&editor.session()?.git_root()?, &paths, &message)
+}
+
+/// Fetches from the server and takes what is there, where the branch only moves forward. The window reloads the document after it.
+#[tauri::command]
+async fn git_pull(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::pull(&root)).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn git_push(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::push(&root)).await.map_err(|e| e.to_string())?
+}
+
+/// Merges what the last pull fetched into the branch; where both sides changed the same lines, the merge waits for the author.
+#[tauri::command]
+async fn git_merge(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, String> {
+    let root = editor.session()?.git_root()?;
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::merge(&root)).await.map_err(|e| e.to_string())?
+}
+
+/// The conflicts of the merge that is under way.
+#[tauri::command]
+fn git_conflicts(editor: State<Editor>) -> Result<Vec<queskat_app::git::Conflict>, String> {
+    editor.session()?.git_conflicts()
+}
+
+/// Solves one file of the merge as the author said: a text place by place, another file whole.
+#[tauri::command]
+fn git_resolve(editor: State<Editor>, path: String, takes: Vec<queskat_app::git::Take>) -> Result<(), String> {
+    queskat_app::git::resolve(&editor.session()?.git_root()?, &path, &takes)
+}
+
+/// Stops the merge: the folder is as it was before it.
+#[tauri::command]
+fn git_abort_merge(editor: State<Editor>) -> Result<(), String> {
+    queskat_app::git::abort_merge(&editor.session()?.git_root()?)
+}
+
+/// Finishes the merge with its commit, once every conflict is solved.
+#[tauri::command]
+fn git_finish_merge(editor: State<Editor>) -> Result<(), String> {
+    queskat_app::git::finish_merge(&editor.session()?.git_root()?)
+}
+
+/// Stops the pull or push that is talking to the server.
+#[tauri::command]
+fn git_stop() {
+    queskat_app::git::stop()
+}
+
+/// Takes the file as it is on disk now. `unsaved` is the window's text where it has changes that are not saved: kept as a saved state first.
+#[tauri::command]
+fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<String, String> {
+    let session = editor.session()?;
+    let text = session.reload(unsaved.as_deref())?;
+    // what someone else wrote is not counted as written here
+    editor.counted.lock().unwrap().opened(&session.workspace.sidecar.document, count_words(&text, session.format()));
+    Ok(text)
+}
+
+/// The author keeps the window's text although the file was changed outside; the next save writes over the file.
+#[tauri::command]
+fn keep_document(editor: State<Editor>) -> Result<(), String> {
+    editor.session()?.keep_mine()
 }
 
 #[tauri::command]
@@ -956,6 +1067,12 @@ struct AskInput {
     command: Option<String>,
     /// The editor's text as it is now, saved or not.
     document_text: String,
+    /// What the author set of a report's form for this one question.
+    #[serde(default)]
+    form: queskat_core::report::FormChoice,
+    /// The part of the document to review, where the author marked one.
+    #[serde(default)]
+    part: Option<queskat_core::part::Part>,
 }
 
 #[derive(Serialize)]
@@ -993,7 +1110,16 @@ async fn ask(app: tauri::AppHandle, editor: State<'_, Editor>, input: AskInput, 
     );
     let document_text = input.document_text.clone();
     editor.counted.lock().unwrap().request(&settings.backend, &settings.model);
-    let ask = Ask { text: input.text, reply_to: input.reply_to, persona: input.persona, document_text: input.document_text, model: settings.model, command };
+    let ask = Ask {
+        text: input.text,
+        reply_to: input.reply_to,
+        persona: input.persona,
+        document_text: input.document_text,
+        model: settings.model,
+        command,
+        form: input.form,
+        part: input.part,
+    };
     let outcome = session
         .ask(backend.as_ref(), ask, &mut |event| {
             let _ = on_event.send(match event {
@@ -1222,6 +1348,40 @@ async fn export_document(editor: State<'_, Editor>, format: FileFormat, target: 
     Ok(made)
 }
 
+/// A LaTeX document as a whole: its main file, the files it takes in and their words together; null for markdown.
+#[tauri::command]
+async fn latex_view(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::LatexView>, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.latex_view(&document_text)).await.map_err(|e| e.to_string())
+}
+
+/// What there is to build a LaTeX document's PDF with, and where the PDF would go.
+#[tauri::command]
+async fn build_setup(editor: State<'_, Editor>, document_text: String) -> Result<queskat_app::BuildSetup, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.build_setup(&document_text)).await.map_err(|e| e.to_string())?
+}
+
+/// Builds the PDF of the open LaTeX document with the LaTeX on this computer, beside its main file.
+#[tauri::command]
+async fn build_pdf(editor: State<'_, Editor>, document_text: String, engine: Option<String>) -> Result<queskat_app::build::Built, String> {
+    let session = editor.session()?;
+    let text = document_text.clone();
+    let built = tauri::async_runtime::spawn_blocking(move || session.build_pdf(&text, engine.as_deref())).await.map_err(|e| e.to_string())?;
+    let built = noting_failure("build", &document_text, built)?;
+    // the PDF and LaTeX's record of the build can be shown from the dialog
+    editor.written.add(&built.path);
+    editor.written.add(&built.log);
+    Ok(built)
+}
+
+/// Stops the build that is running.
+#[tauri::command]
+fn stop_build(editor: State<Editor>) -> Result<(), String> {
+    editor.session()?.stop_build();
+    Ok(())
+}
+
 /// Makes the export in a temporary file, for the author to look at; nothing is written beside the document.
 #[tauri::command]
 async fn preview_document(editor: State<'_, Editor>, format: FileFormat, document_text: String, pdf: PdfChoice) -> Result<DocumentExport, String> {
@@ -1251,6 +1411,12 @@ fn thread(editor: State<Editor>, id: String) -> Result<Vec<ThreadMessage>, Strin
 #[tauri::command]
 fn annotate(editor: State<Editor>, reference: String, r#use: String, note: String) -> Result<(), String> {
     editor.session()?.annotate(&reference, &r#use, &note)
+}
+
+/// What became of points of a report, as the author says it.
+#[tauri::command]
+fn set_points(editor: State<Editor>, turn: String, points: Vec<String>, r#use: String, note: String) -> Result<(), String> {
+    editor.session()?.set_points(&turn, &points, &r#use, &note)
 }
 
 /// The document as it was at earlier saves, newest first.
@@ -1419,6 +1585,21 @@ fn main() {
             open_document,
             new_document,
             save_document,
+            document_on_disk,
+            reload_document,
+            keep_document,
+            git_state,
+            git_set_sidecar,
+            git_commit,
+            git_untrack_build,
+            git_pull,
+            git_push,
+            git_merge,
+            git_conflicts,
+            git_resolve,
+            git_abort_merge,
+            git_finish_merge,
+            git_stop,
             adopt_log,
             open_guide,
             project,
@@ -1450,12 +1631,14 @@ fn main() {
             move_document,
             pictures_to_move,
             count_selection,
+            sections,
             figures,
             ask,
             stop_answer,
             log_view,
             thread,
             annotate,
+            set_points,
             saved_states,
             saved_state,
             restore_state,
@@ -1493,6 +1676,10 @@ fn main() {
             import_layout,
             export_layout,
             export_document,
+            latex_view,
+            build_setup,
+            build_pdf,
+            stop_build,
             preview_document,
             show_written
         ])

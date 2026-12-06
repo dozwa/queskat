@@ -72,6 +72,14 @@ pub struct Project {
     pub ai_language: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub disclosure_language: Option<String>,
+    /// The form of the experts' reports: how many points ('few', 'several', 'all'), from which weight on
+    /// ('major', 'medium', 'all'), and how much each says ('finding', 'why', 'hint'). See `crate::report`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_extent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_threshold: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report_detail: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_pause_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]

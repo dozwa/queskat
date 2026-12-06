@@ -13,7 +13,128 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+##### Added
+
+- **Commit, pull and push from the editor**, for a document that lies in a git repository,
+  markdown or LaTeX, with any server (GitHub, GitLab, your own) or none. "Sync…" in the head of
+  the window lists what differs from the last commit: the document and what it names are ticked,
+  other files and disclosure files are not, build files of LaTeX and the PDF built from a `.tex`
+  are never offered. A commit takes
+  the ticked files and nothing else; what was staged outside the editor stays as it is. A pull
+  takes what the server has where that only moves the branch forward, and the document is loaded
+  again; where both sides have commits the editor says so and changes nothing until the author
+  merges them (the next entry). A push is never forced. The editor uses the git installed on the computer, with the
+  sign-in and identity git has there, and keeps neither passwords nor tokens. (#2)
+
+- **Commits of both sides are merged in the editor, and conflicts are solved there.** Where the
+  author and the server both have commits, "Merge" in the Sync dialog puts them together. Where
+  both changed the same lines, the merge waits: the dialog shows each such place with both
+  versions and takes mine, theirs or both; a file that is no text, or that one side deleted, is
+  taken whole from one side. Until the merge is finished it can be stopped, and everything is as
+  it was before. Nothing is stashed, rebased or forced. (#2)
+
+- **What happens to the editor's own files in a repository is the author's decision.** When a
+  document in a repository is opened for the first time, the editor asks: leave `.queskat/` out on
+  this computer only, leave it out for everyone through `.gitignore`, or commit it along. Each
+  answer says what reaches the server and everyone with access to it. (#2)
+
+- **Build files of LaTeX that a repository versions can be taken out of the versioning**, in a
+  commit of its own; the files stay on the computer. (#2)
+
+- **When the AI was asked about a document since its last commit, the commit's message says so.**
+  The line is shown in the dialog before the commit is made. (#2)
+
+- **LaTeX documents.** A file that ends in `.tex` opens as the document it is: nothing is turned
+  into markdown, and a save changes the lines the author changed and no others, so the file can go
+  on being worked on in Overleaf or by co-authors. The AI, the experts, the live review, the log,
+  the plan and the disclosure work on it as they do on markdown. The words are counted the way
+  `texcount` (and with it Overleaf) counts them; headings are `\section` and its kin; the Sources
+  tab reads `\cite` and its natbib and biblatex forms, the files named by `\bibliography` and
+  `\addbibresource`, and the entries of a `thebibliography`. The buttons above the text write
+  LaTeX, and their switch below the text is named after LaTeX. A new document whose name ends in `.tex` starts with the few lines
+  LaTeX needs. (#2)
+
+- **The PDF of a LaTeX document is built from the editor, by the LaTeX on the computer.** For a
+  `.tex` file "Export…" is "Build PDF…": the document is saved, and LaTeX builds it from its own
+  class and packages in the main file's folder, as a terminal would. The editor runs `latexmk`
+  where it is there, else the engine itself with BibTeX or Biber between its runs, or Tectonic.
+  The engine is the one the document asks for (`% !TEX program = …`, or XeLaTeX or LuaLaTeX when
+  a package needs one, else pdfLaTeX), or the one the author chooses. Afterwards the dialog names
+  the pages and what LaTeX could not resolve (citations set as "?", references set as "??"), and
+  opens the PDF or LaTeX's own record. When LaTeX stops, the dialog says where: the file, the
+  line and LaTeX's message, and for a missing package its name and how to install it. A build
+  can be stopped. The editor brings no LaTeX along and changes nothing about the author's: it
+  installs no package and writes no setting; without a LaTeX on the computer it says so, and
+  that Overleaf builds the document. (#2)
+
+- **A LaTeX document of several files is read as one document.** The main file is the one with
+  the class; a chapter finds it by the line editors agree on (`% !TEX root = ../main.tex`), by
+  the `subfiles` class, or because a file with a class in its folder or the two above takes it
+  in (`\input`, `\include`, `\subfile`). In a chapter the Sources tab then reads the
+  bibliography the main file names, from the main file's folder; "Build PDF…" builds the whole
+  document; and the detail of the count names the words of all files together, as `texcount`
+  counts them with the files taken in. A file that is taken in and is not there is named. (#2)
+
+- **Pictures are placed in a LaTeX document.** The picture button, a picture pasted from the
+  clipboard and files dropped on the window write a figure with `\includegraphics`, a caption
+  and a label made of the file's name; the path is the way from the main file's folder, where
+  LaTeX looks for it, and a copy goes into the pictures' folder there. LaTeX sets PNG, JPEG and
+  PDF: another kind is refused in words. Where no file of the document loads `graphicx`, the
+  editor says so and offers to write `\usepackage{graphicx}` into the preamble; in a chapter it
+  names the main file to add it to. When a LaTeX document is moved to another folder, its
+  pictures are copied along or named from the new place, as with markdown. (#2)
+
+- **An expert answers with a report of single points.** A verdict on the whole in one sentence,
+  then the points as cards: each is a *problem* (major, medium or minor) or an *observation*, with
+  its place in the text, what was found, why it matters and a hint. Problems come first, the
+  weightiest first; a click on the line goes there. The same holds for "Feedback" and
+  "Consistency" in the Ask tab. A reply in a conversation, and Structure, Language, Socratic and
+  Explain, stay text. An answer that does not keep to the form is shown as the text it is.
+
+- **What became of each point is said at the point:** taken up, solved another way, or not taken
+  up, with a comment if wanted; a word can be taken back. What you did with the answer as a whole
+  follows from its points and is no longer asked for: an answer waits while a problem is open,
+  observations may stay open. The log keeps every point and every word on it. The disclosure
+  counts the points by what became of them, and the prompts appendix lists each point with it.
+
+- **The form of a report can be set:** how many points (the 3 that matter most, up to 7, all),
+  from which weight on (major only, major and medium, everything), and how much a point says
+  (the finding; with why; with a hint). For every question in the settings under "Reports", for
+  one document there too, and for a single question under "Form of the report" where it is asked.
+
+- **A review can be asked of a part of the document.** Under the question field, "What is
+  reviewed" takes the whole document, what is selected in the text, or sections ticked by their
+  headings (a section holds its subsections); it works the same in a `.tex` file. It holds for the
+  experts asked there and for the ready-made requests, not for a question typed to the assistant;
+  "Review a part…" at an expert in the Experts tab leads there with that expert chosen.
+  The AI comments on the marked lines only and can still read the rest, so that it knows what the
+  part belongs to; "Send this part alone" gives it those lines and the document's headings and
+  nothing else, and the field says which of the two is sent. Places keep the line numbers of the
+  whole document. The answer, the Log tab, the AI log and the prompts appendix name the part, so a
+  review of a part is not taken for one of the whole document. (#77)
+
+- **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
+  another program may write the file while it is open. With nothing unsaved in the window, the
+  file's text is loaded again, the cursor stays where it was, and a line says so. With unsaved
+  changes the author chooses: compare the two texts, take the file's (their own is then kept as a
+  saved state), or keep theirs. Until they have chosen nothing is saved, by hand or by itself. (#2)
+
+##### Changed
+
+- **Experts ask the author no questions.** A report had "Questions for the author", which could
+  be answered into the briefing. Experts now give problems and observations only; questions are
+  the author's to ask. Answers logged before keep their questions and their tick boxes.
+
+- **A save no longer writes over what another program wrote.** Before, a save (also the one that
+  happens by itself) replaced the file with the window's text, whatever had happened to the file
+  since it was opened. (#2)
+
+- **A file keeps its line endings.** A document with Windows line endings (CRLF), or with mixed
+  ones, was rewritten with plain ones at the first save, so that every line counted as changed for
+  a version control. Now a save changes the lines the author changed and no other byte. (#2)
+
+- **A file that is not UTF-8 is refused in words.** The editor says that it does not open such a
+  file and why, instead of a system error. (#2)
 
 ## Releases
 

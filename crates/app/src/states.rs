@@ -10,7 +10,7 @@
 use crate::Session;
 use queskat_core::host::Host;
 use queskat_core::types::{LogEntry, RestoreEntry};
-use queskat_core::words::{count_text_words, Format};
+use queskat_core::words::count_text_words;
 use serde::Serialize;
 use std::sync::atomic::Ordering;
 
@@ -113,6 +113,12 @@ impl Session {
             .map_err(|e| format!("The document is saved, but its state could not be kept to go back to: {e}"))
     }
 
+    /// Keeps a text the author is about to give up as one more state, whatever the author set.
+    pub(crate) fn keep_aside(&self, text: &str) -> std::io::Result<()> {
+        let limit = Some(self.kept_states.load(Ordering::Relaxed) as usize).filter(|number| *number > 0);
+        keep(self.workspace.host.as_ref(), &self.states_folder(), text, limit, true)
+    }
+
     /// How many states there are to go back to.
     pub fn saved_state_count(&self) -> usize {
         kept(self.workspace.host.as_ref(), &self.states_folder()).len()
@@ -121,7 +127,7 @@ impl Session {
     /// The saved states, newest first.
     pub fn saved_states(&self) -> Vec<SavedState> {
         let (host, folder) = (self.workspace.host.as_ref(), self.states_folder());
-        let words = |id: &str| host.read(&format!("{folder}/{id}.md")).map_or(0, |text| count_text_words(&text, Format::Markdown));
+        let words = |id: &str| host.read(&format!("{folder}/{id}.md")).map_or(0, |text| count_text_words(&text, self.format()));
         kept(host, &folder).into_iter().rev().map(|(id, ts)| SavedState { words: words(&id), id, ts }).collect()
     }
 
@@ -158,10 +164,13 @@ impl Session {
                 RestoreEntry { id: host.new_id(), ts: host.now(), session: self.workspace.session.clone(), paper: self.workspace.sidecar.name.clone(), to, ..Default::default() };
             self.workspace.log.append(&LogEntry::Restore(entry)).map_err(|e| format!("The AI log could not be written, so nothing was changed: {e}"))?;
         }
-        host.write(&self.workspace.sidecar.document, &text).map_err(|e| format!("The document could not be written: {e}"))?;
+        // the file keeps its line endings, as with a save
+        let written = crate::disk::with_endings(&self.disk.lock().unwrap(), &text);
+        host.write(&self.workspace.sidecar.document, &written).map_err(|e| format!("The document could not be written: {e}"))?;
+        *self.disk.lock().unwrap() = written.clone();
         *self.saved.lock().unwrap() = text.clone();
         if self.workspace.sidecar.info(host).is_some() {
-            self.workspace.sidecar.ensure(host, &text).map_err(|e| e.to_string())?;
+            self.workspace.sidecar.ensure(host, &written).map_err(|e| e.to_string())?;
         }
         // live review: the text gone back to is not something the author just wrote
         let mut live = self.live.lock().unwrap();

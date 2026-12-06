@@ -21,6 +21,8 @@ export const experts: typeof pattern = {
   notSaved: 'nicht gespeichert',
   cannotAskNow: 'Erst die KI einrichten oder die laufende Antwort abwarten',
   askForReview: 'Um ein Review bitten',
+  reviewPart: 'Einen Teil prüfen…',
+  reviewPartTitle: 'Öffnet den Reiter Fragen mit diesem Experten: Dort legen Sie fest, ob die Auswahl oder welche Abschnitte geprüft werden',
   brief: 'Briefing',
   briefed: 'Briefing vorhanden',
   isInParty: name => `${name} ist in der Runde`,

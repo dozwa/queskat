@@ -13,6 +13,7 @@ export const settings = {
   sections: {
     ai: { name: 'The AI', about: 'Where the AI’s answers come from, and how long they may be.' },
     live: { name: 'Live review', about: 'How often the experts are asked while you write. Live review stays off until you turn it on for a document, in its tab.' },
+    reports: { name: 'Reports', about: 'The form of what the experts answer with, and the assistant on Feedback and Consistency: a verdict and single points. You can set it differently for one question, where you ask.' },
     look: { name: 'Text and look', about: 'How your text and the editor around it look. You see the change at once; it is kept when you save.' },
     files: { name: 'Files', about: 'Where documents are opened and exports go, and when the editor saves.' },
     language: { name: 'Language', about: 'Four languages that need not be the same: the editor’s, your text’s, the AI’s answers and the disclosure’s.' },
@@ -221,6 +222,7 @@ export const settings = {
   onlyThisDocument: (name: string) => `Only for ${name}`,
   ownLanguagesHint: 'The three languages below then hold for this document alone; the editor’s own language is the same everywhere.',
   ownAiHint: 'This document is then asked with the provider and model below, whatever the general settings say. A key is kept in this computer’s key store, one for each provider.',
+  ownReportsHint: 'The form below then holds for this document alone.',
   ownPaceHint: 'The pace below then holds for this document alone.',
   whereSettings: 'These settings',
   showFolder: 'Show the folder',

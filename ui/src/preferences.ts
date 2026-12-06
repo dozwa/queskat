@@ -40,6 +40,10 @@ export type Preferences = {
   livePauseSeconds: number
   liveGapSeconds: number
   livePerHour: number
+  /** A report of an expert: how many points it may hold, from which weight on it names something, and how much a point says. */
+  reportExtent: 'few' | 'several' | 'all'
+  reportThreshold: 'major' | 'medium' | 'all'
+  reportDetail: 'finding' | 'why' | 'hint'
   /** Shortcuts the author changed: what is done → the keys; empty for none. */
   shortcuts: Record<string, string>
   /** Keep the editor's technical log (what was used, what failed; no text, no names). */
@@ -79,6 +83,9 @@ export const STANDARD: Preferences = {
   livePauseSeconds: 20,
   liveGapSeconds: 60,
   livePerHour: 20,
+  reportExtent: 'several',
+  reportThreshold: 'all',
+  reportDetail: 'hint',
   shortcuts: {},
   diagnostics: true,
   usagePing: false,

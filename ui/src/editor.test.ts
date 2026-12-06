@@ -352,3 +352,133 @@ test('lines that run together are no export hint for an author who switched that
   editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
   expect(told.at(-1)).toEqual(['linesRunTogether', 'listNeedsEmptyLine'])
 })
+
+test('the file\'s text, taken after it was changed outside, replaces only what differs: the cursor stays in its line, it is no change of the author\'s, and their own edits can still be undone', async () => {
+  const { undo } = await import('@codemirror/commands')
+  const { editor, view, changes } = editing('one\ntwo\nthr[]ee\n')
+  // the author's own edit, which can be undone
+  editor.insert('E')
+  expect(editor.getText()).toBe('one\ntwo\nthrEee\n')
+  const before = changes.length
+
+  // a colleague added a line above and one below
+  editor.replaceText('zero\none\ntwo\nthrEee\nfour\n')
+  expect(editor.getText()).toBe('zero\none\ntwo\nthrEee\nfour\n')
+  expect(changes.length).toBe(before)
+  // the cursor is where it was in the text, five characters further down in the file
+  const head = view.state.selection.main.head
+  expect(view.state.doc.lineAt(head).text).toBe('thrEee')
+  expect(view.state.doc.sliceString(head - 4, head)).toBe('thrE')
+
+  // undoing takes back the author's edit, not the colleague's lines
+  undo(view)
+  expect(editor.getText()).toBe('zero\none\ntwo\nthree\nfour\n')
+
+  // the same text again changes nothing; a shorter one works too
+  editor.replaceText('zero\none\ntwo\nthree\nfour\n')
+  editor.replaceText('zero\nfour\n')
+  expect(editor.getText()).toBe('zero\nfour\n')
+  expect(changes.length).toBe(before + 1) // only the undo was the author's
+})
+
+test('the changes from one text to another leave the lines both have alone, at the ends of the text too', async () => {
+  const { changesTo } = await import('./editor')
+  /** Applies changes as the editor does: each at its place in the text as it was. */
+  const applied = (now: string, text: string) => {
+    let [out, at] = ['', 0]
+    for (const change of changesTo(now, text)) {
+      expect(change.from).toBeGreaterThanOrEqual(at)
+      expect(change.to).toBeLessThanOrEqual(now.length)
+      out += now.slice(at, change.from) + change.insert
+      at = change.to
+    }
+    return out + now.slice(at)
+  }
+  const texts = ['', 'a', 'a\n', 'a\nb', 'a\nb\n', 'b', 'b\n', '\n', '\n\n', 'a\n\nb', 'x\na\nb\ny', 'a\nc\nb\n', 'c\na', 'a\nb\nc\nd\ne', 'e\nd\nc\nb\na\n', 'a\nb\nc\nd\ne\n\n']
+  for (const now of texts) for (const text of texts) expect(applied(now, text), `${JSON.stringify(now)} to ${JSON.stringify(text)}`).toBe(text)
+  // lines above and below a line that stays are two changes, and the line between them is in neither
+  expect(changesTo('one\ntwo\nthree\n', 'zero\none\ntwo\nthree\nfour\n')).toEqual([{ from: 0, to: 0, insert: 'zero\n' }, { from: 14, to: 14, insert: 'four\n' }])
+  expect(changesTo('same', 'same')).toEqual([])
+})
+
+/** The same on a LaTeX document. */
+function editingLatex(marked: string) {
+  const made = editing(marked)
+  made.editor.setFormat('latex')
+  return made
+}
+
+test('in a LaTeX document the buttons write LaTeX, and a second press takes it off again', () => {
+  const { after, parent } = editingLatex('A [strong] claim.')
+  expect(after('bold')).toBe('A \\textbf{[strong]} claim.')
+  expect(after('bold')).toBe('A [strong] claim.')
+  expect(after('italic')).toBe('A \\emph{[strong]} claim.')
+  expect(after('footnote')).toBe('A \\emph{\\footnote{[strong]}} claim.')
+  // the source is shown as it is: nothing styled away, no markdown view
+  expect(parent.querySelector('.cm-latex')).not.toBeNull()
+  expect(parent.querySelector('.tex-command')!.textContent).toBe('\\emph')
+
+  expect(editingLatex('Text.\n[]\n').after('heading')).toBe('Text.\n\\section{[Heading]}\n')
+  // the example goes with its command
+  const section = editingLatex('[]')
+  section.after('subheading')
+  expect(section.after('subheading')).toBe('[]')
+  expect(editingLatex('See[].').after('citation')).toBe('See\\cite{[]}.')
+  // what markdown has and LaTeX does not writes nothing
+  expect(editingLatex('A [word].').after('table')).toBe('A [word].')
+  expect(editingLatex('A [word].').after('title')).toBe('A [word].')
+})
+
+test('in a LaTeX document a picture is a figure on lines of its own, with a caption to write and a label made of its name', () => {
+  const figure = (file: string, caption: string, label: string) => `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.6\\linewidth]{${file}}\n  \\caption{${caption}}\n  \\label{fig:${label}}\n\\end{figure}`
+  // a chosen file: the caption is what is left to write
+  expect(editingLatex('Text.\n[]\nMore.').after('image', 'images/Walking Breaks (2).png')).toBe(`Text.\n${figure('images/Walking Breaks (2).png', '[Caption]', 'walking-breaks-2')}\nMore.`)
+  // in the middle of a line the figure stands on lines of its own, and what was selected is its caption
+  expect(editingLatex('See [the plan] here.').after('image', 'plan.pdf')).toBe(`See \n${figure('plan.pdf', '[the plan]', 'plan')}\n here.`)
+  // without a file the name is what is left to write
+  expect(editingLatex('[]').after('image')).toBe(figure('[picture.png]', 'Caption', 'picture'))
+})
+
+test('a package is written into the preamble after the last one the document loads, and nowhere when there is no preamble', () => {
+  const { editor, changes } = editingLatex('[]\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
+  expect(editor.loadPackage('graphicx')).toBe(true)
+  expect(editor.getText()).toBe('\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\usepackage{graphicx}\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
+  expect(changes.length).toBeGreaterThan(1) // the document counts as changed
+  const bare = editingLatex('[]\\documentclass{scrartcl}\n\\begin{document}\n\\end{document}\n')
+  expect(bare.editor.loadPackage('graphicx')).toBe(true)
+  expect(bare.editor.getText()).toBe('\\documentclass{scrartcl}\n\\usepackage{graphicx}\n\\begin{document}\n\\end{document}\n')
+  // a chapter has no preamble, and markdown no packages
+  const chapter = editingLatex('\\section{One}\n[]')
+  expect(chapter.editor.loadPackage('graphicx')).toBe(false)
+  expect(chapter.editor.getText()).toBe('\\section{One}\n')
+  expect(editing('\\documentclass{article}\n[]').editor.loadPackage('graphicx')).toBe(false)
+})
+
+test('in a LaTeX document lists are environments and a comment is a % before each line', () => {
+  expect(editingLatex('[one\ntwo]\n').after('bullets')).toBe('\\begin{itemize}\n\\item one\n\\item two[]\n\\end{itemize}\n')
+  expect(editingLatex('Some text.[]\n').after('numbers')).toBe('Some text.\n\\begin{enumerate}\n\\item []\n\\end{enumerate}\n')
+  const lines = editingLatex('keep\n[  one\n\ntwo]\n')
+  lines.after('comment')
+  expect(lines.editor.getText()).toBe('keep\n  % one\n\n% two\n')
+  lines.after('comment')
+  expect(lines.editor.getText()).toBe('keep\n  one\n\ntwo\n')
+})
+
+test('a LaTeX document has no places the export reads differently, and a markdown one has them again', () => {
+  const told: string[][] = []
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  editor.setText('Some text.\n- one\n- two\n')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  editor.setFormat('latex')
+  expect(told[told.length - 1]).toEqual([])
+  expect(parent.querySelector('.cm-export-differs')).toBeNull()
+  // the author's choice of the source view does not style LaTeX as markdown's source
+  editor.setView({ lineNumbers: false, source: true, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: true, joinLines: false })
+  expect(parent.querySelector('.cm-source')).toBeNull()
+  expect(parent.querySelector('.cm-latex')).not.toBeNull()
+  editor.setFormat('markdown')
+  expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
+  expect(parent.querySelector('.cm-source')).not.toBeNull()
+})

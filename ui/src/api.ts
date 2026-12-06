@@ -12,7 +12,23 @@ import type { Preferences } from './preferences'
 export type Orphan = { name: string; isSameText: boolean; questions: number }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
 export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
-export type Opened = { path: string; name: string; text: string; language: string; orphans: Orphan[]; notices: StoredNotice[] }
+/** What the author decided about the editor's own files in a repository. */
+export type Sidecar = 'exclude' | 'ignore' | 'commit'
+/** A file that differs from the last commit. */
+export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
+/** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
+export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
+/** What a pull or a push came to. */
+export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
+/** How one place of a conflict, or one file, is solved. */
+export type Take = 'mine' | 'theirs' | 'both'
+/** A file a merge could not put together. `hunks` are the places of a text; empty where the file is taken whole. */
+export type GitConflict = { path: string; isDocument: boolean; what: 'both' | 'deletedHere' | 'deletedThere' | 'deletedBoth'; hunks: { line: number; mine: string; theirs: string }[] }
+
+/** What a document is written in; its file's name says which. */
+export type Writing = 'markdown' | 'latex'
+
+export type Opened = { path: string; name: string; text: string; format: Writing; language: string; orphans: Orphan[]; notices: StoredNotice[] }
 
 export type BibFile = { path: string; name: string; format: string; entries: number; isFromDocument: boolean; error?: string }
 export type RefRecord = { doi: string; title: string; year: string }
@@ -27,6 +43,12 @@ export type SourceHits = { from: 'zotero' | 'bibliography'; hits: RefHit[] }
 /** The words and characters of a part of the text. */
 export type Counted = { words: number; chars: { withSpaces: number; withoutSpaces: number } }
 export type Picture = { path: string; name: string; isInside: boolean }
+/** A LaTeX document as a whole: its main file (by its way from the open document), the files that one takes in, and their words together. */
+export type LatexView = { main: string; isMain: boolean; files: string[]; missing: string[]; words: number; /** No file loads graphicx, which \includegraphics needs. */ needsGraphicx: boolean }
+/** What there is to build a LaTeX document's PDF with: the engines found, the one the document asks for, and where the PDF goes. */
+export type BuildSetup = { tools: { engines: string[]; hasLatexmk: boolean }; engine: string | null; pdf: string; document: LatexView }
+/** What a build made: the PDF beside the main file, and what LaTeX could not resolve. `log` is LaTeX's own record. */
+export type Built = { path: string; engine: string; withLatexmk: boolean; pages: number | null; undefinedCitations: string[]; undefinedReferences: string[]; log: string }
 /** The pictures a move would leave behind, by the way the text names them: in the document's folder, and elsewhere. */
 export type PicturesToMove = { inside: string[]; outside: string[] }
 
@@ -88,7 +110,45 @@ export type TurnRow = {
   /** the expert who answered: id and name; '' for the assistant itself */
   persona: string
   who: string
+  /** The answer as a report of single points, where it is one; `use` then follows from the points. */
+  report: Report | null
+  /** The part of the document the review covers, where it was not asked of the whole. */
+  part?: Part | null
 }
+
+/** What the author says became of a point of a report: taken up, solved another way, not taken up. */
+export type PointUse = 'adopted' | 'adapted' | 'rejected'
+/** One point of a report: a problem with its weight, or an observation. */
+export type ReportPoint = {
+  id: string
+  kind: 'problem' | 'observation'
+  weight?: 'major' | 'medium' | 'minor'
+  /** The line it is about, and the last one where it is about several; 0 when it names none. */
+  line: number
+  to?: number
+  /** The words of the document it is about, where it names no line. */
+  quote?: string
+  finding: string
+  why?: string
+  hint?: string
+  /** '' while the author has not said what became of it */
+  use: PointUse | ''
+  note: string
+}
+export type Report = {
+  verdict: string
+  points: ReportPoint[]
+  /** What the answer said besides the verdict and the points. */
+  rest: string
+  counts: { problems: number; observations: number; adopted: number; adapted: number; rejected: number; open: number }
+}
+/** A section of the document as its heading opens it, with the lines it runs over (counted from 1); it holds its subsections. */
+export type Section = { title: string; level: number; from: number; to: number }
+/** The part of the document a review is asked of: its lines, the headings of the sections marked (none for a selection), and whether the AI is given it alone. */
+export type Part = { ranges: [number, number][]; sections: string[]; alone: boolean }
+
+/** What is set of a report's form for one question; what is absent is as the settings say. */
+export type FormChoice = { extent?: Preferences['reportExtent']; threshold?: Preferences['reportThreshold']; detail?: Preferences['reportDetail'] }
 
 export type Expert = {
   id: string
@@ -110,7 +170,7 @@ export type Expert = {
 /** A file of the author's that the AI is given as background knowledge. `personas` empty: for everyone. */
 export type LinkedFile = { path: string; name: string; personas: string[]; isMissing: boolean; chars: number; isCut: boolean; isConverted: boolean }
 /** What a project sets differently from the general settings; what is absent is as there. */
-export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour'>> & { /** The document's own provider and model. */ ai?: Settings }
+export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'reportExtent' | 'reportThreshold' | 'reportDetail' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour'>> & { /** The document's own provider and model. */ ai?: Settings }
 export type ProjectView = { files: LinkedFile[]; overrides: ProjectOverrides; folder: string }
 
 export type PartyView = { experts: Expert[]; everyone: string; sharedPalette: Record<string, string> }
@@ -214,6 +274,12 @@ export type LogView = {
 /** The document as it was at an earlier save. */
 export type SavedState = { id: string; ts: string; words: number }
 
+/** What a save did: the AI text found in what changed, now logged; or nothing, because the file was changed outside the editor. */
+export type Saved = { found: AiTextRow[]; changedOutside: boolean }
+
+/** The document's file against what the editor last read or wrote: someone else may have written it (a pull, another program). */
+export type OnDisk = { state: 'same' } | { state: 'changed'; text: string } | { state: 'gone' }
+
 /** What going back to a saved state did: the text now, and the questions to the AI that no longer count. */
 export type Restored = { text: string; setAside: number }
 
@@ -269,6 +335,9 @@ export interface ProjectOverview {
 }
 
 const markdown = () => [{ name: m.dialogs.fileMarkdown, extensions: ['md', 'markdown'] }]
+const latex = () => [{ name: m.dialogs.fileLatex, extensions: ['tex'] }]
+/** Every file the editor opens as a document, as one kind: a dialog for opening shows them together. */
+const documents = () => [{ name: m.dialogs.fileDocuments, extensions: ['md', 'markdown', 'tex'] }]
 
 /** The pages the editor can show in the browser; the addresses here are for reading, the app has its own. */
 export const GUIDES = {
@@ -293,7 +362,7 @@ export const GUIDES = {
 }
 export type Guide = keyof typeof GUIDES
 /** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
-export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
+export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Writing-LaTeX', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
 export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
 export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
@@ -336,16 +405,16 @@ export const api = {
   },
   /** Asks the author for a file, starting in `folder` if one is given; null when they cancel. */
   pickDocument: async (folder = ''): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: [...markdown(), { name: m.app.projectFile, extensions: ['json'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
+    const path = await open({ multiple: false, directory: false, filters: [...documents(), { name: m.app.projectFile, extensions: ['json'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
     return typeof path === 'string' ? path : null
   },
-  /** Asks for a markdown file to add to the project, starting in `folder`. */
+  /** Asks for a document to add to the project, starting in `folder`. */
   pickProjectFile: async (folder: string): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: markdown(), defaultPath: folder })
+    const path = await open({ multiple: false, directory: false, filters: documents(), defaultPath: folder })
     return typeof path === 'string' ? path : null
   },
   /** Asks where the file of a new project goes: beside the document, under its name. */
-  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown)$/i, '')}.queskat.json` }),
+  pickProject: (document: string) => save({ filters: [{ name: m.app.projectFile, extensions: ['json'] }], defaultPath: `${document.replace(/\.(md|markdown|tex)$/i, '')}.queskat.json` }),
   /** The project of several files the open document is one of; null for a document on its own. */
   projectFiles: (documentText: string) => invoke<ProjectOverview | null>('project_files', { documentText }),
   /** Makes a project with the open document as its first file; returns the project's file. The document is to be opened again. */
@@ -358,7 +427,8 @@ export const api = {
   setProjectGoal: (goal: string, words: number | null) => invoke<void>('set_project_goal', { goal, words }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
-  pickNewDocument: (folder = '') => save({ filters: markdown(), defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
+  /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */
+  pickNewDocument: (folder = '') => save({ filters: [...markdown(), ...latex()], defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
   /** Whether the window holds unsaved changes: the app then asks before it closes. */
@@ -432,8 +502,10 @@ export const api = {
   /** What belongs to the open project besides text and log: linked files, and its own settings. */
   project: () => invoke<ProjectView>('project'),
   /** Asks the author for a picture, starting in the document's folder; null when they cancel. */
-  pickPicture: async (folder = ''): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.filePicture, extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'pdf'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
+  pickPicture: async (folder = '', writing: Writing = 'markdown'): Promise<string | null> => {
+    // LaTeX sets fewer kinds than the export of markdown takes
+    const extensions = writing === 'latex' ? ['png', 'jpg', 'jpeg', 'pdf'] : ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'pdf']
+    const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.filePicture, extensions }], ...(folder === '' ? {} : { defaultPath: folder }) })
     return typeof path === 'string' ? path : null
   },
   /** How the open document would name that picture. */
@@ -480,16 +552,42 @@ export const api = {
   tourSeen: () => invoke<void>('tour_seen'),
   adoptLog: (name: string) => invoke<Opened>('adopt_log', { name }),
   /** Asks the author where the document should go; null when they cancel. */
-  pickMove: (current: string) => save({ filters: markdown(), defaultPath: current }),
+  pickMove: (current: string) => save({ filters: /\.tex$/i.test(current) ? latex() : markdown(), defaultPath: current }),
   /** Moves or renames the open document, with its log. */
   /** The words and characters of the text from `from` to `to` (the editor's positions), counted as the document's are. */
   countSelection: (text: string, from: number, to: number) => invoke<Counted>('count_selection', { text, from, to }),
   /** The detail behind the count of words: the sections with their words, and how many pictures, tables, cited sources and footnotes. */
   figures: (text: string) => invoke<Figures>('figures', { text }),
+  /** The document's sections by their headings, each with its lines. */
+  sections: (text: string) => invoke<Section[]>('sections', { text }),
   picturesToMove: (target: string, text: string) => invoke<PicturesToMove>('pictures_to_move', { target, text }),
   moveDocument: (target: string, text: string, pictures?: 'copy' | 'leave') => invoke<Opened>('move_document', { target, text, pictures: pictures ?? null }),
-  /** Saves; returns the AI text found in what changed since the last save, now logged. */
-  saveDocument: (text: string) => invoke<AiTextRow[]>('save_document', { text }),
+  /** Saves; returns the AI text found in what changed since the last save, now logged. Writes nothing over a file that was changed outside the editor. */
+  saveDocument: (text: string) => invoke<Saved>('save_document', { text }),
+  /** Whether the document's file is still what the editor last read or wrote. */
+  documentOnDisk: () => invoke<OnDisk>('document_on_disk'),
+  /** Takes the file as it is on disk now and returns its text. `unsaved` is the window's text where it has unsaved changes: kept as a saved state first. */
+  reloadDocument: (unsaved: string | null) => invoke<string>('reload_document', { unsaved }),
+  /** The author keeps the window's text although the file was changed outside: the next save writes over the file. */
+  keepDocument: () => invoke<void>('keep_document'),
+  /** The repository the open document lies in; null for a document in none. */
+  gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
+  gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
+  /** Commits these files, named from the repository's folder, and no others. */
+  gitCommit: (paths: string[], message: string) => invoke<void>('git_commit', { paths, message }),
+  /** Takes build files out of the versioning in a commit of its own; they stay on disk. */
+  gitUntrackBuild: (paths: string[], message: string) => invoke<void>('git_untrack_build', { paths, message }),
+  /** Fetches, and takes what the server has where the branch only moves forward. */
+  gitPull: () => invoke<Synced>('git_pull'),
+  gitPush: () => invoke<Synced>('git_push'),
+  /** Merges what the last pull fetched; where both sides changed the same lines, the merge waits for the author. */
+  gitMerge: () => invoke<Synced>('git_merge'),
+  gitConflicts: () => invoke<GitConflict[]>('git_conflicts'),
+  /** Solves one file: a text with one answer for each place, another file with one answer (mine or theirs). */
+  gitResolve: (path: string, takes: Take[]) => invoke<void>('git_resolve', { path, takes }),
+  gitAbortMerge: () => invoke<void>('git_abort_merge'),
+  gitFinishMerge: () => invoke<void>('git_finish_merge'),
+  gitStop: () => invoke<void>('git_stop'),
   /** Text that was just pasted or dropped: compared with the logged answers; returns what was found, now logged. */
   reportPaste: (pasted: string, line: number, documentText: string) => invoke<AiTextRow[]>('report_paste', { pasted, line, documentText }),
   commentAiText: (id: string, note: string) => invoke<void>('comment_ai_text', { id, note }),
@@ -530,6 +628,14 @@ export const api = {
   /** Makes the export in a temporary file, to look at; nothing is written beside the document. */
   previewDocument: (format: FileFormat, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('preview_document', { format, documentText, pdf }),
   exportDocument: (format: FileFormat, target: string, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('export_document', { format, target, documentText, pdf }),
+  /** A LaTeX document as a whole, with the text as it is in the window; null for markdown. */
+  latexView: (documentText: string) => invoke<LatexView | null>('latex_view', { documentText }),
+  /** What there is to build the open LaTeX document's PDF with. */
+  buildSetup: (documentText: string) => invoke<BuildSetup>('build_setup', { documentText }),
+  /** Builds the PDF with the LaTeX on this computer, from the saved files. `engine` is the author's choice; null for the one the document asks for. */
+  buildPdf: (documentText: string, engine: string | null) => invoke<Built>('build_pdf', { documentText, engine }),
+  /** Stops the build that is running. */
+  stopBuild: () => invoke<void>('stop_build'),
   sources: (documentText: string) => invoke<SourcesView>('sources', { documentText }),
   /** Asks the author for a bibliography file; null when they cancel. */
   pickBibliography: async (): Promise<string | null> => {
@@ -555,7 +661,7 @@ export const api = {
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
-  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string }, onEvent: (event: AskEvent) => void) => {
+  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part }, onEvent: (event: AskEvent) => void) => {
     const channel = new Channel<AskEvent>()
     channel.onmessage = onEvent
     return invoke<AskResult>('ask', { input, onEvent: channel })
@@ -563,6 +669,8 @@ export const api = {
   logView: (documentText: string) => invoke<LogView>('log_view', { documentText }),
   thread: (id: string) => invoke<ThreadMessage[]>('thread', { id }),
   annotate: (reference: string, use: Use, note: string) => invoke<void>('annotate', { reference, use, note }),
+  /** What became of points of a report; 'open' takes an earlier word back. */
+  setPoints: (turn: string, points: string[], use: PointUse | 'open', note: string) => invoke<void>('set_points', { turn, points, use, note }),
   /** The hints marked as done, by answer: each by its place among the answer's list items and table rows, from 0. */
   savedStates: () => invoke<SavedState[]>('saved_states'),
   savedState: (id: string) => invoke<string>('saved_state', { id }),

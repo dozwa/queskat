@@ -3,6 +3,7 @@
 use queskat_app::picture::{copy_beside, relative, seen_from, written, Picture};
 use queskat_app::Session;
 use queskat_core::host::DiskHost;
+use queskat_core::words::Format;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -153,12 +154,12 @@ fn with_pictures(folder: &Folder) -> String {
 fn a_move_names_the_pictures_it_would_leave_behind_and_none_when_the_folder_stays() {
     let folder = Folder::new("named");
     let text = with_pictures(&folder);
-    let found = to_move(&text, &folder.path("paper"), &folder.path("elsewhere"));
+    let found = to_move(&text, Format::Markdown, &folder.path("paper"), &folder.path("elsewhere"));
     assert_eq!(found.inside, ["plot.png", "images/my plot (1).png"]);
     assert_eq!(found.outside, ["../shared/logo.png"]);
     // renamed in its folder: every way still leads where it led
-    assert_eq!(to_move(&text, &folder.path("paper"), &folder.path("paper")), Default::default());
-    assert_eq!(carried(&text, &folder.path("paper"), &format!("{}/", folder.path("paper")), Along::Leave), (text.clone(), Vec::new()));
+    assert_eq!(to_move(&text, Format::Markdown, &folder.path("paper"), &folder.path("paper")), Default::default());
+    assert_eq!(carried(&text, Format::Markdown, &folder.path("paper"), &format!("{}/", folder.path("paper")), Along::Leave), (text.clone(), Vec::new()));
 }
 
 #[test]
@@ -195,7 +196,8 @@ fn moved_without_copies_the_text_names_every_picture_from_the_new_place_and_noth
     assert!(!Path::new(&folder.path("elsewhere/deep/plot.png")).exists());
     // every way the text has now leads to a picture again
     assert_eq!(
-        to_move(&moved, &folder.path("elsewhere/deep"), &folder.path("paper")).inside.len() + to_move(&moved, &folder.path("elsewhere/deep"), &folder.path("paper")).outside.len(),
+        to_move(&moved, Format::Markdown, &folder.path("elsewhere/deep"), &folder.path("paper")).inside.len()
+            + to_move(&moved, Format::Markdown, &folder.path("elsewhere/deep"), &folder.path("paper")).outside.len(),
         3
     );
 }
@@ -205,7 +207,7 @@ fn a_copy_never_replaces_a_different_picture_that_is_already_there() {
     let folder = Folder::new("taken");
     let text = with_pictures(&folder);
     std::fs::write(folder.path("elsewhere/plot.png"), b"another picture").unwrap();
-    let (moved, copies) = carried(&text, &folder.path("paper"), &folder.path("elsewhere"), Along::Copy);
+    let (moved, copies) = carried(&text, Format::Markdown, &folder.path("paper"), &folder.path("elsewhere"), Along::Copy);
     assert!(moved.contains("![a](../paper/plot.png)"), "the picture whose place is taken is named where it lies: {moved}");
     assert!(moved.contains("![b](<images/my plot (1).png>"));
     assert_eq!(copies.len(), 1);

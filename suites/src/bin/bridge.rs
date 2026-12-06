@@ -133,6 +133,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     session.set_pace(saved.pace());
                     session.set_languages(saved.languages());
+                    session.set_report_form(saved.report_form());
                     session.set_kept_states(saved.states_to_keep());
                 }
                 *self.preferences.lock().unwrap() = saved.clone();
@@ -151,7 +152,7 @@ impl Bridge {
                 let path = text("path");
                 if !path.is_empty() {
                     if name == "new_document" && !std::path::Path::new(&path).exists() {
-                        std::fs::write(&path, "").map_err(|e| format!("{path} could not be created: {e}"))?;
+                        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
                     }
                     *self.document.lock().unwrap() = path;
                 }
@@ -175,7 +176,35 @@ impl Bridge {
             "rename_project_file" => self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path)),
             "set_project_ai_reads_files" => self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null),
             "set_project_goal" => self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null),
-            "save_document" => self.session()?.save(&text("text")).map(|found| json!(found)),
+            "save_document" => self.session()?.save_checked(&text("text")).map(|saved| json!(saved)),
+            "document_on_disk" => self.session()?.on_disk().map(|found| json!(found)),
+            "reload_document" => self.session()?.reload(args["unsaved"].as_str()).map(|text| json!(text)),
+            "keep_document" => self.session()?.keep_mine().map(|_| Value::Null),
+            "git_state" => self.session()?.git_state(&text("documentText")).map(|found| json!(found)),
+            "git_set_sidecar" => {
+                let choice = serde_json::from_value(args["choice"].clone()).map_err(|e| e.to_string())?;
+                queskat_app::git::set_sidecar(&self.session()?.git_root()?, choice).map(|_| Value::Null)
+            }
+            "git_commit" | "git_untrack_build" => {
+                let paths: Vec<String> = serde_json::from_value(args["paths"].clone()).map_err(|e| e.to_string())?;
+                let root = self.session()?.git_root()?;
+                if name == "git_commit" { queskat_app::git::commit(&root, &paths, &text("message")) } else { queskat_app::git::untrack_build(&root, &paths, &text("message")) }
+                    .map(|_| Value::Null)
+            }
+            "git_pull" => queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_push" => queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_merge" => queskat_app::git::merge(&self.session()?.git_root()?).map(|done| json!(done)),
+            "git_conflicts" => self.session()?.git_conflicts().map(|found| json!(found)),
+            "git_resolve" => {
+                let takes: Vec<queskat_app::git::Take> = serde_json::from_value(args["takes"].clone()).map_err(|e| e.to_string())?;
+                queskat_app::git::resolve(&self.session()?.git_root()?, &text("path"), &takes).map(|_| Value::Null)
+            }
+            "git_abort_merge" => queskat_app::git::abort_merge(&self.session()?.git_root()?).map(|_| Value::Null),
+            "git_finish_merge" => queskat_app::git::finish_merge(&self.session()?.git_root()?).map(|_| Value::Null),
+            "git_stop" => {
+                queskat_app::git::stop();
+                Ok(Value::Null)
+            }
             "report_paste" => self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found)),
             "state_external" => {
                 serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)
@@ -200,16 +229,24 @@ impl Bridge {
                 self.session()?.set_hint_marks(&text("turn"), &done).map(|_| Value::Null)
             }
             "annotate" => self.session()?.annotate(&text("reference"), &text("use"), &text("note")).map(|_| Value::Null),
+            "set_points" => {
+                let points: Vec<String> = serde_json::from_value(args["points"].clone()).unwrap_or_default();
+                self.session()?.set_points(&text("turn"), &points, &text("use"), &text("note")).map(|_| Value::Null)
+            }
             "party" => Ok(json!(self.session()?.party_view())),
             "project" => Ok(json!(self.session()?.project_view())),
             "link_file" => {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
                 self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
             }
-            "figures" => Ok(json!(queskat_core::words::figures(&text("text")))),
-            "count_selection" => {
-                Ok(json!(queskat_core::words::count_selection(&text("text"), args["from"].as_u64().unwrap_or(0) as usize, args["to"].as_u64().unwrap_or(0) as usize)))
-            }
+            "sections" => Ok(json!(queskat_core::part::sections(&text("text"), self.session()?.format()))),
+            "figures" => Ok(json!(queskat_core::words::figures(&text("text"), self.session()?.format()))),
+            "count_selection" => Ok(json!(queskat_core::words::count_selection(
+                &text("text"),
+                args["from"].as_u64().unwrap_or(0) as usize,
+                args["to"].as_u64().unwrap_or(0) as usize,
+                self.session()?.format()
+            ))),
             "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
             "picture_shown" => self.session().map(|session| json!(session.picture_shown(&text("way")))),
             "copy_picture" => {
@@ -315,6 +352,13 @@ impl Bridge {
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
                 runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))
             }
+            "latex_view" => Ok(json!(self.session()?.latex_view(&text("documentText")))),
+            "build_setup" => self.session()?.build_setup(&text("documentText")).map(|setup| json!(setup)),
+            "build_pdf" => self.session()?.build_pdf(&text("documentText"), args["engine"].as_str()).map(|built| json!(built)),
+            "stop_build" => {
+                self.session()?.stop_build();
+                Ok(Value::Null)
+            }
             "preview_document" => {
                 let format = serde_json::from_value(args["format"].clone()).map_err(|e| e.to_string())?;
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
@@ -350,6 +394,8 @@ impl Bridge {
                 model: settings.model,
                 persona: input["persona"].as_str().map(String::from),
                 command: input["persona"].as_str().map(|_| "ask".to_string()).or_else(|| input["command"].as_str().map(String::from)),
+                form: serde_json::from_value(input["form"].clone()).unwrap_or_default(),
+                part: serde_json::from_value(input["part"].clone()).ok(),
             };
             let mut events = stream.try_clone().map_err(|e| e.to_string())?;
             runtime.block_on(session.ask(backend.as_ref(), ask, &mut |event| {

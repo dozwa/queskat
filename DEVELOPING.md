@@ -29,12 +29,15 @@ A change to the window is checked against `docs/INTERFACE.md` before it is commi
 a thing takes (inline, dialog, message, explanation, tooltip) is decided there, not anew each time.
 What departs from it is fixed, or the rule is changed in the same commit with the reason.
 
-**The user guide in the wiki describes the released state** (an alpha or higher), never `dev`. A
-change on `dev` does not touch the wiki; its issue gets a note on which pages are due, and the
-wiki is brought up to date when the alpha that carries the change is made (see below). The window
+**The user guide in the wiki is written with the change, and says what is on `dev` only.** A
+change on `dev` that an author would notice gets its wiki text in the same piece of work, as it
+gets its changelog entry: a new page begins with a note "On `dev`, in no release yet", a part of
+an existing page carries that mark at its heading or in a note of its own, and the sidebar marks
+a page that is on `dev` only. What is not marked describes the last release. The marks come off
+when the alpha that carries the change is made (see below). The window
 leads to wiki pages from "More" ("In the guide"), by a list of pages fixed in the app
-(`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page added to the wiki for
-a release is added to that list on `dev` before the release, and a page is never renamed or
+(`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page added to the wiki is
+added to that list with the change, and a page is never renamed or
 removed while a released version still leads to it.
 
 A push is checked and tested by CI (types, formatting, clippy, the tests); **no app is built**.
@@ -74,10 +77,11 @@ The merge starts `.github/workflows/release.yml`, which does the rest:
   **draft** pre-release, with those changelog entries as its notes.
 - **On `dev`:** `main` is merged back and the version becomes `0.1.2-dev`.
 
-**Before the draft is published, the wiki is brought up to date** with everything this alpha
-brings: go through the issues in the board's column "Dev", each of which names its pages, and
-push the wiki (`git clone https://github.com/dozwa/queskat.wiki.git`). The wiki and the
-release then say the same thing on the day testers get it.
+**Before the draft is published, the wiki's marks for `dev` come off**: what this alpha brings
+was written into the wiki with each change and marked "On `dev`, in no release yet". Search the
+wiki for that mark (`git clone https://github.com/dozwa/queskat.wiki.git`), take it off or put
+the alpha's number in its place, check the pages against the changelog entries of this alpha,
+and push. The wiki and the release then say the same thing on the day testers get it.
 
 Testers see nothing until the draft is published on GitHub: look at the installers first, then
 publish. Afterwards `git pull` on `dev` before going on: the workflow has added commits to it.
@@ -165,9 +169,31 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
 ## Layout of the code
 
 - `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.
+  A document is markdown or LaTeX, by its file's name (`words::Format::of`); `latex.rs` reads LaTeX
+  as far as the editor needs it (comments, headings, citations, the words `texcount` would count),
+  and follows a document through the files it takes in (`latex::whole`: the main file and its
+  `\input`s, looked for from the main file's folder as LaTeX does).
+  `count_words` is the plugin's count and stays as it is; the window's count is `count_text_words`.
+  `report.rs` is the form of an expert's answer: the rules the model is told, the reader of the
+  points, and what the author said of each. The log keeps the points with the answer and one
+  `point` entry per word on a point; the annotation of the whole answer is never written but
+  follows on reading (`report::settled` in `Log::read`).
+  `part.rs` is a review of a part of the document: the sections with their lines, and the part
+  the author marked. The question's log entry keeps it under `part`; a part sent alone is all
+  `read_document` and `search_document` give of the open document.
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
-- `crates/app`: one open document, as the window uses it; the export through pandoc.
+- `crates/app`: one open document, as the window uses it; the export through pandoc. `build.rs`
+  builds a LaTeX document's PDF with the LaTeX installed on the computer (latexmk, else the engine
+  with BibTeX or Biber, or Tectonic), beside the main file; its head says what it never does
+  (install, fetch, set TeX's variables). Its tests in `tests/latex.rs` build real documents and
+  are passed over where there is no pdfLaTeX. `disk.rs` is the
+  document's file as others may write it too: its line endings are kept, and a save never writes
+  over what came from outside. `git.rs` commits, pulls, merges and pushes through the git installed on the
+  computer; its head says what it never does (force, rewrite, reset, stash, add everything). A pull
+  and a merge write the document's file too, and the window then loads it as any change from
+  outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
+  tests (`tests/git.rs`) make their own repositories and need git.
 - `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
   (see `branding/LIESMICH.md`).
 - `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.

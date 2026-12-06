@@ -411,3 +411,117 @@ async fn the_author_s_languages_are_what_the_model_is_told_and_nothing_is_added_
     let system = backend.requests()[0].system.clone();
     assert!(system.contains("(markdown, German)") && system.contains("in the manuscript's language (de)") && !system.contains("# The language of your answers"));
 }
+
+const REPORT: &str = "VERDICT: The method holds, the sample is thin.\n\n### Problem | major | line 3\nFinding: The sample is not justified.\nWhy: A reader cannot judge the power.\nHint: A power analysis belongs where the number stands.\n\n### Problem | minor | line 3\nFinding: Subjects is the older term.\n\n### Observation | line 1\nFinding: The title is short.";
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_expert_s_first_answer_is_a_report_whose_points_the_author_speaks_of_one_by_one() {
+    use queskat_core::disclosure::prompts_appendix;
+    use queskat_core::report::{set_points, Detail, Extent, FormChoice, Kind};
+    let (_, workspace) = workspace();
+    let script = json!({ "replies": [{ "text": REPORT }, { "text": "It is, and I would still justify it." }] });
+    let backend = FakeBackend::from_json(&script.to_string()).unwrap();
+    let asked =
+        Ask { persona: Some("reviewer-2".into()), form: FormChoice { extent: Some(Extent::Few), detail: Some(Detail::Why), ..Default::default() }, ..ask("Please review.") };
+    let outcome = run_turn(&workspace, &backend, asked, &mut |_| {}).await.unwrap();
+
+    // the model was told the form, with what the author set for this question; it is told to ask nothing
+    let system = backend.requests()[0].system.clone();
+    assert!(system.contains("## Output format") && system.contains("Report the 3 points that matter most") && system.contains("no Hint"));
+    assert!(system.contains("You ask the author no questions"));
+    assert!(!system.contains("Top 3 issues") && !system.contains("Questions for the author"));
+
+    // the log keeps the answer as it was said, and the points read from it
+    let entries = workspace.log.read().unwrap();
+    let report = entries.iter().find_map(|e| if let LogEntry::Response(r) = e { r.report.clone() } else { None }).expect("a report");
+    assert_eq!(report.verdict, "The method holds, the sample is thin.");
+    assert_eq!(report.points.iter().map(|p| (p.id.as_str(), p.kind)).collect::<Vec<_>>(), [("p1", Kind::Problem), ("p2", Kind::Problem), ("p3", Kind::Observation)]);
+    // nothing is said of a problem yet: the answer waits for the author
+    assert_eq!(compute_stats(&entries, "2026-11-23", &workspace.party()).unannotated, 1);
+
+    // one problem taken up: still open; both spoken of: what became of the answer follows, the observation may stay open
+    set_points(&workspace, &outcome.id, &["p1".into()], "adopted", "Added a power analysis.").unwrap();
+    assert_eq!(compute_stats(&workspace.log.read().unwrap(), "2026-11-23", &workspace.party()).unannotated, 1);
+    set_points(&workspace, &outcome.id, &["p2".into()], "rejected", "").unwrap();
+    let entries = workspace.log.read().unwrap();
+    let stats = compute_stats(&entries, "2026-11-23", &workspace.party());
+    assert_eq!((stats.unannotated, stats.persona_adopted.get("reviewer-2")), (0, Some(&1)));
+    // the files hold the points only: the annotation of the whole is not written
+    assert!(!workspace.log.read_all().unwrap().iter().any(|e| matches!(e, LogEntry::Annotation(_))));
+
+    let register = disclosure(&entries, "thesis.md", Lang::En, DocFormat::Md, Profile::Editor);
+    assert!(register.contains("Reports of single points: 1 (problems: 2, observations: 1; taken up: 1, solved another way: 0, not taken up: 1, open: 1)."), "{register}");
+    let appendix = prompts_appendix(&entries, "thesis.md", Lang::En, DocFormat::Md, false, Profile::Editor);
+    assert!(appendix.contains("- Problem, major, line 3: The sample is not justified. — taken up (Added a power analysis.)"), "{appendix}");
+    assert!(appendix.contains("- Observation, line 1: The title is short. — open"));
+
+    // a word taken back opens the answer again; a point the report does not have is refused
+    set_points(&workspace, &outcome.id, &["p2".into()], "open", "").unwrap();
+    assert_eq!(compute_stats(&workspace.log.read().unwrap(), "2026-11-23", &workspace.party()).unannotated, 1);
+    assert!(set_points(&workspace, &outcome.id, &["p9".into()], "adopted", "").is_err());
+
+    // a reply is a conversation: no report is asked for, and none is read from it
+    let reply = Ask { persona: Some("reviewer-2".into()), reply_to: Some(outcome.id.clone()), ..ask("48 is usual in the field.") };
+    let answered = run_turn(&workspace, &backend, reply, &mut |_| {}).await.unwrap();
+    assert!(backend.requests()[1].system.contains("not a report") && !backend.requests()[1].system.contains("VERDICT:"));
+    let entries = workspace.log.read().unwrap();
+    assert!(entries.iter().any(|e| matches!(e, LogEntry::Response(r) if r.reference == answered.id && r.report.is_none())));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn an_answer_that_does_not_keep_to_the_form_stays_text_and_is_classified_as_a_whole() {
+    let (_, workspace) = workspace();
+    let script = json!({ "replies": [{ "text": "Line 3: the sample is small. I would justify it." }] });
+    let asked = Ask { command: Some("feedback".into()), ..ask("Feedback on the whole document.") };
+    let (backend, outcome, _) = turn(&workspace, script, asked).await;
+    assert!(backend.requests()[0].system.contains("VERDICT: what works in the text"));
+    let id = outcome.unwrap().id;
+    assert!(workspace.log.read().unwrap().iter().any(|e| matches!(e, LogEntry::Response(r) if r.report.is_none())));
+    annotate(&workspace, &id, "adopted", "").unwrap();
+    assert_eq!(compute_stats(&workspace.log.read().unwrap(), "2026-11-23", &workspace.party()).unannotated, 0);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_of_a_part_says_so_to_the_model_and_on_the_record_and_can_be_sent_alone() {
+    use queskat_core::disclosure::prompts_appendix;
+    use queskat_core::part::Part;
+    let (_, workspace) = workspace();
+    let read = || json!({ "replies": [{ "tools": [{ "name": "read_document" }] }, { "text": REPORT }, { "text": "Still thin." }] });
+    let given = |backend: &FakeBackend| {
+        backend.requests()[1].messages.last().unwrap().content.iter().find_map(|b| if let Block::ToolResult { content, .. } = b { Some(content.clone()) } else { None }).unwrap()
+    };
+    let part = Part { ranges: vec![(3, 3), (90, 99)], sections: Vec::new(), alone: false };
+
+    // the rest is context: the model reads all of it, and is told which lines to comment on
+    let backend = FakeBackend::from_json(&read().to_string()).unwrap();
+    let asked = Ask { persona: Some("reviewer-2".into()), part: Some(part.clone()), ..ask("Please review.") };
+    let first = run_turn(&workspace, &backend, asked, &mut |_| {}).await.unwrap();
+    let system = backend.requests()[0].system.clone();
+    assert!(system.contains("# The part to review") && system.contains("not of all of it: line 3.") && system.contains("The rest of the document is context"));
+    assert!(given(&backend).contains("1| # Thesis") && given(&backend).contains("3| We recruited"));
+    // the record names the part, with lines the document does not have left out
+    let entries = workspace.log.read().unwrap();
+    let kept = entries.iter().find_map(|e| if let LogEntry::Prompt(p) = e { queskat_core::turn::part_of(p) } else { None }).expect("the part is on the record");
+    assert_eq!(kept.ranges, vec![(3, 3)]);
+    assert!(prompts_appendix(&entries, "thesis.md", Lang::En, DocFormat::Md, false, Profile::Editor).contains(" · only line 3 · "));
+
+    // a reply stays with the part
+    let reply = Ask { reply_to: Some(first.id.clone()), ..ask("Is it?") };
+    run_turn(&workspace, &backend, reply, &mut |_| {}).await.unwrap();
+    assert!(backend.requests().last().unwrap().system.contains("# The part to review"));
+
+    // sent alone: the model is given those lines and the headings, and no other line
+    let backend = FakeBackend::from_json(&read().to_string()).unwrap();
+    let asked = Ask { command: Some("language".into()), part: Some(Part { alone: true, ..part.clone() }), ..ask("") };
+    run_turn(&workspace, &backend, asked, &mut |_| {}).await.unwrap();
+    assert!(backend.requests()[0].system.contains("You are given these lines alone"));
+    let lines = given(&backend);
+    assert!(lines.contains("Thesis (line 1)") && lines.contains("Lines 3 of 4:\n3| We recruited") && !lines.contains("1| # Thesis"), "{lines}");
+    let entries = workspace.log.read().unwrap();
+    assert!(prompts_appendix(&entries, "thesis.md", Lang::De, DocFormat::Md, false, Profile::Editor).contains(" · nur Zeile 3, allein gesendet · "));
+
+    // a question the author types is about what it says, not about a part
+    let backend = FakeBackend::from_json(&read().to_string()).unwrap();
+    run_turn(&workspace, &backend, Ask { part: Some(part), ..ask("Is the title good?") }, &mut |_| {}).await.unwrap();
+    assert!(!backend.requests()[0].system.contains("# The part to review"));
+}

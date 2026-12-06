@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Api, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
+import type { Api, BuildSetup, Built, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
@@ -255,6 +255,94 @@ const FRONT_MATTER_LAYOUT: Record<string, keyof PdfLayout> = {
 export function layoutInFrontMatter(text: string): string[] {
   const front = /^---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)\s*(\r?\n|$)/.exec(text)?.[1] ?? ''
   return front.split(/\r?\n/).map(line => /^([A-Za-z-]+)\s*:/.exec(line)?.[1] ?? '').filter(name => name in FRONT_MATTER_LAYOUT)
+}
+
+/** The engines that build a LaTeX document, by the names their makers give them. */
+const BUILD_ENGINES: Record<string, string> = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX', tectonic: 'Tectonic' }
+
+/**
+ * The PDF of a LaTeX document, built by the LaTeX on the author's computer beside the main file.
+ * `onSave` saves the document first, since LaTeX reads the file; false when that did not work.
+ */
+export function BuildDialog({ api, getText, onSave, onClose }: { api: Api; getText(): string; onSave(): Promise<boolean>; onClose(): void }) {
+  const [setup, setSetup] = useState<BuildSetup | null>(null)
+  /** The engine the author chose; null for the one the document asks for. */
+  const [engine, setEngine] = useState<string | null>(null)
+  const [built, setBuilt] = useState<Built | null>(null)
+  const [isWorking, setWorking] = useState(false)
+  const [error, setError] = useState('')
+  const t = m.dialogs
+
+  useEffect(() => {
+    api.buildSetup(getText()).then(setSetup, e => setError(String(e)))
+    // asked once, for the text as it is when the dialog opens
+  }, [api])
+
+  const build = async () => {
+    setWorking(true)
+    setBuilt(null)
+    setError('')
+    try {
+      // LaTeX builds from the file: what is in the window is saved first
+      if (!(await onSave())) return setError(t.buildNotSaved)
+      setBuilt(await api.buildPdf(getText(), engine))
+    } catch (e) {
+      setError(String(e))
+    } finally {
+      setWorking(false)
+    }
+  }
+  const show = (path: string, how: 'open' | 'folder') => void api.showWritten(path, how).catch(e => setError(String(e)))
+
+  const engines = setup?.tools.engines ?? []
+  const whole = setup?.document
+  const name = (engine: string) => BUILD_ENGINES[engine] ?? engine
+  return (
+    <Dialog title={t.buildTitle} onClose={onClose} mayClose={() => !isWorking}>
+      <More className="" guide="Writing-LaTeX" more={t.buildIntroMore}>{t.buildIntro}</More>
+      {whole != null && !whole.isMain && <p>{t.buildMain(<code>{whole.main}</code>, whole.files.length)}</p>}
+      {whole != null && whole.isMain && whole.files.length > 1 && <p className="muted stays">{t.buildWith(whole.files.length - 1)}</p>}
+      {whole != null && whole.missing.length > 0 && <p className="hint">{t.buildMissing(whole.missing.join(', '))}</p>}
+      {setup !== null && engines.length === 0 && <p className="hint">{t.buildNoLatex}</p>}
+      {setup !== null && engines.length > 0 && (
+        <>
+          <label>
+            {t.typesetWith}
+            <select value={engine ?? ''} disabled={isWorking} onChange={e => (setEngine(e.target.value === '' ? null : e.target.value), setBuilt(null))}>
+              <option value="">{t.buildEngineOwn(name(setup.engine ?? engines[0]!))}</option>
+              {engines.map(one => <option key={one} value={one}>{name(one)}</option>)}
+            </select>
+          </label>
+          <p className="muted stays">{t.buildTo(<code>{setup.pdf}</code>)}</p>
+        </>
+      )}
+      {error !== '' && <p className="error build-error" role="alert">{error}</p>}
+      {built !== null && (
+        <Done
+          title={t.built}
+          onClose={onClose}
+          actions={
+            <>
+              <button onClick={() => show(built.path, 'open')}>{t.openFile}</button>
+              <button onClick={() => show(built.path, 'folder')}>{showInFolder()}</button>
+            </>
+          }
+        >
+          <p className="done-file">{fileName(built.path)}</p>
+          <p className="muted">{t.builtSummary(built.pages, name(built.engine), built.withLatexmk)}</p>
+          {built.undefinedCitations.length > 0 && <p className="hint">{t.builtCitations(built.undefinedCitations.join(', '))}</p>}
+          {built.undefinedReferences.length > 0 && <p className="hint">{t.builtReferences(built.undefinedReferences.join(', '))}</p>}
+          <button className="link again" onClick={() => show(built.log, 'open')}>{t.buildLog}</button>
+          {error !== '' && <p className="error" role="alert">{error}</p>}
+        </Done>
+      )}
+      {isWorking && <Working onStop={() => void api.stopBuild().catch(() => {})}>{t.building}</Working>}
+      <div className="actions">
+        <button disabled={isWorking} onClick={onClose}>{t.close}</button>
+        <button className="primary" disabled={setup === null || engines.length === 0 || isWorking} onClick={() => void build()}>{t.buildButton}</button>
+      </div>
+    </Dialog>
+  )
 }
 
 /** The document as a PDF or a Word file, made by pandoc, with the references behind its citekeys. */

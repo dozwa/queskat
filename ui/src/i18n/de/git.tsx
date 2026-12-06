@@ -1,0 +1,102 @@
+import type { git as pattern } from '../en/git'
+
+export const git: typeof pattern = {
+  open: 'Sync…',
+  openTitle: (branch, changed, ahead, behind) => `Zweig ${branch}: ${changed} ${changed === 1 ? 'Datei' : 'Dateien'} geändert, ${ahead} zu pushen, ${behind} zu pullen (Stand der letzten Abfrage beim Server)`,
+  marks: (changed, ahead, behind, isMerging = false) => [isMerging ? 'Zusammenführen läuft' : '', changed > 0 ? `${changed} geändert` : '', ahead > 0 ? `↑${ahead}` : '', behind > 0 ? `↓${behind}` : ''].filter(part => part !== '').join(' · '),
+  title: 'Committen und synchronisieren',
+  where: (branch, upstream) => (
+    <>
+      Zweig <strong>{branch}</strong>
+      {upstream === null ? ', der keinem Zweig auf einem Server folgt.' : <>, der <strong>{upstream}</strong> folgt.</>}
+    </>
+  ),
+  standing: (ahead, behind) =>
+    ahead === 0 && behind === 0 ? 'Stand der letzten Abfrage beim Server: Beide haben dieselben Commits.' : `Stand der letzten Abfrage beim Server: ${ahead} ${ahead === 1 ? 'Commit' : 'Commits'} hier zu pushen, ${behind} dort zu pullen.`,
+  noRemote: 'Dieses Repository ist mit keinem Server verbunden, Commits bleiben also auf diesem Rechner.',
+  refused: 'Der Editor unternimmt in diesem Repository vorerst nichts:',
+  changedHeading: 'Was Sie geändert haben',
+  nothingChanged: 'Nichts weicht vom letzten Commit ab.',
+  files: 'Dateien für den Commit',
+  what: { new: 'neu', changed: 'geändert', deleted: 'gelöscht', conflict: 'Konflikt' },
+  kind: { document: 'dieses Dokument', named: 'im Dokument genannt', sidecar: 'vom Editor', other: '', disclosure: 'Offenlegung' },
+  buildLeftOut: n => `${n} ${n === 1 ? 'Datei, die' : 'Dateien, die'} LaTeX beim Bauen erzeugt hat, ${n === 1 ? 'wird' : 'werden'} nicht angeboten.`,
+  stagedElsewhere: n => `${n} ${n === 1 ? 'Änderung ist' : 'Änderungen sind'} in diesem Repository außerhalb des Editors vorgemerkt. Ein Commit von hier lässt ${n === 1 ? 'sie' : 'sie'} unberührt.`,
+  message: 'Was Sie geändert haben, für die Commit-Nachricht',
+  messageStart: name => `Edit ${name}`,
+  aiLine: n => `KI-Nutzung: ${n} ${n === 1 ? 'Anfrage' : 'Anfragen'} an die KI zu diesem Dokument seit seinem letzten Commit, festgehalten im QuesKat-Protokoll.`,
+  aiLineWhy: 'Der Editor hängt diese Zeile an die Nachricht an, weil das KI-Protokoll des Dokuments seit dessen letztem Commit Einträge hat:',
+  commit: n => `${n} ${n === 1 ? 'Datei' : 'Dateien'} committen`,
+  committing: 'Commit wird angelegt…',
+  committed: 'Auf diesem Rechner committet. Mit Push geht es an den Server.',
+  pull: 'Pull',
+  pullTitle: 'Holen, was der Server hat, und es übernehmen, wo Ihr Zweig dadurch nur vorrückt',
+  pulling: 'Server wird gefragt…',
+  push: n => (n > 0 ? `${n} ${n === 1 ? 'Commit' : 'Commits'} pushen` : 'Push'),
+  pushing: 'Wird an den Server gesendet…',
+  upToDate: { pull: 'Nichts zu pullen: Dieser Rechner hat alle Commits des Servers.', push: 'Nichts zu pushen: Der Server hat alle Commits dieses Rechners.', merge: 'Nichts zusammenzuführen: Dieser Rechner hat alle Commits des Servers.' },
+  pulled: n => `${n} ${n === 1 ? 'Commit' : 'Commits'} vom Server übernommen. Das Dokument wurde neu geladen.`,
+  pushed: n => `${n} ${n === 1 ? 'Commit' : 'Commits'} an den Server gesendet.`,
+  pushedOverleaf: 'Falls dieses Repository mit Overleaf verbunden ist: Overleaf übernimmt den Push nicht von selbst. Holen Sie die Änderungen dort von Hand aus GitHub (Menü, GitHub), bevor Sie in Overleaf weiterschreiben.',
+  diverged: (ahead, behind) => `Beide Seiten haben Commits, die der anderen fehlen (${ahead} hier, ${behind} auf dem Server); sie müssen zusammengeführt werden. Verändert wurde noch nichts; „Zusammenführen“ unten fügt sie zusammen.`,
+  mergeHeading: 'Beide Seiten haben Commits',
+  mergeWhat: (ahead, behind) =>
+    `${ahead} hier, ${behind} auf dem Server, Stand des letzten Pulls. Das Zusammenführen fügt sie in einem weiteren Commit auf diesem Rechner zusammen. Wo beide dieselben Zeilen geändert haben, sagen Sie, welche Seite gilt, und bis das Zusammenführen abgeschlossen ist, können Sie es abbrechen und haben alles wie zuvor.`,
+  merge: 'Zusammenführen',
+  merging: 'Wird zusammengeführt…',
+  merged: n => `${n} ${n === 1 ? 'Commit' : 'Commits'} vom Server mit Ihren zusammengeführt. Das Dokument wurde neu geladen. Mit Push geht das Ergebnis an den Server.`,
+  conflictsFound: n => `${n} ${n === 1 ? 'Datei wurde' : 'Dateien wurden'} auf beiden Seiten an derselben Stelle geändert. Nichts ist verloren: Wählen Sie unten, oder brechen Sie das Zusammenführen ab.`,
+  mergeUnderWay: 'Ein Zusammenführen läuft',
+  mergeUnderWayWhat:
+    'Bis es abgeschlossen oder abgebrochen ist, committet, pullt und pusht der Editor nicht. Ein Text, der noch nicht gelöst ist, enthält beide Fassungen zwischen den Marken von git (<<<<<<<, =======, >>>>>>>); ist dieses Dokument darunter, zeigt das Fenster es so.',
+  conflicts: 'Dateien mit Konflikten',
+  noConflicts: 'Alle Konflikte sind gelöst. Das Abschließen legt den Commit an, der beide Seiten verbindet.',
+  conflictWhat: { both: 'auf beiden Seiten geändert', deletedHere: 'hier gelöscht, auf dem Server geändert', deletedThere: 'hier geändert, auf dem Server gelöscht', deletedBoth: 'auf beiden Seiten gelöscht' },
+  place: (line, path) => `${path}, ab Zeile ${line}`,
+  take: { mine: 'Meins', theirs: 'Ihres', both: 'Beides, meins zuerst' },
+  sideMine: 'Meins',
+  sideTheirs: 'Ihres (vom Server)',
+  nothingThere: '(keine Zeilen)',
+  wholeFile: 'Diese Datei wird als Ganzes genommen:',
+  takeMine: 'Meine behalten',
+  takeTheirs: 'Ihre nehmen',
+  solve: 'Diese Datei so lösen',
+  solveTitle: 'Schreibt die Datei, wie Sie gewählt haben, und markiert sie als gelöst',
+  solved: path => `${path} ist gelöst.`,
+  finish: 'Zusammenführen abschließen',
+  finished: 'Das Zusammenführen ist abgeschlossen und auf diesem Rechner committet. Mit Push geht es an den Server.',
+  abort: 'Zusammenführen abbrechen',
+  abortTitle: 'Alles ist wieder wie vor dem Zusammenführen; die Commits vom Server bleiben zusammenzuführen',
+  aborted: 'Das Zusammenführen wurde abgebrochen. Alles ist wie zuvor; die Commits vom Server sind weiterhin zusammenzuführen.',
+  markMerging: 'Zusammenführen läuft',
+  rejected: 'Der Server hat Commits, die diesem Rechner fehlen, und hat den Push deshalb nicht angenommen; erzwungen wurde nichts. Erst pullen, dann noch einmal pushen.',
+  noSignIn: 'Der Server hat die Anmeldung nicht angenommen, die git auf diesem Rechner hat. Der Editor bewahrt keine Passwörter oder Tokens auf: Führen Sie einmal `git push` in einem Terminal in diesem Ordner aus und melden Sie sich dort an; danach geht es auch von hier. Was git gesagt hat:',
+  buildHeading: 'Build-Dateien im Repository',
+  buildWhat: n => `${n} ${n === 1 ? 'Datei, die' : 'Dateien, die'} LaTeX beim Bauen erzeugt, ${n === 1 ? 'ist' : 'sind'} hier versioniert. Sie ändern sich bei jedem Bau und führen zu Konflikten, die nichts bedeuten.`,
+  buildOffer: 'Aus der Versionierung nehmen',
+  buildOfferMore: 'Die Dateien bleiben auf diesem Rechner. Ihre Arten werden in .gitignore genannt, und das ist ein eigener Commit, der mit Ihrem nächsten Push den Server erreicht, und damit Ihre Mitautoren und Overleaf, falls das Repository damit verbunden ist. Wer das Dokument baut, bekommt diese Dateien neu; Overleaf baut sein eigenes PDF.',
+  buildMessage: 'Stop versioning LaTeX build files',
+  buildDone: 'Die Build-Dateien sind aus der Versionierung; der Commit ist angelegt. Mit Push geht er an den Server.',
+  close: 'Schließen',
+  sidecarTitle: 'Dieses Dokument liegt in einem Git-Repository',
+  sidecarWhat: folders => (
+    <>
+      Der Editor legt eigene Dateien neben Ihr Dokument, in {folders}: das KI-Protokoll, die Chats, gespeicherte Stände, den Plan. Was soll in diesem Repository mit ihnen geschehen? Was committet und gepusht wird, erreicht den Server, alle mit Zugriff
+      darauf und Overleaf, falls das Repository damit verbunden ist.
+    </>
+  ),
+  sidecarChoice: 'Die eigenen Dateien des Editors',
+  sidecarOptions: {
+    exclude: { name: 'Auslassen, nur auf diesem Rechner', what: 'Im Repository ändert sich nichts (die Regel steht in .git/info/exclude). Die Dateien bleiben hier und erreichen niemanden. Auf einem anderen Rechner wird wieder gefragt.' },
+    ignore: { name: 'Auslassen, für alle', what: 'Drei Zeilen kommen in die .gitignore des Repositorys. Diese Datei ist dann geändert und von Ihnen zu committen; Mitautoren und Overleaf bekommen die Regel, nie die Dateien.' },
+    commit: {
+      name: 'Mit dem Dokument committen',
+      what: 'Der ganze Ordner wird bei jedem Commit angeboten: das KI-Protokoll mit Ihren Fragen und den Antworten, die Chats und die gespeicherten Stände Ihres Textes. Alle mit Zugriff auf das Repository können sie lesen, auch in Overleaf. Auf zwei Rechnern kann das Protokoll dann in Konflikt geraten.',
+    },
+  },
+  sidecarLater: 'Nicht jetzt',
+  sidecarLaterNote: 'Bis Sie antworten, werden die Dateien des Editors für keinen Commit angeboten, und die Frage kommt beim Öffnen des Dokuments wieder.',
+  sidecarKeep: 'Antwort behalten',
+  sidecarChange: 'Ändern…',
+  sidecarNow: name => `Die eigenen Dateien des Editors: ${name.charAt(0).toLowerCase()}${name.slice(1)}.`,
+}
