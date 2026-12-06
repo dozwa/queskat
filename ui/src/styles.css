@@ -531,6 +531,8 @@ dialog .row label { flex: 1; }
 dialog > .muted, dialog [role='status'] .muted { font-size: var(--size-aside); margin-top: 10px; }
 dialog .hint { margin: 14px 0; padding: 10px 12px; max-width: none; background: var(--marker-wash); color: var(--marker); border-radius: var(--radius); font-size: var(--size-aside); }
 dialog .error { border: 0; border-radius: var(--radius); margin-top: 12px; }
+/* what LaTeX said, line by line as it said it */
+dialog .build-error { white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 /* the message for what worked and has a next step: a small dialog over whatever started it, with the proofreader's tick in the green of "done" */
 dialog.done { width: min(30rem, calc(92vw / var(--ui-zoom, 1))); }

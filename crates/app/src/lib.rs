@@ -2,6 +2,7 @@
 //! export the disclosure. The window (`src-tauri`) only passes these on, so everything here runs
 //! and is tested without one.
 
+pub mod build;
 pub mod diagnostics;
 pub mod disk;
 pub mod export;
@@ -77,7 +78,41 @@ pub struct Opened {
 
 /// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
 pub const NO_LATEX_EXPORT: &str =
-    "A LaTeX document is not exported here: its PDF is made by LaTeX itself, from the document's own class and packages. Build it in Overleaf, or with the LaTeX on this computer.";
+    "A LaTeX document is not exported through pandoc: its PDF is made by LaTeX itself, from the document's own class and packages. Use “Build PDF”, or build it in Overleaf.";
+
+/// A LaTeX document as a whole, for the window: its main file and the files that one takes in.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LatexView {
+    /// The main file, by its way from the open document's folder.
+    pub main: String,
+    /// The open document is the main file.
+    pub is_main: bool,
+    /// All files of the document by their way from the main file's folder, the main file first.
+    pub files: Vec<String>,
+    /// Files that are taken in and are not there, as written.
+    pub missing: Vec<String>,
+    /// The words of all files together, as `texcount` counts them with the files taken in.
+    pub words: usize,
+    /// No file loads the graphicx package, and the class is not one known to: `\includegraphics` would be unknown.
+    pub needs_graphicx: bool,
+}
+
+/// What a build of the PDF would do, before it is asked for.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BuildSetup {
+    pub tools: build::BuildTools,
+    /// The engine the document asks for, of those installed; None when there is none.
+    pub engine: Option<String>,
+    /// Where the PDF goes: beside the main file, under its name.
+    pub pdf: String,
+    pub document: LatexView,
+}
+
+/// Classes that load graphicx themselves.
+const CLASSES_WITH_GRAPHICX: [&str; 12] =
+    ["beamer", "elsarticle", "acmart", "revtex4", "revtex4-1", "revtex4-2", "svjour3", "sn-jnl", "mdpi", "frontiersSCNS", "copernicus", "tufte-handout"];
 
 /// What a new LaTeX document starts with, so that it is one LaTeX can set at once.
 pub const NEW_LATEX: &str = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
@@ -437,6 +472,8 @@ pub struct Session {
     project: Option<String>,
     /// How many saved states the author wants kept to go back to; 0 for none (`states`).
     kept_states: std::sync::atomic::AtomicU32,
+    /// Set to stop the build of a LaTeX document's PDF that is running.
+    build_stop: Arc<AtomicBool>,
 }
 
 /// Live review as the Live tab shows it.
@@ -663,6 +700,7 @@ impl Session {
             projects: projects.map(String::from),
             project,
             kept_states: Default::default(),
+            build_stop: Default::default(),
         };
         session.remember_place();
         session.refresh_linked();
@@ -1276,8 +1314,86 @@ impl Session {
 
     /// How this document would name a picture of the author's: by its way from the document's folder.
     pub fn picture(&self, path: &str) -> Result<picture::Picture, String> {
+        if self.format() == Format::Latex {
+            picture::check_for_latex(path)?;
+            return picture::seen_from(&self.pictures_from(), path).for_latex();
+        }
         picture::check(path)?;
         Ok(picture::seen_from(&self.workspace.sidecar.folder, path))
+    }
+
+    /// The folder pictures are named from: the document's, and for a file of a LaTeX document
+    /// its main file's, since LaTeX looks for every picture from there.
+    fn pictures_from(&self) -> String {
+        if self.format() != Format::Latex {
+            return self.workspace.sidecar.folder.clone();
+        }
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), &self.workspace.sidecar.document, &self.saved.lock().unwrap());
+        if whole.root == self.workspace.sidecar.document {
+            self.workspace.sidecar.folder.clone()
+        } else {
+            project_files::native(&whole.folder)
+        }
+    }
+
+    /// A LaTeX document as a whole: its main file, the files that one takes in, and their words together. None for markdown.
+    pub fn latex_view(&self, document_text: &str) -> Option<LatexView> {
+        if self.format() != Format::Latex {
+            return None;
+        }
+        let document = &self.workspace.sidecar.document;
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), document, document_text);
+        let is_main = whole.root == *document;
+        let text = whole.text();
+        let loads_graphicx = text.contains("graphicx") || queskat_core::latex::class(&whole.parts[0].text).is_some_and(|class| CLASSES_WITH_GRAPHICX.contains(&class.as_str()));
+        Some(LatexView {
+            main: picture::relative(&self.workspace.sidecar.folder, &whole.root).unwrap_or_else(|| whole.root.clone()),
+            is_main,
+            files: whole.parts.iter().map(|part| picture::relative(&whole.folder, &part.path).unwrap_or_else(|| part.path.clone())).collect(),
+            words: whole.parts.iter().map(|part| count_text_words(&part.text, Format::Latex)).sum(),
+            missing: whole.missing,
+            needs_graphicx: !loads_graphicx,
+        })
+    }
+
+    /// What there is to build the PDF with, the engine the document asks for, and where the PDF goes.
+    pub fn build_setup(&self, document_text: &str) -> Result<BuildSetup, String> {
+        let document = self.latex_view(document_text).ok_or("Only a LaTeX document is built; a markdown document is exported.")?;
+        let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), &self.workspace.sidecar.document, document_text);
+        let tools = build::tools();
+        let engine = build::engine_for(&whole.parts[0].text, &whole.text(), &tools.engines);
+        let pdf = std::path::Path::new(&project_files::native(&whole.root)).with_extension("pdf").to_string_lossy().into_owned();
+        Ok(BuildSetup { tools, engine, pdf, document })
+    }
+
+    /// Builds the PDF of this LaTeX document with the LaTeX on the computer, beside its main file
+    /// (`build`). `engine` is the author's choice; None for the one the document asks for. LaTeX
+    /// reads the files on disk: a document with unsaved changes is refused, the window saves first.
+    pub fn build_pdf(&self, document_text: &str, engine: Option<&str>) -> Result<build::Built, String> {
+        let setup = self.build_setup(document_text)?;
+        if *self.saved.lock().unwrap() != document_text {
+            return Err("The document has changes that are not saved, and LaTeX builds from the file. Save it, then build.".into());
+        }
+        if !setup.document.missing.is_empty() {
+            return Err(format!(
+                "The document takes in {}, and {} not there. LaTeX looks for files from the folder of the main file ({}).",
+                setup.document.missing.join(", "),
+                if setup.document.missing.len() == 1 { "that file is" } else { "those files are" },
+                setup.document.main
+            ));
+        }
+        let chosen = match engine {
+            Some(engine) if !setup.tools.engines.iter().any(|here| here == engine) => return Err(format!("{engine} is not installed on this computer.")),
+            Some(engine) => engine.to_string(),
+            None => setup.engine.clone().ok_or(build::NO_LATEX)?,
+        };
+        let main = std::path::Path::new(&setup.pdf).with_extension("tex").to_string_lossy().into_owned();
+        build::build(&main, &chosen, engine.is_some(), &self.build_stop)
+    }
+
+    /// Stops the build that is running, if one is.
+    pub fn stop_build(&self) {
+        self.build_stop.store(true, Ordering::SeqCst);
     }
 
     /// A picture the text names, as the view draws it (`picture::shown`).
@@ -1287,6 +1403,10 @@ impl Session {
 
     /// Copies a picture into `images/` beside the document; the picture itself stays where and as it is.
     pub fn copy_picture(&self, path: &str) -> Result<picture::Picture, String> {
+        if self.format() == Format::Latex {
+            picture::check_for_latex(path)?;
+            return picture::copy_beside(&self.pictures_from(), &self.pictures_folder(), path)?.for_latex();
+        }
         picture::copy_beside(&self.workspace.sidecar.folder, &self.pictures_folder(), path)
     }
 
@@ -1310,6 +1430,10 @@ impl Session {
     /// Saves a picture that came without a file (from the clipboard) beside the document, and returns it as the document names it.
     pub fn paste_picture(&self, kind: &str, content: &[u8]) -> Result<picture::Picture, String> {
         let day: String = self.workspace.host.now().chars().take(10).collect();
+        if self.format() == Format::Latex {
+            picture::check_kind_for_latex(kind)?;
+            return picture::save_beside(&self.pictures_from(), &self.pictures_folder(), kind, content, &day)?.for_latex();
+        }
         picture::save_beside(&self.workspace.sidecar.folder, &self.pictures_folder(), kind, content, &day)
     }
 
@@ -1437,7 +1561,17 @@ impl Session {
     /// Moves or renames the document, and its AI log, notes and settings with it. The text given is what is written.
     /// The pictures a move to `target` would leave behind: the text names them by a way from the document's folder.
     pub fn pictures_to_move(&self, target: &str, document_text: &str) -> picture::ToMove {
-        picture::to_move(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder)
+        picture::to_move(document_text, self.format(), &self.workspace.sidecar.folder, &self.moved_folder(target))
+    }
+
+    /// The folder a move to `target` takes the document to, as far as its pictures go. A file of
+    /// a LaTeX document that is not its main file names its pictures from the main file's folder,
+    /// and a move changes nothing about them: for such a file it is the folder it is in.
+    fn moved_folder(&self, target: &str) -> String {
+        if self.format() == Format::Latex && self.pictures_from() != self.workspace.sidecar.folder {
+            return self.workspace.sidecar.folder.clone();
+        }
+        queskat_core::sidecar::Sidecar::for_document(target).folder
     }
 
     /// Moves the document as `move_document` does, and sees to the pictures it names from its folder:
@@ -1445,7 +1579,7 @@ impl Session {
     /// the manuscript the editor makes itself, and only when the author chose it for this move.
     /// Returns the text as it is at the new place.
     pub fn move_with_pictures(&self, target: &str, document_text: &str, along: picture::Along) -> Result<String, String> {
-        let (text, copies) = picture::carried(document_text, &self.workspace.sidecar.folder, &queskat_core::sidecar::Sidecar::for_document(target).folder, along);
+        let (text, copies) = picture::carried(document_text, self.format(), &self.workspace.sidecar.folder, &self.moved_folder(target), along);
         self.move_document(target, &text)?;
         picture::copy_all(&copies).map_err(|e| format!("The document is at its new place, but not all of its pictures: {e}"))?;
         Ok(text)

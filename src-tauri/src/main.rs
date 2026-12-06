@@ -1326,6 +1326,40 @@ async fn export_document(editor: State<'_, Editor>, format: FileFormat, target: 
     Ok(made)
 }
 
+/// A LaTeX document as a whole: its main file, the files it takes in and their words together; null for markdown.
+#[tauri::command]
+async fn latex_view(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::LatexView>, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.latex_view(&document_text)).await.map_err(|e| e.to_string())
+}
+
+/// What there is to build a LaTeX document's PDF with, and where the PDF would go.
+#[tauri::command]
+async fn build_setup(editor: State<'_, Editor>, document_text: String) -> Result<queskat_app::BuildSetup, String> {
+    let session = editor.session()?;
+    tauri::async_runtime::spawn_blocking(move || session.build_setup(&document_text)).await.map_err(|e| e.to_string())?
+}
+
+/// Builds the PDF of the open LaTeX document with the LaTeX on this computer, beside its main file.
+#[tauri::command]
+async fn build_pdf(editor: State<'_, Editor>, document_text: String, engine: Option<String>) -> Result<queskat_app::build::Built, String> {
+    let session = editor.session()?;
+    let text = document_text.clone();
+    let built = tauri::async_runtime::spawn_blocking(move || session.build_pdf(&text, engine.as_deref())).await.map_err(|e| e.to_string())?;
+    let built = noting_failure("build", &document_text, built)?;
+    // the PDF and LaTeX's record of the build can be shown from the dialog
+    editor.written.add(&built.path);
+    editor.written.add(&built.log);
+    Ok(built)
+}
+
+/// Stops the build that is running.
+#[tauri::command]
+fn stop_build(editor: State<Editor>) -> Result<(), String> {
+    editor.session()?.stop_build();
+    Ok(())
+}
+
 /// Makes the export in a temporary file, for the author to look at; nothing is written beside the document.
 #[tauri::command]
 async fn preview_document(editor: State<'_, Editor>, format: FileFormat, document_text: String, pdf: PdfChoice) -> Result<DocumentExport, String> {
@@ -1612,6 +1646,10 @@ fn main() {
             import_layout,
             export_layout,
             export_document,
+            latex_view,
+            build_setup,
+            build_pdf,
+            stop_build,
             preview_document,
             show_written
         ])

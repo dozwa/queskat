@@ -427,7 +427,7 @@ pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Resu
             .or_else(|| host.read(&path).ok())
             .ok_or_else(|| format!("{entry} is not where the project names it. Put it back, or take it out of the project in the Project tab; then export again."))?;
         let text = if at == 0 { text } else { with_own_footnotes(without_front_matter(&text).trim_start_matches(['\n', '\r']), at + 1) };
-        parts.push(carried(&text, &folder_of(&path), &folder, Along::Leave).0.trim_end().to_string());
+        parts.push(carried(&text, Format::of(&path), &folder_of(&path), &folder, Along::Leave).0.trim_end().to_string());
     }
     if parts.is_empty() {
         return Err("The project has no files.".into());

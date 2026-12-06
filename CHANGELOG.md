@@ -51,9 +51,38 @@ to a new heading with its version and date; the release workflow does that (see 
   `texcount` (and with it Overleaf) counts them; headings are `\section` and its kin; the Sources
   tab reads `\cite` and its natbib and biblatex forms, the files named by `\bibliography` and
   `\addbibresource`, and the entries of a `thebibliography`. The buttons above the text write
-  LaTeX that needs no package, and their switch below the text is named after LaTeX. A new document whose name ends in `.tex` starts with the few lines
-  LaTeX needs. Not there yet: the PDF (the export says why, and that Overleaf or the LaTeX on the
-  computer builds it), placing pictures and documents of several files. (#2)
+  LaTeX, and their switch below the text is named after LaTeX. A new document whose name ends in `.tex` starts with the few lines
+  LaTeX needs. (#2)
+
+- **The PDF of a LaTeX document is built from the editor, by the LaTeX on the computer.** For a
+  `.tex` file "Export…" is "Build PDF…": the document is saved, and LaTeX builds it from its own
+  class and packages in the main file's folder, as a terminal would. The editor runs `latexmk`
+  where it is there, else the engine itself with BibTeX or Biber between its runs, or Tectonic.
+  The engine is the one the document asks for (`% !TEX program = …`, or XeLaTeX or LuaLaTeX when
+  a package needs one, else pdfLaTeX), or the one the author chooses. Afterwards the dialog names
+  the pages and what LaTeX could not resolve (citations set as "?", references set as "??"), and
+  opens the PDF or LaTeX's own record. When LaTeX stops, the dialog says where: the file, the
+  line and LaTeX's message, and for a missing package its name and how to install it. A build
+  can be stopped. The editor brings no LaTeX along and changes nothing about the author's: it
+  installs no package and writes no setting; without a LaTeX on the computer it says so, and
+  that Overleaf builds the document. (#2)
+
+- **A LaTeX document of several files is read as one document.** The main file is the one with
+  the class; a chapter finds it by the line editors agree on (`% !TEX root = ../main.tex`), by
+  the `subfiles` class, or because a file with a class in its folder or the two above takes it
+  in (`\input`, `\include`, `\subfile`). In a chapter the Sources tab then reads the
+  bibliography the main file names, from the main file's folder; "Build PDF…" builds the whole
+  document; and the detail of the count names the words of all files together, as `texcount`
+  counts them with the files taken in. A file that is taken in and is not there is named. (#2)
+
+- **Pictures are placed in a LaTeX document.** The picture button, a picture pasted from the
+  clipboard and files dropped on the window write a figure with `\includegraphics`, a caption
+  and a label made of the file's name; the path is the way from the main file's folder, where
+  LaTeX looks for it, and a copy goes into the pictures' folder there. LaTeX sets PNG, JPEG and
+  PDF: another kind is refused in words. Where no file of the document loads `graphicx`, the
+  editor says so and offers to write `\usepackage{graphicx}` into the preamble; in a chapter it
+  names the main file to add it to. When a LaTeX document is moved to another folder, its
+  pictures are copied along or named from the new place, as with markdown. (#2)
 
 - **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
   another program may write the file while it is open. With nothing unsaved in the window, the

@@ -1,12 +1,12 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar } from './api'
+import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
-import { DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
+import { BuildDialog, DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
@@ -88,8 +88,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [outside, setOutside] = useState<string | null>(null)
   const outsideRef = useRef(outside)
   outsideRef.current = outside
-  /** Something the author is told and that stays until dismissed: the file was loaded again; why a LaTeX document has no export here. */
+  /** Something the author is told and that stays until dismissed: the file was loaded again. */
   const [told, setTold] = useState('')
+  /** A picture was placed in a LaTeX document that does not load the package it is set with: said until dismissed or mended. */
+  const [graphicx, setGraphicx] = useState<LatexView | null>(null)
+  /** The LaTeX document as a whole, for the detail of the count: asked for when that is opened. */
+  const [latexWhole, setLatexWhole] = useState<LatexView | null>(null)
   const looking = useRef(false)
   const [settings, setSettings] = useState<SettingsView | null>(null)
   const [tab, setTab] = useState<Tab>('ask')
@@ -97,7 +101,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -443,6 +447,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setError('')
       setOutside(null)
       setTold('')
+      setGraphicx(null)
+      setLatexWhole(null)
       editor.current?.setFormat(opened.format)
       editor.current?.setText(opened.text)
       setDirty(false)
@@ -766,17 +772,26 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const pastePictureRef = useRef<(file: File) => Promise<void>>(async () => {})
   const dropFilesRef = useRef<(paths: string[], x: number, y: number) => Promise<void>>(async () => {})
   const isLatex = doc?.format === 'latex'
-  /** The export is of markdown: for a LaTeX document the button says why there is none. */
-  const exportIt = () => (isLatex ? setTold(m.app.latexNoExport) : setDialog('export'))
+  /** The export is pandoc's reading of markdown: a LaTeX document is built by LaTeX instead. */
+  const exportIt = () => setDialog(isLatex ? 'build' : 'export')
+  /** Writes a picture into the text. In LaTeX it is set by a package: where the document does not load that, the author is told. */
+  const placePicture = (path: string) => {
+    editor.current?.format('image', path)
+    if (!isLatex) return
+    void api.latexView(editor.current?.getText() ?? '').then(whole => setGraphicx(whole !== null && whole.needsGraphicx ? whole : null), () => {})
+  }
+  const addGraphicx = () => {
+    if (editor.current?.loadPackage('graphicx') !== true) return fail(m.app.latexNoPreamble)
+    setGraphicx(null)
+  }
   const insertPicture = async () => {
     if (doc === null) return
-    if (isLatex) return setTold(m.app.latexNoPicture)
     try {
-      const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)))
+      const file = await api.pickPicture(doc.path.slice(0, Math.max(0, doc.path.length - doc.name.length - 1)), doc.format)
       if (file === null) return
       const seen = await api.picture(file)
       // outside the document's folder the author says whether it is copied
-      if (seen.isInside) editor.current?.format('image', seen.path)
+      if (seen.isInside) placePicture(seen.path)
       else setChosenPicture({ file, seen })
     } catch (e) {
       fail(e)
@@ -785,7 +800,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const copyPicture = async (file: string, into: string) => {
     setChosenPicture(null)
     try {
-      editor.current?.format('image', (await api.copyPicture(file, into)).path)
+      placePicture((await api.copyPicture(file, into)).path)
       setPicturesFolder(await api.picturesFolder())
     } catch (e) {
       fail(e)
@@ -797,7 +812,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (kind === undefined) return fail(m.app.notAPicture(file.type))
     try {
       const saved = await api.pastePicture(kind, Array.from(new Uint8Array(await file.arrayBuffer())))
-      editor.current?.format('image', saved.path)
+      placePicture(saved.path)
     } catch (e) {
       fail(e)
     }
@@ -806,12 +821,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
   // files dropped on the app's window: each picture as the button would take it, where it was dropped
   const dropFiles = async (paths: string[], x: number, y: number) => {
     if (doc === null || dialogRef.current !== null) return
-    if (isLatex) return setTold(m.app.latexNoPicture)
     editor.current?.cursorAt(x, y)
     for (const file of paths) {
       try {
         const seen = await api.picture(file)
-        if (seen.isInside) editor.current?.format('image', seen.path)
+        if (seen.isInside) placePicture(seen.path)
         // one question at a time: a picture outside the folder is asked about, and the rest of the drop waits for another
         else return setChosenPicture({ file, seen })
       } catch (e) {
@@ -1019,10 +1033,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
           className="count"
           label={m.app.countDetail}
           title={m.app.countDetailTitle}
-          onOpen={() => void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))}
+          onOpen={() => {
+            void api.figures(editor.current?.getText() ?? '').then(setFigures, () => setFigures(null))
+            if (isLatex) void api.latexView(editor.current?.getText() ?? '').then(setLatexWhole, () => setLatexWhole(null))
+          }}
           opener={selected === null ? <span className="muted">{m.app.words(log.words)} · {m.app.chars(log.chars.withSpaces)}</span> : <span className="muted counted-selection" role="status">{m.app.selectedCount(selected.words, selected.chars.withSpaces)}</span>}
         >
-          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} />
+          <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} latex={isLatex ? latexWhole : null} />
         </Popover>
         {git !== null && (
           <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
@@ -1030,7 +1047,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging)}</span>}
           </button>
         )}
-        <button data-tour="finish" onClick={exportIt}>{m.app.export}</button>
+        <button data-tour="finish" onClick={exportIt} title={isLatex ? m.app.buildPdfTitle : undefined}>{isLatex ? m.app.buildPdf : m.app.export}</button>
         <button data-tour="finish" onClick={() => setDialog('disclosure')}>{m.app.disclosure}</button>
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
@@ -1065,6 +1082,13 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {told !== '' && (
         <p className="found" role="status">
           {told} <button className="link" onClick={() => setTold('')}>{m.app.dismiss}</button>
+        </p>
+      )}
+      {graphicx !== null && (
+        <p className="found" role="status">
+          {graphicx.isMain ? m.app.latexNeedsGraphicx : m.app.latexNeedsGraphicxIn(graphicx.main)}{' '}
+          {graphicx.isMain && <button className="link" onClick={addGraphicx}>{m.app.latexAddGraphicx}</button>}{' '}
+          <button className="link" onClick={() => setGraphicx(null)}>{m.app.dismiss}</button>
         </p>
       )}
       {found !== '' && (
@@ -1258,7 +1282,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {settingsDialog}
       {otherDialogs}
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
-      {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (editor.current?.format('image', chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (placePicture(chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
@@ -1274,6 +1298,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         />
       )}
       {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
+      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>
@@ -1285,16 +1310,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
  * The detail behind the count in the head of the window: both counts of characters, the selection beside the
  * document while there is one, the sections with their words, what else the text holds, and what is left out.
  */
-function CountDetail({ whole, selected, figures }: { whole: Counted; selected: Counted | null; figures: Figures | null }) {
+function CountDetail({ whole, selected, figures, latex = null }: { whole: Counted; selected: Counted | null; figures: Figures | null; /** A LaTeX document of several files, as a whole. */ latex?: LatexView | null }) {
   const t = m.app
   const n = (value: number) => value.toLocaleString(shownLanguage)
   const rows: [string, (of: Counted) => number][] = [[t.detailWords, of => of.words], [t.detailChars, of => of.chars.withSpaces], [t.detailCharsBare, of => of.chars.withoutSpaces]]
+  const wholeLatex = latex !== null && latex.files.length > 1 ? t.detailWholeLatex(latex.main, latex.files.length, n(latex.words)) : ''
   const others = figures === null ? [] : [t.detailPictures(figures.pictures), t.detailTables(figures.tables), t.detailCited(figures.cited), t.detailFootnotes(figures.footnotes)]
   const asText = () =>
     [
       ...rows.map(([name, of]) => `${name}: ${n(of(whole))}${selected !== null ? ` (${t.detailSelected}: ${n(of(selected))})` : ''}`),
       ...(figures?.sections ?? []).map(section => `${'  '.repeat(Math.max(section.level - 1, 0))}${section.title === '' ? t.detailBeforeHeadings : section.title}: ${n(section.words)}`),
       others.join(', '),
+      ...(wholeLatex === '' ? [] : [wholeLatex]),
     ].join('\n')
   const [isCopied, setCopied] = useState(false)
   return (
@@ -1322,6 +1349,8 @@ function CountDetail({ whole, selected, figures }: { whole: Counted; selected: C
         </>
       )}
       {figures !== null && <p>{others.join(' · ')}</p>}
+      {wholeLatex !== '' && <p>{wholeLatex}</p>}
+      {latex !== null && latex.missing.length > 0 && <p className="hint">{t.detailLatexMissing(latex.missing.join(', '))}</p>}
       <p className="muted">{t.detailLeftOut}</p>
       <div className="row">
         <button onClick={() => void navigator.clipboard.writeText(asText()).then(() => setCopied(true), () => {})}>{t.detailCopy}</button>

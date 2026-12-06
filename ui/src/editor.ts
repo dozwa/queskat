@@ -11,7 +11,7 @@ import { tags } from '@lezer/highlight'
 import type { Writing } from './api'
 import { exportCheck, type Finding, mended } from './exportcheck'
 import { exportView, exportViewConfig } from './exportview'
-import { formatLatex, latexLanguage, latexStyles } from './latex'
+import { formatLatex, latexLanguage, latexStyles, loadPackage } from './latex'
 import { openSearch, searching } from './search'
 
 const styles = HighlightStyle.define([
@@ -332,6 +332,8 @@ export type Editor = {
   jumpToLine(line: number): void
   /** Writes a markdown element at the cursor or around what is selected. `picture` is the path of a chosen picture, for 'image'. */
   format(kind: Format, picture?: string): void
+  /** In a LaTeX document, writes `\\usepackage{name}` into the preamble; false where the text has none, and nothing is written. */
+  loadPackage(name: string): boolean
   /** Opens the bar for finding and replacing, with the cursor in it. */
   find(): void
   setView(view: View): void
@@ -405,15 +407,14 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         EditorView.domEventHandlers({
           paste(event) {
             const picture = pictureIn(event.clipboardData)
-            // a picture is put into markdown with one line; in LaTeX it is the author's to place, with the packages their document has
-            if (picture === null || handlers.onPicture === undefined || isLatex) return false
+            if (picture === null || handlers.onPicture === undefined) return false
             event.preventDefault()
             handlers.onPicture(picture)
             return true
           },
           drop(event, view) {
             const picture = pictureIn(event.dataTransfer)
-            if (picture === null || handlers.onPicture === undefined || isLatex) return false
+            if (picture === null || handlers.onPicture === undefined) return false
             event.preventDefault()
             const at = view.posAtCoords({ x: event.clientX, y: event.clientY })
             if (at !== null) view.dispatch({ selection: { anchor: at } })
@@ -462,7 +463,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: 'center' }) })
       view.focus()
     },
-    format: (kind, picture) => (isLatex ? formatLatex(view, kind) : format(view, kind, picture)),
+    format: (kind, picture) => (isLatex ? formatLatex(view, kind, picture) : format(view, kind, picture)),
+    loadPackage: name => isLatex && loadPackage(view, name),
     find: () => openSearch(view),
     setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks, joinLines }) => {
       isSource = source

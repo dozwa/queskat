@@ -19,7 +19,7 @@ export const formatbar = {
     comment: { name: 'Comment out', writes: '<!-- text that stays in the file and is not exported -->' },
   },
   toolbarLatex: 'LaTeX',
-  // what the buttons write in a LaTeX document: only what LaTeX itself knows
+  // what the buttons write in a LaTeX document: what LaTeX itself knows, and a picture, which needs graphicx
   latex: {
     heading: { name: 'Section', writes: '\\section{Heading}' },
     subheading: { name: 'Subsection', writes: '\\subsection{Heading}' },
@@ -27,6 +27,7 @@ export const formatbar = {
     italic: { name: 'Emphasis', writes: '\\emph{emphasised}' },
     bullets: { name: 'List', writes: '\\begin{itemize} \\item … \\end{itemize}' },
     numbers: { name: 'Numbered list', writes: '\\begin{enumerate} \\item … \\end{enumerate}' },
+    image: { name: 'Picture', writes: 'a figure with \\includegraphics{file}, a caption and a label. It needs the graphicx package' },
     citation: { name: 'Citation', writes: '\\cite{key}. The Sources tab finds the key' },
     footnote: { name: 'Footnote', writes: '\\footnote{note}' },
     comment: { name: 'Comment out', writes: '% before each line: it stays in the file and is not set' },

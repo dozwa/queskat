@@ -43,6 +43,12 @@ export type SourceHits = { from: 'zotero' | 'bibliography'; hits: RefHit[] }
 /** The words and characters of a part of the text. */
 export type Counted = { words: number; chars: { withSpaces: number; withoutSpaces: number } }
 export type Picture = { path: string; name: string; isInside: boolean }
+/** A LaTeX document as a whole: its main file (by its way from the open document), the files that one takes in, and their words together. */
+export type LatexView = { main: string; isMain: boolean; files: string[]; missing: string[]; words: number; /** No file loads graphicx, which \includegraphics needs. */ needsGraphicx: boolean }
+/** What there is to build a LaTeX document's PDF with: the engines found, the one the document asks for, and where the PDF goes. */
+export type BuildSetup = { tools: { engines: string[]; hasLatexmk: boolean }; engine: string | null; pdf: string; document: LatexView }
+/** What a build made: the PDF beside the main file, and what LaTeX could not resolve. `log` is LaTeX's own record. */
+export type Built = { path: string; engine: string; withLatexmk: boolean; pages: number | null; undefinedCitations: string[]; undefinedReferences: string[]; log: string }
 /** The pictures a move would leave behind, by the way the text names them: in the document's folder, and elsewhere. */
 export type PicturesToMove = { inside: string[]; outside: string[] }
 
@@ -318,7 +324,7 @@ export const GUIDES = {
 }
 export type Guide = keyof typeof GUIDES
 /** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
-export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
+export const GUIDE_PAGES = ['Setting-up-the-AI', 'First-steps', 'Writing-markdown', 'Writing-LaTeX', 'Plan-and-progress', 'Sources-and-citations', 'Exporting-to-PDF-and-Word', 'Asking-the-AI', 'Classifying-answers', 'Experts', 'Live-review', 'The-AI-log', 'AI-text-in-your-document', 'Disclosure', 'Briefing-the-experts', 'Your-own-experts', 'Background-files', 'Settings', 'Keyboard-shortcuts', 'Languages', 'Files-and-folders', 'Privacy-and-what-is-sent-where', 'Limits-and-known-issues', 'Troubleshooting-and-bug-reports', 'FAQ'] as const
 export type GuidePage = (typeof GUIDE_PAGES)[number]
 /** A page the app opens in the browser: a guide, the project's page, or the page for a coffee. */
 export type Page = Guide | 'repository' | 'coffee' | 'releases' | `guide:${GuidePage}`
@@ -458,8 +464,10 @@ export const api = {
   /** What belongs to the open project besides text and log: linked files, and its own settings. */
   project: () => invoke<ProjectView>('project'),
   /** Asks the author for a picture, starting in the document's folder; null when they cancel. */
-  pickPicture: async (folder = ''): Promise<string | null> => {
-    const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.filePicture, extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'pdf'] }], ...(folder === '' ? {} : { defaultPath: folder }) })
+  pickPicture: async (folder = '', writing: Writing = 'markdown'): Promise<string | null> => {
+    // LaTeX sets fewer kinds than the export of markdown takes
+    const extensions = writing === 'latex' ? ['png', 'jpg', 'jpeg', 'pdf'] : ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'pdf']
+    const path = await open({ multiple: false, directory: false, filters: [{ name: m.dialogs.filePicture, extensions }], ...(folder === '' ? {} : { defaultPath: folder }) })
     return typeof path === 'string' ? path : null
   },
   /** How the open document would name that picture. */
@@ -580,6 +588,14 @@ export const api = {
   /** Makes the export in a temporary file, to look at; nothing is written beside the document. */
   previewDocument: (format: FileFormat, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('preview_document', { format, documentText, pdf }),
   exportDocument: (format: FileFormat, target: string, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('export_document', { format, target, documentText, pdf }),
+  /** A LaTeX document as a whole, with the text as it is in the window; null for markdown. */
+  latexView: (documentText: string) => invoke<LatexView | null>('latex_view', { documentText }),
+  /** What there is to build the open LaTeX document's PDF with. */
+  buildSetup: (documentText: string) => invoke<BuildSetup>('build_setup', { documentText }),
+  /** Builds the PDF with the LaTeX on this computer, from the saved files. `engine` is the author's choice; null for the one the document asks for. */
+  buildPdf: (documentText: string, engine: string | null) => invoke<Built>('build_pdf', { documentText, engine }),
+  /** Stops the build that is running. */
+  stopBuild: () => invoke<void>('stop_build'),
   sources: (documentText: string) => invoke<SourcesView>('sources', { documentText }),
   /** Asks the author for a bibliography file; null when they cancel. */
   pickBibliography: async (): Promise<string | null> => {

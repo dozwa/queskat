@@ -671,25 +671,32 @@ fn written_entry(key: String, text: String, file: &str) -> Entry {
 /// the files the author added. Read, never written.
 pub fn load_bibliography(host: &dyn Host, sidecar: &Sidecar, document_text: &str) -> Bibliography {
     let mut out = Bibliography::default();
+    // a LaTeX document is read with the files it takes in, and from its main file when it is one
+    // of those: LaTeX looks for a bibliography from the main file's folder, wherever it is named
+    let mut folder = sidecar.folder.clone();
     let names = if sidecar.format() == Format::Latex {
-        let text = crate::latex::without_comments(document_text);
-        let written: Vec<Entry> = crate::latex::bibitems(&text).into_iter().map(|(key, entry)| written_entry(key, entry, &sidecar.name)).collect();
-        if !written.is_empty() {
-            out.files.push(BibFile {
-                path: sidecar.document.clone(),
-                name: sidecar.name.clone(),
-                format: "thebibliography".into(),
-                entries: written.len(),
-                is_from_document: true,
-                error: None,
-            });
-            out.entries.extend(written);
+        let whole = crate::latex::whole(host, &sidecar.document, document_text);
+        if whole.root != sidecar.document {
+            folder = whole.folder.clone();
         }
-        crate::latex::bibliography_files(&text)
+        for part in &whole.parts {
+            let (path, name) = if part.path == sidecar.document {
+                (sidecar.document.clone(), sidecar.name.clone())
+            } else {
+                (part.path.clone(), part.path.rsplit(['/', '\\']).next().unwrap_or(&part.path).to_string())
+            };
+            let written: Vec<Entry> =
+                crate::latex::bibitems(&crate::latex::without_comments(&part.text)).into_iter().map(|(key, entry)| written_entry(key, entry, &name)).collect();
+            if !written.is_empty() {
+                out.files.push(BibFile { path, name, format: "thebibliography".into(), entries: written.len(), is_from_document: true, error: None });
+                out.entries.extend(written);
+            }
+        }
+        crate::latex::bibliography_files(&whole.text())
     } else {
         front_matter_files(document_text)
     };
-    let named = names.into_iter().map(|file| (if is_absolute(&file) { file } else { format!("{}/{file}", sidecar.folder) }, true));
+    let named = names.into_iter().map(|file| (if is_absolute(&file) { file } else { format!("{folder}/{file}") }, true));
     for (path, is_from_document) in named.chain(added_files(host, sidecar).into_iter().map(|path| (path, false))) {
         if out.files.iter().any(|known| known.path == path) {
             continue;

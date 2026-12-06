@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
+import type { LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -12,7 +12,7 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
+type Seen = { /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; /** The packages the editor was asked to load. */ packages: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
 
 /** A LaTeX document as the stand-in opens it. */
 const LATEX = '\\documentclass{article}\n\\begin{document}\n\\section{Method}\nWe recruited 48 subjects.\n\\end{document}\n'
@@ -32,7 +32,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -68,17 +68,18 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+function standIn(options: { /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
   let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
   const last = (path: string) => path.split('/').pop()!
+  const latexWhole = (): LatexView => ({ main: 'paper.tex', isMain: true, files: ['paper.tex'], missing: [], words: 5, needsGraphicx: false, ...options.latex })
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -193,7 +194,8 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
     pickLinkedFile: async () => '/work/wording.md',
     pickPicture: async folder => (calls.pictures.push(`from ${folder}`), options.picturePicked === undefined ? '/work/figures/plot.png' : options.picturePicked),
     picture: async path => {
-      if (!path.endsWith('.png')) throw `${path} is not a picture the export can use.`
+      if (openPath.endsWith('.tex') && path.endsWith('.gif')) throw `${path} cannot be placed in a LaTeX document: LaTeX sets PNG, JPEG and PDF.`
+      if (!path.endsWith('.png') && !path.endsWith('.gif')) throw `${path} is not a picture the export can use.`
       const name = path.slice(path.lastIndexOf('/') + 1)
       return path.startsWith('/work/') ? { path: path.slice('/work/'.length), name, isInside: true } : { path: `..${path}`, name, isInside: false }
     },
@@ -426,6 +428,15 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
       calls.previews.push([format, documentText, pdf])
       return { path: `/tmp/queskat-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
     },
+    latexView: async documentText => (openPath.endsWith('.tex') ? { ...latexWhole(), needsGraphicx: options.latex?.needsGraphicx ?? !documentText.includes('graphicx') } : null),
+    buildSetup: async () => ({ tools: { engines: options.latexEngines ?? ['pdflatex', 'xelatex'], hasLatexmk: true }, engine: (options.latexEngines ?? ['pdflatex'])[0] ?? null, pdf: '/work/paper.pdf', document: latexWhole() }),
+    buildPdf: async (documentText, engine) => {
+      calls.built.push([documentText, engine])
+      await options.buildWaits?.()
+      if (options.buildFails !== undefined) throw options.buildFails
+      return { path: '/work/paper.pdf', engine: engine ?? 'pdflatex', withLatexmk: true, pages: 3, undefinedCitations: ['ghost1999'], undefinedReferences: [], log: '/work/paper.log' }
+    },
+    stopBuild: async () => void calls.built.push(['stopped', null]),
     exportDocument: async (format, target, documentText, pdf) => {
       calls.exports.push([format, target, documentText])
       calls.pdf.push(pdf)
@@ -3478,23 +3489,118 @@ test('a LaTeX document is shown as LaTeX: the buttons write LaTeX, a source cite
 
   // the buttons are LaTeX's: fewer, and each says what it writes
   const bar = within(screen.getByRole('toolbar', { name: 'LaTeX' }))
-  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Section', 'Subsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Citation', 'Footnote', 'Comment out'])
+  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Section', 'Subsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Picture', 'Citation', 'Footnote', 'Comment out'])
   expect(bar.getByRole('button', { name: 'Emphasis' }).getAttribute('title')).toContain('\\emph{emphasised}')
+  expect(bar.getByRole('button', { name: 'Picture' }).getAttribute('title')).toContain('It needs the graphicx package')
   expect(screen.queryByRole('button', { name: 'How markdown works' })).toBeNull()
   await user.click(bar.getByRole('button', { name: 'Section' }))
   expect(lastEditor.formats).toEqual(['heading'])
 
-  // the source view and the export's hints are markdown's
+  // the source view and the export's hints are markdown's, and so is the export: LaTeX builds its own PDF
   expect(screen.queryByRole('button', { name: 'Source' })).toBeNull()
   expect(screen.queryByRole('button', { name: 'Export hints' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Line numbers' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Export…' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Build PDF…' })).toBeTruthy()
+})
 
-  // the export says why there is none, and opens no dialog
-  await user.click(screen.getByRole('button', { name: 'Export…' }))
-  expect(await screen.findByText(/A LaTeX document is not exported here: its PDF is made by LaTeX itself/)).toBeTruthy()
-  expect(screen.queryByRole('dialog')).toBeNull()
-  await user.click(screen.getByRole('button', { name: 'Dismiss' }))
-  expect(screen.queryByText(/is not exported here/)).toBeNull()
+test('the PDF of a LaTeX document is built by the LaTeX on the computer: saved first, with the engine the document asks for or the author chooses', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { openAtStart: '/work/paper.tex' } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  await user.type(await screen.findByLabelText('Document'), '% more')
+  await user.click(screen.getByRole('button', { name: 'Build PDF…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Build PDF' }))
+  // what the editor does and does not do is said before anything runs
+  expect(dialog.getByText(/built by the LaTeX on this computer, from the document’s own class and packages/)).toBeTruthy()
+  expect(await dialog.findByText('/work/paper.pdf')).toBeTruthy()
+  const engine = dialog.getByLabelText('Typeset with') as HTMLSelectElement
+  expect([...engine.options].map(option => option.text)).toEqual(['What the document asks for (pdfLaTeX)', 'pdfLaTeX', 'XeLaTeX'])
+  expect(calls.built).toEqual([])
+
+  await user.click(dialog.getByRole('button', { name: 'Build' }))
+  const done = within(await screen.findByRole('dialog', { name: 'Built' }))
+  // LaTeX reads the file: the text was saved, and the build asked for with that text and no engine of the author's
+  expect(calls.saved).toEqual([`${LATEX}% more`])
+  expect(calls.built).toEqual([[`${LATEX}% more`, null]])
+  expect(done.getByText('paper.pdf')).toBeTruthy()
+  expect(done.getByText('3 pages, set by pdfLaTeX, run by latexmk.')).toBeTruthy()
+  expect(done.getByText('Cited and found in no bibliography, so set as “?”: ghost1999.')).toBeTruthy()
+  await user.click(done.getByRole('button', { name: 'Open' }))
+  await user.click(done.getByRole('button', { name: 'Open LaTeX’s record of the build' }))
+  expect(calls.picked).toEqual(['open:/work/paper.pdf', 'open:/work/paper.log'])
+  await user.click(done.getByRole('button', { name: 'Close' }))
+
+  // the author's engine is passed on
+  await user.click(screen.getByRole('button', { name: 'Build PDF…' }))
+  const again = within(await screen.findByRole('dialog', { name: 'Build PDF' }))
+  await user.selectOptions(await again.findByLabelText('Typeset with'), 'xelatex')
+  await user.click(again.getByRole('button', { name: 'Build' }))
+  await screen.findByRole('dialog', { name: 'Built' })
+  expect(calls.built[1]).toEqual([`${LATEX}% more`, 'xelatex'])
+})
+
+test('a build that fails says what LaTeX said, a running one can be stopped, and without a LaTeX there is nothing to build with', async () => {
+  const user = userEvent.setup()
+  let finish = () => {}
+  const failing = standIn({ settings: { openAtStart: '/work/paper.tex' }, buildFails: 'LaTeX could not build the PDF.\npaper.tex, line 3: Undefined control sequence.\nl.3 A \\wrong', buildWaits: () => new Promise<void>(resolve => (finish = resolve)), latex: { main: '../main.tex', isMain: false, files: ['main.tex', 'chapters/one.tex', 'chapters/two.tex'], missing: ['chapters/gone.tex'] } })
+  const first = render(<App api={failing.api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  await user.click(screen.getByRole('button', { name: 'Build PDF…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Build PDF' }))
+  // a chapter builds the document it belongs to, and a file that is not there is said before LaTeX says it
+  expect(await dialog.findByText(/What is built is its main file, .* with the 2 files it takes in\./)).toBeTruthy()
+  expect(dialog.getByText(/Taken in and not found: chapters\/gone\.tex\./)).toBeTruthy()
+  await user.click(dialog.getByRole('button', { name: 'Build' }))
+  expect(await dialog.findByText('LaTeX is building the PDF…')).toBeTruthy()
+  expect((dialog.getByRole('button', { name: 'Build' }) as HTMLButtonElement).disabled).toBe(true)
+  await user.click(dialog.getByRole('button', { name: 'Stop' }))
+  expect(failing.calls.built[1]).toEqual(['stopped', null])
+  finish()
+  const alert = await dialog.findByRole('alert')
+  expect(alert.textContent).toBe('LaTeX could not build the PDF.\npaper.tex, line 3: Undefined control sequence.\nl.3 A \\wrong')
+  expect(screen.queryByRole('dialog', { name: 'Built' })).toBeNull()
+  first.unmount()
+
+  const without = standIn({ settings: { openAtStart: '/work/paper.tex' }, latexEngines: [] })
+  render(<App api={without.api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  await user.click(screen.getByRole('button', { name: 'Build PDF…' }))
+  const none = within(await screen.findByRole('dialog', { name: 'Build PDF' }))
+  expect(await none.findByText(/No LaTeX was found on this computer\..*The editor does not bring a LaTeX along\./)).toBeTruthy()
+  expect((none.getByRole('button', { name: 'Build' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('a picture is placed in a LaTeX document, and where the document does not load graphicx the author is told and can have it added', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { openAtStart: '/work/paper.tex' }, picturePicked: '/work/figures/plot.png' })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  await user.click(within(screen.getByRole('toolbar', { name: 'LaTeX' })).getByRole('button', { name: 'Picture' }))
+  await waitFor(() => expect(lastEditor.pictures).toEqual(['figures/plot.png']))
+  const note = await screen.findByText(/which is the graphicx package’s, and this document does not load that package/)
+  await user.click(within(note).getByRole('button', { name: 'Add \\usepackage{graphicx}' }))
+  expect(lastEditor.packages).toEqual(['graphicx'])
+  expect(screen.queryByText(/does not load that package/)).toBeNull()
+  // a kind LaTeX cannot set is refused in words, and nothing is written
+  dropFiles(['/work/moving.gif'], 10, 10)
+  expect(await screen.findByText(/cannot be placed in a LaTeX document: LaTeX sets PNG, JPEG and PDF/)).toBeTruthy()
+  expect(lastEditor.pictures).toEqual(['figures/plot.png'])
+  expect(calls.pictures).toEqual(['from /work'])
+})
+
+test('in a file of a larger LaTeX document the note names the main file, and the count says what the whole document has', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ settings: { openAtStart: '/work/paper.tex' }, latex: { main: '../main.tex', isMain: false, files: ['main.tex', 'chapters/one.tex', 'chapters/two.tex'], words: 8412, needsGraphicx: true } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  dropFiles(['/work/plot.png'], 10, 10)
+  const note = await screen.findByText(/add \\usepackage\{graphicx\} to the preamble in \.\.\/main\.tex/)
+  expect(within(note).queryByRole('button', { name: /Add/ })).toBeNull()
+  await user.click(within(note).getByRole('button', { name: 'Dismiss' }))
+  await user.click(await screen.findByText(/words · .* characters/))
+  expect(await screen.findByText('The whole document, ../main.tex with the 2 files it takes in: 8,412 words.')).toBeTruthy()
 })
 
 test('a markdown document keeps its buttons and views when LaTeX is around', async () => {

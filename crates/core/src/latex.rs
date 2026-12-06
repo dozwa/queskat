@@ -2,6 +2,7 @@
 //! sources it cites and where its bibliography is, and which of its words a reader reads.
 //! Nothing here writes LaTeX or changes a document; the source is the author's, byte for byte.
 
+use crate::host::Host;
 use crate::text::squash;
 use regex::Regex;
 use std::sync::LazyLock;
@@ -227,6 +228,179 @@ pub fn bibitems(text: &str) -> Vec<(String, String)> {
         })
         .filter(|(key, _)| !key.is_empty())
         .collect()
+}
+
+// ------------------------------------------------------------ a document of several files
+
+static TAKEN_IN: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\(?:input|include|subfile|subfileinclude)\s*\{([^}]*)\}").unwrap());
+static ROOT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mi)^[ \t]*%+[ \t]*!\s*TEX\s+root\s*=[ \t]*(.+?)[ \t]*\r?$").unwrap());
+static SUBFILE_OF: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\documentclass\s*\[([^\]]+)\]\s*\{subfiles\}").unwrap());
+static CLASS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\documentclass\s*(?:\[[^\]]*\]\s*)?\{([^}]*)\}").unwrap());
+
+/// A file's name as LaTeX looks for it: with `.tex` where no ending is written.
+fn with_tex(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or(name);
+    if last.contains('.') {
+        name.to_string()
+    } else {
+        format!("{name}.tex")
+    }
+}
+
+/// The files a text takes in (`\input`, `\include`, `\subfile`), as written but with the `.tex`
+/// LaTeX adds, each once and in their order. Give the text without its comments.
+pub fn taken_in(text: &str) -> Vec<String> {
+    let mut files: Vec<String> = Vec::new();
+    for named in TAKEN_IN.captures_iter(text) {
+        let file = with_tex(named[1].trim());
+        if file != ".tex" && !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    files
+}
+
+/// The main file a text names for itself, as written from its own folder: by the line editors
+/// agree on (`% !TEX root = ../main.tex`), or as a file of the `subfiles` package.
+pub fn named_root(text: &str) -> Option<String> {
+    if let Some(named) = ROOT.captures(text) {
+        return Some(named[1].trim().to_string());
+    }
+    SUBFILE_OF.captures(&without_comments(text)).map(|named| with_tex(named[1].trim()))
+}
+
+/// The class of a document that stands on its own: None for a file another one takes in, which has none.
+pub fn class(text: &str) -> Option<String> {
+    CLASS.captures(&without_comments(text)).map(|class| class[1].trim().to_string()).filter(|class| class != "subfiles")
+}
+
+fn folder_of(path: &str) -> &str {
+    path.trim_end_matches(['/', '\\']).rfind(['/', '\\']).map_or("", |at| &path[..at])
+}
+
+/// A way from a folder as a path of its own, with `/` between its parts: `..` goes up.
+fn joined(folder: &str, way: &str) -> String {
+    let parts_of = |path: &'_ str| path.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".").map(str::to_string).collect::<Vec<_>>();
+    let mut all = if way.starts_with('/') || way.as_bytes().get(1) == Some(&b':') { Vec::new() } else { parts_of(folder) };
+    for part in parts_of(way) {
+        if part == ".." {
+            all.pop();
+        } else {
+            all.push(part);
+        }
+    }
+    let lead = if folder.starts_with('/') || way.starts_with('/') { "/" } else { "" };
+    format!("{lead}{}", all.join("/"))
+}
+
+/// Whether two paths name one file, however their folders are written.
+fn is_same(a: &str, b: &str) -> bool {
+    joined("", a) == joined("", b)
+}
+
+/// One file of a document.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub path: String,
+    /// As it is on disk; the open document's as it is in the window.
+    pub text: String,
+}
+
+/// A document with the files it takes in: what LaTeX reads when it builds it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Whole {
+    /// The main file: the one with the document's class. The open document itself when it stands alone.
+    pub root: String,
+    /// The main file's folder: LaTeX looks for every file, picture and bibliography from here.
+    pub folder: String,
+    /// The files in the order LaTeX comes to them, the main file first.
+    pub parts: Vec<Part>,
+    /// Files that are taken in and are not there, as written.
+    pub missing: Vec<String>,
+}
+
+impl Whole {
+    /// The texts of all files without their comments, one after the other.
+    pub fn text(&self) -> String {
+        self.parts.iter().map(|part| without_comments(&part.text)).collect::<Vec<_>>().join("\n")
+    }
+}
+
+/// The most files a document is followed through, and the most `.tex` files of a folder that are asked whether they are the main file.
+const MOST_PARTS: usize = 300;
+const MOST_ASKED: usize = 60;
+/// How many folders above a file its main file is looked for: chapters lie in folders of their own.
+const FOLDERS_UP: usize = 2;
+
+fn follow(host: &dyn Host, folder: &str, path: &str, text: String, open: (&str, &str), parts: &mut Vec<Part>, missing: &mut Vec<String>) {
+    let names = taken_in(&without_comments(&text));
+    parts.push(Part { path: path.to_string(), text });
+    for name in names {
+        let file = joined(folder, &name);
+        if parts.iter().any(|part| is_same(&part.path, &file)) || parts.len() >= MOST_PARTS {
+            continue;
+        }
+        let (file, text) = if is_same(&file, open.0) { (open.0.to_string(), Some(open.1.to_string())) } else { (file.clone(), host.read(&file).ok()) };
+        match text {
+            Some(text) => follow(host, folder, &file, text, open, parts, missing),
+            None if !missing.contains(&name) => missing.push(name),
+            None => {}
+        }
+    }
+}
+
+fn from_root(host: &dyn Host, root: &str, text: String, open: (&str, &str)) -> Whole {
+    let folder = folder_of(root).to_string();
+    let (mut parts, mut missing) = (Vec::new(), Vec::new());
+    follow(host, &folder, root, text, open, &mut parts, &mut missing);
+    Whole { root: root.to_string(), folder, parts, missing }
+}
+
+/// The whole document the open file belongs to. Its main file is the one it names
+/// (`% !TEX root = …`, or the `subfiles` class), else itself when it has a class, else a file with
+/// a class in its folder or the two above that takes it in. A file nobody takes in is its own.
+pub fn whole(host: &dyn Host, document: &str, document_text: &str) -> Whole {
+    let open = (document, document_text);
+    let alone = || from_root(host, document, document_text.to_string(), open);
+    if let Some(named) = named_root(document_text) {
+        let root = joined(folder_of(document), &named);
+        if !is_same(&root, document) {
+            if let Ok(text) = host.read(&root) {
+                let found = from_root(host, &root, text, open);
+                // the main file may take this one in by a way the editor does not follow: it is still the main file
+                return found;
+            }
+        }
+        return alone();
+    }
+    if class(document_text).is_some() {
+        return alone();
+    }
+    let mut folder = folder_of(document).to_string();
+    for _ in 0..=FOLDERS_UP {
+        let mut names: Vec<String> = host.list(&folder).unwrap_or_default().into_iter().filter(|name| name.to_lowercase().ends_with(".tex")).collect();
+        names.sort();
+        for name in names.into_iter().take(MOST_ASKED) {
+            let path = format!("{folder}/{name}");
+            if is_same(&path, document) {
+                continue;
+            }
+            let Ok(text) = host.read(&path) else { continue };
+            if class(&text).is_none() {
+                continue;
+            }
+            let found = from_root(host, &path, text, open);
+            if found.parts.iter().any(|part| is_same(&part.path, document)) {
+                return found;
+            }
+        }
+        let above = folder_of(&folder);
+        if above.is_empty() || above == folder {
+            break;
+        }
+        folder = above.to_string();
+    }
+    alone()
 }
 
 // ------------------------------------------------------------ what counts as a word
@@ -509,6 +683,64 @@ mod tests {
         );
         let text = "\\begin{thebibliography}{99}\n\\bibitem{r1} A. Author, \\textit{Omnes} \\textbf{13} (1916), 114--119.\n\n\\bibitem[Bo(20)]{r2}\nB. Other, Title.\n\\end{thebibliography}\n\\bibitem{no} outside";
         assert_eq!(bibitems(text), [("r1".to_string(), "A. Author, Omnes 13 (1916), 114–119.".to_string()), ("r2".to_string(), "B. Other, Title.".to_string())]);
+    }
+
+    #[test]
+    fn the_files_a_text_takes_in_are_named_as_latex_looks_for_them() {
+        let text =
+            "\\input{preamble}\n\\include{chapters/one}\n\\input{tables/t1.tex} \\subfile{chapters/two}\n\\input{chapters/one}\n\\includegraphics{fig/a}\n\\input{drawing.tikz}";
+        assert_eq!(taken_in(text), ["preamble.tex", "chapters/one.tex", "tables/t1.tex", "chapters/two.tex", "drawing.tikz"]);
+        assert_eq!(named_root("% !TEX root = ../main.tex\n\\section{One}").as_deref(), Some("../main.tex"));
+        assert_eq!(named_root("%!TeX root=thesis.tex\r\ntext").as_deref(), Some("thesis.tex"));
+        assert_eq!(named_root("\\documentclass[../main]{subfiles}\n\\begin{document}").as_deref(), Some("../main.tex"));
+        assert_eq!(named_root("\\documentclass[12pt]{article}"), None);
+        assert_eq!(class("% \\documentclass{book}\n\\documentclass[a4paper]{scrartcl}").as_deref(), Some("scrartcl"));
+        assert_eq!(class("\\documentclass[main]{subfiles}"), None);
+        assert_eq!(class("\\section{A chapter}"), None);
+    }
+
+    fn thesis() -> crate::host::MemoryHost {
+        use crate::host::Host;
+        let host = crate::host::MemoryHost::default();
+        host.write("/work/thesis/main.tex", "\\documentclass{book}\n\\input{preamble}\n\\begin{document}\n\\include{chapters/one}\n% \\include{chapters/old}\n\\include{chapters/two}\n\\include{chapters/gone}\n\\bibliography{refs}\n\\end{document}\n").unwrap();
+        host.write("/work/thesis/preamble.tex", "\\usepackage{graphicx}\n").unwrap();
+        host.write("/work/thesis/chapters/one.tex", "\\chapter{One}\nFour words on disk.\n\\input{chapters/part}\n").unwrap();
+        host.write("/work/thesis/chapters/part.tex", "A part.\n").unwrap();
+        host.write("/work/thesis/chapters/two.tex", "\\chapter{Two}\nText.\n").unwrap();
+        host.write("/work/thesis/chapters/old.tex", "Old.\n").unwrap();
+        host.write("/work/thesis/other.tex", "\\documentclass{article}\n\\begin{document}\nAnother document.\n\\end{document}\n").unwrap();
+        host
+    }
+
+    #[test]
+    fn a_document_is_followed_through_the_files_it_takes_in_from_its_main_files_folder() {
+        let host = thesis();
+        let main = "/work/thesis/main.tex";
+        let found = whole(&host, main, &crate::host::Host::read(&host, main).unwrap());
+        assert_eq!((found.root.as_str(), found.folder.as_str()), (main, "/work/thesis"));
+        let paths: Vec<&str> = found.parts.iter().map(|part| part.path.as_str()).collect();
+        assert_eq!(paths, [main, "/work/thesis/preamble.tex", "/work/thesis/chapters/one.tex", "/work/thesis/chapters/part.tex", "/work/thesis/chapters/two.tex"]);
+        assert_eq!(found.missing, ["chapters/gone.tex"]);
+        assert_eq!(bibliography_files(&found.text()), ["refs.bib"]);
+    }
+
+    #[test]
+    fn a_chapter_finds_the_main_file_that_takes_it_in_and_is_read_as_it_is_in_the_window() {
+        let host = thesis();
+        // found in the folder above, among the files with a class; the other document does not take it in
+        let found = whole(&host, "/work/thesis/chapters/one.tex", "\\chapter{One}\nIn the window.\n");
+        assert_eq!(found.root, "/work/thesis/main.tex");
+        assert_eq!(found.parts[2], Part { path: "/work/thesis/chapters/one.tex".into(), text: "\\chapter{One}\nIn the window.\n".into() });
+        assert_eq!(found.parts.len(), 4, "what the window's text no longer takes in is not followed");
+        // a file nobody takes in is a document of its own, and so is one that names a main file that is not there
+        assert_eq!(whole(&host, "/work/thesis/chapters/old.tex", "Old.\n").root, "/work/thesis/chapters/old.tex");
+        assert_eq!(whole(&host, "/work/thesis/chapters/old.tex", "% !TEX root = ../nowhere.tex\nOld.\n").parts.len(), 1);
+        // the line editors agree on names the main file, whatever takes the file in
+        assert_eq!(whole(&host, "/work/thesis/chapters/old.tex", "% !TEX root = ../other.tex\nOld.\n").root, "/work/thesis/other.tex");
+        // files that take each other in end
+        crate::host::Host::write(&host, "/work/loop/a.tex", "\\documentclass{article}\\input{b}").unwrap();
+        crate::host::Host::write(&host, "/work/loop/b.tex", "\\input{a}\\input{b}").unwrap();
+        assert_eq!(whole(&host, "/work/loop/a.tex", "\\documentclass{article}\\input{b}").parts.len(), 2);
     }
 
     fn counted(text: &str) -> usize {

@@ -315,7 +315,7 @@ impl Layout {
 }
 
 /// Where programs are looked for. An app started from the Dock or the Start menu does not get the shell's PATH.
-fn program_dirs() -> Vec<PathBuf> {
+pub(crate) fn program_dirs() -> Vec<PathBuf> {
     let mut dirs = own_dirs();
     dirs.extend(std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect::<Vec<_>>()).unwrap_or_default());
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);

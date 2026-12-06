@@ -27,6 +27,7 @@ export const formatbar: typeof pattern = {
     italic: { name: 'Hervorhebung', writes: '\\emph{hervorgehoben}' },
     bullets: { name: 'Liste', writes: '\\begin{itemize} \\item … \\end{itemize}' },
     numbers: { name: 'Nummerierte Liste', writes: '\\begin{enumerate} \\item … \\end{enumerate}' },
+    image: { name: 'Bild', writes: 'eine Abbildung mit \\includegraphics{Datei}, Bildunterschrift und Label. Braucht das Paket graphicx' },
     citation: { name: 'Zitat', writes: '\\cite{key}. Den Schlüssel finden Sie im Reiter Quellen' },
     footnote: { name: 'Fußnote', writes: '\\footnote{Anmerkung}' },
     comment: { name: 'Auskommentieren', writes: '% vor jeder Zeile: Sie bleibt in der Datei und wird nicht gesetzt' },

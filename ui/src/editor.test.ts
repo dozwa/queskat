@@ -429,6 +429,31 @@ test('in a LaTeX document the buttons write LaTeX, and a second press takes it o
   expect(editingLatex('A [word].').after('title')).toBe('A [word].')
 })
 
+test('in a LaTeX document a picture is a figure on lines of its own, with a caption to write and a label made of its name', () => {
+  const figure = (file: string, caption: string, label: string) => `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.6\\linewidth]{${file}}\n  \\caption{${caption}}\n  \\label{fig:${label}}\n\\end{figure}`
+  // a chosen file: the caption is what is left to write
+  expect(editingLatex('Text.\n[]\nMore.').after('image', 'images/Walking Breaks (2).png')).toBe(`Text.\n${figure('images/Walking Breaks (2).png', '[Caption]', 'walking-breaks-2')}\nMore.`)
+  // in the middle of a line the figure stands on lines of its own, and what was selected is its caption
+  expect(editingLatex('See [the plan] here.').after('image', 'plan.pdf')).toBe(`See \n${figure('plan.pdf', '[the plan]', 'plan')}\n here.`)
+  // without a file the name is what is left to write
+  expect(editingLatex('[]').after('image')).toBe(figure('[picture.png]', 'Caption', 'picture'))
+})
+
+test('a package is written into the preamble after the last one the document loads, and nowhere when there is no preamble', () => {
+  const { editor, changes } = editingLatex('[]\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
+  expect(editor.loadPackage('graphicx')).toBe(true)
+  expect(editor.getText()).toBe('\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\usepackage{graphicx}\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
+  expect(changes.length).toBeGreaterThan(1) // the document counts as changed
+  const bare = editingLatex('[]\\documentclass{scrartcl}\n\\begin{document}\n\\end{document}\n')
+  expect(bare.editor.loadPackage('graphicx')).toBe(true)
+  expect(bare.editor.getText()).toBe('\\documentclass{scrartcl}\n\\usepackage{graphicx}\n\\begin{document}\n\\end{document}\n')
+  // a chapter has no preamble, and markdown no packages
+  const chapter = editingLatex('\\section{One}\n[]')
+  expect(chapter.editor.loadPackage('graphicx')).toBe(false)
+  expect(chapter.editor.getText()).toBe('\\section{One}\n')
+  expect(editing('\\documentclass{article}\n[]').editor.loadPackage('graphicx')).toBe(false)
+})
+
 test('in a LaTeX document lists are environments and a comment is a % before each line', () => {
   expect(editingLatex('[one\ntwo]\n').after('bullets')).toBe('\\begin{itemize}\n\\item one\n\\item two[]\n\\end{itemize}\n')
   expect(editingLatex('Some text.[]\n').after('numbers')).toBe('Some text.\n\\begin{enumerate}\n\\item []\n\\end{enumerate}\n')

@@ -2,6 +2,8 @@
 // mathematics set back a little so that the prose stands out; nothing is hidden and nothing is
 // rewritten. The author also works on this file elsewhere (Overleaf, a shared repository), so
 // the buttons write only what LaTeX itself knows, with no package the document may not load.
+// The one exception is a picture: `\includegraphics` is the graphicx package's, and the window
+// says so where the document does not load it.
 import { HighlightStyle, StreamLanguage } from '@codemirror/language'
 import { stex } from '@codemirror/legacy-modes/mode/stex'
 import { EditorSelection } from '@codemirror/state'
@@ -18,8 +20,8 @@ export const latexStyles = HighlightStyle.define([
 ])
 
 /** What the format buttons write in a LaTeX document: fewer than in markdown, see `LATEX_FORMATS`. */
-export type LatexFormat = 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'citation' | 'footnote' | 'comment'
-export const LATEX_FORMATS: LatexFormat[] = ['heading', 'subheading', 'bold', 'italic', 'bullets', 'numbers', 'citation', 'footnote', 'comment']
+export type LatexFormat = 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'image' | 'citation' | 'footnote' | 'comment'
+export const LATEX_FORMATS: LatexFormat[] = ['heading', 'subheading', 'bold', 'italic', 'bullets', 'numbers', 'image', 'citation', 'footnote', 'comment']
 
 /** A command around what is selected, with the text it takes: `\emph{…}`. */
 const AROUND: Partial<Record<LatexFormat, [command: string, placeholder: string]>> = {
@@ -86,8 +88,56 @@ function comment(view: EditorView) {
   view.dispatch({ changes, userEvent: 'input.format', scrollIntoView: true })
 }
 
-/** What a button writes into a LaTeX document; a button markdown has and LaTeX does not writes nothing. */
-export function formatLatex(view: EditorView, kind: string) {
+/** A label for a picture, made of its file's name: `fig:walking-breaks` for `images/Walking Breaks.png`. */
+function labelOf(way: string): string {
+  const stem = (way.split('/').pop() ?? way).replace(/\.[A-Za-z0-9]+$/, '')
+  const plain = stem.normalize('NFKD').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  return `fig:${plain === '' ? 'picture' : plain}`
+}
+
+/**
+ * A picture as a figure with its caption and a label to refer to, on lines of its own. `way` is the
+ * file as LaTeX finds it from the main file's folder. What is selected becomes the caption; the
+ * width is written out as a share of the line, so the author sees what to change.
+ */
+function figure(view: EditorView, way?: string) {
+  const { state } = view
+  const { from, to } = state.selection.main
+  const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)]
+  const chosen = state.sliceDoc(from, to).replace(/\s+/g, ' ').trim()
+  const caption = chosen === '' ? 'Caption' : chosen
+  const file = way ?? 'picture.png'
+  const head = `\\begin{figure}[htbp]\n  \\centering\n  \\includegraphics[width=0.6\\linewidth]{`
+  const text = `${head}${file}}\n  \\caption{${caption}}\n  \\label{${labelOf(file)}}\n\\end{figure}`
+  // on lines of its own: after the text that stands before it in its line, and before what follows
+  const before = state.sliceDoc(first.from, from).trim() === '' ? '' : '\n'
+  const after = state.sliceDoc(to, last.to).trim() === '' ? '' : '\n'
+  const start = from + before.length
+  // with a file chosen the caption is what is left to write; without one, the file's name
+  const selected = way === undefined ? [start + head.length, start + head.length + file.length] : [start + head.length + file.length + '}\n  \\caption{'.length, start + head.length + file.length + '}\n  \\caption{'.length + caption.length]
+  view.dispatch({ changes: { from, to, insert: `${before}${text}${after}` }, selection: { anchor: selected[0]!, head: selected[1]! }, userEvent: 'input.format', scrollIntoView: true })
+}
+
+/**
+ * Writes `\usepackage{name}` into the preamble: after the last package the document loads, or
+ * after its class. False when the text has no preamble (a chapter another file takes in), and
+ * nothing is written then.
+ */
+export function loadPackage(view: EditorView, name: string): boolean {
+  const text = view.state.doc.toString()
+  const end = text.indexOf('\\begin{document}')
+  const preamble = end < 0 ? text : text.slice(0, end)
+  let at = -1
+  for (const found of preamble.matchAll(/^[ \t]*\\(usepackage|documentclass)\b[^\n]*$/gm)) {
+    if (found[1] === 'usepackage' || at < 0) at = found.index + found[0].length
+  }
+  if (at < 0) return false
+  view.dispatch({ changes: { from: at, insert: `\n\\usepackage{${name}}` }, userEvent: 'input.format' })
+  return true
+}
+
+/** What a button writes into a LaTeX document; a button markdown has and LaTeX does not writes nothing. `picture` is a chosen picture's file, for 'image'. */
+export function formatLatex(view: EditorView, kind: string, picture?: string) {
   const { from, to } = view.state.selection.main
   const wraps = AROUND[kind as LatexFormat]
   const environment = LIST[kind as LatexFormat]
@@ -95,5 +145,6 @@ export function formatLatex(view: EditorView, kind: string) {
   else if (environment !== undefined) list(view, environment)
   else if (kind === 'citation') view.dispatch({ changes: { from, to, insert: '\\cite{}' }, selection: { anchor: from + '\\cite{'.length }, userEvent: 'input.format', scrollIntoView: true })
   else if (kind === 'comment') comment(view)
+  else if (kind === 'image') figure(view, picture)
   view.focus()
 }
