@@ -14,6 +14,7 @@ export const settings: typeof pattern = {
   sections: {
     ai: { name: 'Die KI', about: 'Woher die Antworten der KI kommen und wie lang sie sein dürfen.' },
     live: { name: 'Live-Review', about: 'Wie oft die Experten beim Schreiben gefragt werden. Das Live-Review bleibt aus, bis es für ein Dokument in dessen Reiter eingeschaltet wird.' },
+    reports: { name: 'Berichte', about: 'Die Form dessen, womit die Experten antworten, und der Assistent bei Feedback und Konsistenz: ein Urteil und einzelne Punkte. Für eine einzelne Frage lässt sie sich dort anders setzen, wo gefragt wird.' },
     look: { name: 'Text und Aussehen', about: 'Wie der Text und der Editor darum herum aussehen. Die Änderung ist sofort zu sehen; sie bleibt, wenn gespeichert wird.' },
     files: { name: 'Dateien', about: 'Wo Dokumente geöffnet werden, wohin Exporte gehen und wann der Editor speichert.' },
     language: { name: 'Sprache', about: 'Vier Sprachen, die nicht dieselbe sein müssen: die des Editors, die des Textes, die der KI-Antworten und die der Offenlegung.' },
@@ -223,6 +224,7 @@ export const settings: typeof pattern = {
   onlyThisDocument: name => `Nur für ${name}`,
   ownLanguagesHint: 'Die drei Sprachen unten gelten dann nur für dieses Dokument; die Sprache des Editors selbst ist überall dieselbe.',
   ownAiHint: 'Dieses Dokument wird dann mit dem Anbieter und dem Modell unten gefragt, was auch immer die allgemeinen Einstellungen sagen. Ein Schlüssel liegt im Schlüsselbund dieses Computers, je Anbieter einer.',
+  ownReportsHint: 'Die Form unten gilt dann nur für dieses Dokument.',
   ownPaceHint: 'Das Tempo unten gilt dann nur für dieses Dokument.',
   whereSettings: 'Diese Einstellungen',
   showFolder: 'Ordner zeigen',

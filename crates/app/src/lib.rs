@@ -173,6 +173,31 @@ pub struct TurnRow {
     /// The expert who answered: its id and name; '' for the assistant itself.
     pub persona: String,
     pub who: String,
+    /// The answer as a report of single points, where it is one; `use` then follows from the points.
+    pub report: Option<ReportView>,
+}
+
+/// One point of a report with what the author said became of it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PointView {
+    #[serde(flatten)]
+    pub point: queskat_core::report::Point,
+    /// 'adopted' (taken up), 'adapted' (solved another way), 'rejected' (not taken up), or '' while it is open.
+    #[serde(rename = "use")]
+    pub use_: String,
+    pub note: String,
+}
+
+/// A report as the window shows it: its verdict, its points, and how many stand how.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReportView {
+    pub verdict: String,
+    pub points: Vec<PointView>,
+    /// What the answer said besides the verdict and the points.
+    pub rest: String,
+    pub counts: queskat_core::report::Counts,
 }
 
 /// A write the guard refused, or a change it undid.
@@ -846,6 +871,11 @@ impl Session {
         *self.workspace.languages.write().unwrap() = languages;
     }
 
+    /// The form of the experts' reports as the settings have it for this document. Holds from the next question on.
+    pub fn set_report_form(&self, form: queskat_core::report::Form) {
+        *self.workspace.form.write().unwrap() = form;
+    }
+
     /// How often live review asks from now on, as the author set it.
     pub fn set_pace(&self, pace: Pace) {
         self.live.lock().unwrap().pace = pace;
@@ -1480,7 +1510,7 @@ impl Session {
         })
     }
 
-    /// What this project sets differently from the general settings: languages, the pace of live review, and its AI.
+    /// What this project sets differently from the general settings: languages, the form of the reports, the pace of live review, and its AI.
     /// The linked files are not touched.
     pub fn set_overrides(&self, overrides: Project) -> Result<(), String> {
         let word = |value: Option<String>, allowed: &[&str]| value.filter(|v| allowed.contains(&v.as_str()));
@@ -1488,6 +1518,9 @@ impl Session {
             project.writing_language = word(overrides.writing_language, &["document", "en", "de"]);
             project.ai_language = word(overrides.ai_language, &["auto", "en", "de"]);
             project.disclosure_language = word(overrides.disclosure_language, &["document", "en", "de"]);
+            project.report_extent = word(overrides.report_extent, preferences::REPORT_EXTENTS);
+            project.report_threshold = word(overrides.report_threshold, preferences::REPORT_THRESHOLDS);
+            project.report_detail = word(overrides.report_detail, preferences::REPORT_DETAILS);
             project.live_pause_seconds = overrides.live_pause_seconds;
             project.live_gap_seconds = overrides.live_gap_seconds;
             project.live_per_hour = overrides.live_per_hour;
@@ -1518,6 +1551,9 @@ impl Session {
         here.writing_language = project.writing_language.unwrap_or(here.writing_language);
         here.ai_language = project.ai_language.unwrap_or(here.ai_language);
         here.disclosure_language = project.disclosure_language.unwrap_or(here.disclosure_language);
+        here.report_extent = project.report_extent.unwrap_or(here.report_extent);
+        here.report_threshold = project.report_threshold.unwrap_or(here.report_threshold);
+        here.report_detail = project.report_detail.unwrap_or(here.report_detail);
         here.live_pause_seconds = project.live_pause_seconds.unwrap_or(here.live_pause_seconds);
         here.live_gap_seconds = project.live_gap_seconds.unwrap_or(here.live_gap_seconds);
         here.live_per_hour = project.live_per_hour.unwrap_or(here.live_per_hour);
@@ -1898,6 +1934,11 @@ impl Session {
         self.workspace.log.append(&LogEntry::Annotation(entry)).map_err(error)
     }
 
+    /// What became of points of a report: 'adopted', 'adapted', 'rejected', or 'open' to take an earlier word back.
+    pub fn set_points(&self, turn: &str, points: &[String], use_: &str, note: &str) -> Result<(), String> {
+        queskat_core::report::set_points(&self.workspace, turn, points, use_, note)
+    }
+
     pub fn thread(&self, id: &str) -> Result<Vec<ThreadMessage>, String> {
         let entries = self.workspace.log.read().map_err(error)?;
         let party = self.workspace.party();
@@ -1917,9 +1958,28 @@ impl Session {
         let entries = self.workspace.log.read().map_err(error)?;
         let today: String = self.workspace.host.now().chars().take(10).collect();
         let party = self.workspace.party();
+        let said = queskat_core::report::states(&entries);
+        let report_of = |t: &queskat_core::disclosure::Turn| {
+            let report = t.response.report.as_ref()?;
+            let of_turn = said.get(t.prompt.id.as_str());
+            let points = report
+                .points
+                .iter()
+                .map(|point| {
+                    let stands = of_turn.and_then(|of_turn| of_turn.get(point.id.as_str()));
+                    PointView {
+                        point: point.clone(),
+                        use_: stands.map(|said| said.use_.clone()).unwrap_or_default(),
+                        note: stands.map(|said| said.note.clone()).unwrap_or_default(),
+                    }
+                })
+                .collect();
+            Some(ReportView { verdict: report.verdict.clone(), points, rest: readable(&report.rest), counts: queskat_core::report::Counts::of(report, of_turn) })
+        };
         let mut rows: Vec<TurnRow> = turns(&entries)
             .iter()
             .map(|t| TurnRow {
+                report: report_of(t),
                 id: t.prompt.id.clone(),
                 ts: t.prompt.ts.clone(),
                 category: t.category.clone(),

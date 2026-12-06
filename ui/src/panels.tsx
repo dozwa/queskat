@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import type { AiTextRow, Attached, Conversations, ExternalUse, LogView, NewAttachment, PartyView, ThreadMessage, TurnRow, Use } from './api'
+import type { AiTextRow, Attached, Conversations, ExternalUse, FormChoice, LogView, NewAttachment, PartyView, PointUse, Report, ReportPoint, ThreadMessage, TurnRow, Use } from './api'
 import { Dialog } from './dialogs'
 import { Sprite } from './experts'
 import type { Live } from './App'
@@ -187,6 +187,112 @@ function Answer({ text, onJump, marks, answering }: { text: string; onJump(line:
   )
 }
 
+const POINT_USES: PointUse[] = ['adopted', 'adapted', 'rejected']
+
+/** What the author says became of points of a report; 'open' takes an earlier word back. */
+type OnPoints = (turn: string, points: string[], use: PointUse | 'open', note: string) => void
+
+/** One point of a report as a card: what it is, where, what was found, and what became of it. */
+function PointCard({ point, n, onJump, onSay }: { point: ReportPoint; n: number; onJump(line: number): void; onSay?: (use: PointUse | 'open', note: string) => void }) {
+  const [note, setNote] = useState(point.note)
+  const [isChanging, setChanging] = useState(false)
+  const kind = m.panels.pointKind[point.kind]
+  return (
+    <li className={['point', point.kind, point.weight ?? '', point.use === '' ? 'open' : 'said'].filter(Boolean).join(' ')}>
+      <p className="head">
+        <span className="kind">{kind}</span>
+        {point.weight !== undefined && <span className={`weight ${point.weight}`}>{m.panels.pointWeight[point.weight]}</span>}
+        {point.line > 0 && <button className="link" onClick={() => onJump(point.line)}>{m.panels.pointLines(point.line, point.to ?? 0)}</button>}
+        {point.line === 0 && (point.quote ?? '') !== '' && <span className="quote">{m.panels.quoted(point.quote ?? '')}</span>}
+      </p>
+      <Answer text={point.finding} onJump={onJump} />
+      {(point.why ?? '') !== '' && <Answer text={`**${m.panels.pointWhy}:** ${point.why}`} onJump={onJump} />}
+      {(point.hint ?? '') !== '' && <Answer text={`**${m.panels.pointHint}:** ${point.hint}`} onJump={onJump} />}
+      {onSay !== undefined && point.use !== '' && !isChanging && (
+        <p className="classified">
+          {m.panels.pointUse[point.use].button}
+          {point.note !== '' && <span className="muted"> · {m.panels.quoted(point.note)}</span>}{' '}
+          <button className="link" aria-label={m.panels.changePointOf(n)} onClick={() => setChanging(true)}>{m.panels.changeChoice}</button>
+        </p>
+      )}
+      {onSay !== undefined && (point.use === '' || isChanging) && (
+        <div className="classify">
+          <div className="row" role="group" aria-label={m.panels.whatBecameOf(kind, n)}>
+            {POINT_USES.map(use => (
+              <button key={use} title={m.panels.pointUse[use].meaning} onClick={() => (setChanging(false), onSay(use, note))}>
+                {m.panels.pointUse[use].button}
+              </button>
+            ))}
+            {isChanging && <button className="link" onClick={() => (setChanging(false), onSay('open', ''))}>{m.panels.pointOpenAgain}</button>}
+            {isChanging && <button className="link" onClick={() => setChanging(false)}>{m.panels.keepChoice}</button>}
+          </div>
+          <input aria-label={m.panels.commentOnPoint(n)} placeholder={m.panels.commentPlaceholder} value={note} onChange={e => setNote(e.target.value)} />
+        </div>
+      )}
+    </li>
+  )
+}
+
+/**
+ * An answer that is a report: its verdict, then its points as cards, problems first. The author says of each point
+ * what became of it; what they did with the answer as a whole follows from that and is not asked for again.
+ */
+export function ReportCards({ turn, report, onJump, onPoints }: { turn: string; report: Report; onJump(line: number): void; onPoints?: OnPoints }) {
+  const open = report.points.filter(point => point.kind === 'problem' && point.use === '').map(point => point.id)
+  return (
+    <section className="report" aria-label={m.panels.report}>
+      {report.verdict !== '' && <p className="verdict">{report.verdict}</p>}
+      {report.points.length === 0 ? (
+        <p className="muted">{m.panels.reportEmpty}</p>
+      ) : (
+        <ol className="points">
+          {report.points.map((point, n) => (
+            <PointCard key={point.id + point.use + point.note} point={point} n={n + 1} onJump={onJump} onSay={onPoints === undefined ? undefined : (use, note) => onPoints(turn, [point.id], use, note)} />
+          ))}
+        </ol>
+      )}
+      {report.rest !== '' && <Answer text={report.rest} onJump={onJump} />}
+      {report.points.length > 0 && (
+        <p className="report-sum muted" role="status">
+          {m.panels.reportSum(report.counts)}{' '}
+          {open.length === 0 ? m.panels.reportSettled : m.panels.reportOpen(open.length)}{' '}
+          {onPoints !== undefined && open.length > 1 && <button className="link" onClick={() => onPoints(turn, open, 'rejected', '')}>{m.panels.restNotTakenUp}</button>}
+        </p>
+      )}
+    </section>
+  )
+}
+
+const EXTENTS = ['few', 'several', 'all'] as const
+const THRESHOLDS = ['major', 'medium', 'all'] as const
+const DETAILS = ['finding', 'why', 'hint'] as const
+
+/** The form of the report for the question being asked: what is not chosen here is as the settings say. */
+function FormOfReport({ form, onChange }: { form: FormChoice; onChange(form: FormChoice): void }) {
+  const words = m.shared.report
+  const chosen = [form.extent && words.extent[form.extent], form.threshold && words.threshold[form.threshold], form.detail && words.detail[form.detail]].filter(Boolean)
+  const pick = <K extends keyof FormChoice>(key: K, values: readonly NonNullable<FormChoice[K]>[]) => (
+    <label>
+      {words[key].name}
+      <select value={form[key] ?? ''} onChange={e => onChange({ ...form, [key]: e.target.value === '' ? undefined : e.target.value })}>
+        <option value="">{m.panels.formAsSet}</option>
+        {values.map(value => (
+          <option key={value} value={value}>{(words[key] as Record<string, string>)[value]}</option>
+        ))}
+      </select>
+    </label>
+  )
+  return (
+    <details className="form-of-report">
+      <summary>{m.panels.formOfReport}{chosen.length > 0 ? `: ${chosen.join(' · ')}` : ''}</summary>
+      {pick('extent', EXTENTS)}
+      {pick('threshold', THRESHOLDS)}
+      {pick('detail', DETAILS)}
+      <small className="muted">{m.panels.formHint}</small>
+    </details>
+  )
+}
+
 /** The four choices under an AI input, or the choice the author made. */
 export function Classify({ turn, onAnnotate }: { turn: Pick<TurnRow, 'id' | 'use' | 'note'>; onAnnotate(id: string, use: Use, note: string): void }) {
   const [note, setNote] = useState(turn.note)
@@ -225,8 +331,10 @@ type AskProps = {
   /** Said above the question field: an untested model, a model without tools. */
   notice: string
   party: PartyView | null
-  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string): void
+  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice): void
   onAnnotate(id: string, use: Use, note: string): void
+  /** What became of points of a report. */
+  onPoints: OnPoints
   /** The hints ticked off as done, by answer, and what a tick does. */
   marks: Record<string, number[]>
   onMark(id: string, done: number[]): void
@@ -252,7 +360,7 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
   { id: 'consistency', get label() { return m.panels.consistency }, get hint() { return m.panels.consistencyHint }, get request() { return m.panels.consistencyRequest } },
 ]
 
-export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
+export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
   const [text, setText] = useState('')
   /** The ready-made request that was clicked with nothing typed, though it needs something to go on. */
   const [needs, setNeeds] = useState('')
@@ -261,6 +369,8 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
   const last = thread[thread.length - 1]
   const isReply = thread.length > 0
   const [asked, setAsked] = useState('')
+  /** What the author set of the report's form for the questions asked here; nothing set is as the settings say. */
+  const [form, setForm] = useState<FormChoice>({})
   const expertOf = (id: string) => party?.experts.find(e => e.id === id)
   // a reply goes to whoever spoke last in the thread
   const inThread = [...thread].reverse().find(message => message.role === 'ai')?.persona ?? ''
@@ -275,7 +385,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
   const send = () => {
     const question = text.trim()
     if (question === '' || live !== null) return
-    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to)
+    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to, undefined, isReply ? undefined : form)
     setText('')
   }
 
@@ -285,7 +395,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
     if (live !== null) return
     // nothing to ask with: the reason is said at the field, not left to a greyed button's tooltip
     if (typed === '' && action.request === '') return setNeeds(action.id)
-    onAsk(typed === '' ? action.request : typed, null, null, action.id)
+    onAsk(typed === '' ? action.request : typed, null, null, action.id, form)
     setText('')
   }
 
@@ -309,8 +419,14 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
                 {message.role === 'author' ? m.panels.you : message.persona === '' ? m.panels.assistant : (expertOf(message.persona)?.name ?? message.who)} <span className="muted">{when(message.ts)}</span>
                 {isAnswer && turn?.isAiText && <span className="flag" title={m.panels.aiTextInAnswer}>{m.panels.aiText}</span>}
               </h3>
-              {isAnswer ? <Answer text={message.text} onJump={onJump} marks={turn === undefined ? undefined : { done: marks[message.id] ?? [], onChange: done => onMark(message.id, done) }} answering={turn === undefined ? undefined : { name: message.persona === '' ? m.panels.everyExpert : (expertOf(message.persona)?.name ?? message.who), onAnswer: (question, answer) => onAnswerQuestion(message.persona, question, answer) }} /> : <p className="said">{message.text}</p>}
-              {isAnswer && turn !== undefined && <Classify key={turn.id + turn.use} turn={turn} onAnnotate={onAnnotate} />}
+              {isAnswer && turn?.report != null ? (
+                <ReportCards turn={turn.id} report={turn.report} onJump={onJump} onPoints={onPoints} />
+              ) : isAnswer ? (
+                <Answer text={message.text} onJump={onJump} marks={turn === undefined ? undefined : { done: marks[message.id] ?? [], onChange: done => onMark(message.id, done) }} answering={turn === undefined ? undefined : { name: message.persona === '' ? m.panels.everyExpert : (expertOf(message.persona)?.name ?? message.who), onAnswer: (question, answer) => onAnswerQuestion(message.persona, question, answer) }} />
+              ) : (
+                <p className="said">{message.text}</p>
+              )}
+              {isAnswer && turn !== undefined && turn.report == null && <Classify key={turn.id + turn.use} turn={turn} onAnnotate={onAnnotate} />}
             </article>
           )
         })}
@@ -363,6 +479,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, onAsk, o
               ))}
             </div>
           )}
+          {!isReply && <FormOfReport form={form} onChange={setForm} />}
           {needs !== '' && <p className="hint" role="status">{m.panels.needsText(ACTIONS.find(action => action.id === needs)?.label ?? '')}</p>}
           <div className="row">
             <button className="primary" type="submit" disabled={live !== null || text.trim() === ''}>
@@ -625,7 +742,7 @@ export function LogPanel({ log, onOpen, onJump, onComment, chats, onExternal, on
           <li key={turn.id}>
             <button className="turn" onClick={() => onOpen(turn.id)}>
               <span className="top">
-                <span className={turn.isOpen ? 'use open' : 'use'}>{turn.use === '' ? (turn.isOpen ? m.panels.toClassify : m.panels.noChoiceNeeded) : USE_LABELS[turn.use].button}</span>
+                <span className={turn.isOpen ? 'use open' : 'use'}>{turn.use === '' ? (turn.isOpen ? (turn.report != null ? m.panels.problemsOpen(turn.report.points.filter(point => point.kind === 'problem' && point.use === '').length) : m.panels.toClassify) : m.panels.noChoiceNeeded) : USE_LABELS[turn.use].button}</span>
                 {turn.isAiText && <span className="flag">{m.panels.aiText}</span>}
                 {turn.who !== '' && <span className="by">{turn.who}</span>}
                 <span className="muted">{when(turn.ts)}</span>

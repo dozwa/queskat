@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar } from './api'
+import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
@@ -600,7 +600,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string) => {
+  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice) => {
     if (editor.current === null || live !== null) return
     setError('')
     setTab('ask')
@@ -615,7 +615,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         return now
       })
     try {
-      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), documentText: editor.current.getText() }, onEvent)
+      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), documentText: editor.current.getText() }, onEvent)
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
@@ -663,6 +663,16 @@ export function App({ api, makeEditor = createEditor }: Props) {
       await api.setHintMarks(id, done)
     } catch (e) {
       setMarks(before)
+      fail(e)
+    }
+  }
+
+  /** What became of points of a report: the log has it, and what the author did with the answer follows. */
+  const sayOfPoints = async (turn: string, points: string[], use: PointUse | 'open', note: string) => {
+    try {
+      await api.setPoints(turn, points, use, note)
+      await refreshLog()
+    } catch (e) {
       fail(e)
     }
   }
@@ -1153,7 +1163,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}

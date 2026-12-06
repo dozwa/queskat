@@ -133,6 +133,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     session.set_pace(saved.pace());
                     session.set_languages(saved.languages());
+                    session.set_report_form(saved.report_form());
                     session.set_kept_states(saved.states_to_keep());
                 }
                 *self.preferences.lock().unwrap() = saved.clone();
@@ -228,6 +229,10 @@ impl Bridge {
                 self.session()?.set_hint_marks(&text("turn"), &done).map(|_| Value::Null)
             }
             "annotate" => self.session()?.annotate(&text("reference"), &text("use"), &text("note")).map(|_| Value::Null),
+            "set_points" => {
+                let points: Vec<String> = serde_json::from_value(args["points"].clone()).unwrap_or_default();
+                self.session()?.set_points(&text("turn"), &points, &text("use"), &text("note")).map(|_| Value::Null)
+            }
             "party" => Ok(json!(self.session()?.party_view())),
             "project" => Ok(json!(self.session()?.project_view())),
             "link_file" => {
@@ -388,6 +393,7 @@ impl Bridge {
                 model: settings.model,
                 persona: input["persona"].as_str().map(String::from),
                 command: input["persona"].as_str().map(|_| "ask".to_string()).or_else(|| input["command"].as_str().map(String::from)),
+                form: serde_json::from_value(input["form"].clone()).unwrap_or_default(),
             };
             let mut events = stream.try_clone().map_err(|e| e.to_string())?;
             runtime.block_on(session.ask(backend.as_ref(), ask, &mut |event| {

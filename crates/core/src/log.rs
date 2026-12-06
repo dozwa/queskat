@@ -151,9 +151,10 @@ impl Log {
     }
 
     /// The entries that hold for the text as it is now, oldest month first: what every count, list
-    /// and disclosure is made from (see `in_force`).
+    /// and disclosure is made from (see `in_force`). After them stands what follows from the points
+    /// of a report: what the author did with the answer as a whole (`report::settled`).
     pub fn read(&self) -> io::Result<Vec<LogEntry>> {
-        self.read_all().map(in_force)
+        self.read_all().map(in_force).map(crate::report::settled)
     }
 
     /// Every entry in the files, oldest month first, with those a setting back has set aside.

@@ -174,6 +174,10 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
   and follows a document through the files it takes in (`latex::whole`: the main file and its
   `\input`s, looked for from the main file's folder as LaTeX does).
   `count_words` is the plugin's count and stays as it is; the window's count is `count_text_words`.
+  `report.rs` is the form of an expert's answer: the rules the model is told, the reader of the
+  points, and what the author said of each. The log keeps the points with the answer and one
+  `point` entry per word on a point; the annotation of the whole answer is never written but
+  follows on reading (`report::settled` in `Log::read`).
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
 - `crates/app`: one open document, as the window uses it; the export through pandoc. `build.rs`

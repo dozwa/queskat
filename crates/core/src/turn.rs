@@ -34,6 +34,8 @@ pub struct Workspace {
     pub language: String,
     /// What the author said about languages in the editor's settings; it can change while the document is open.
     pub languages: RwLock<Languages>,
+    /// The form of a report as the settings have it, for this document; it can change while the document is open.
+    pub form: RwLock<crate::report::Form>,
     /// The author's word that the answer under way is to end.
     pub stop: Halt,
 }
@@ -134,7 +136,7 @@ impl Workspace {
         }
         let log = Log::new(host.clone(), sidecar.log_dir(), sidecar.rewrites_dir());
         let language = sidecar.info(host.as_ref()).map_or("en".to_string(), |info| info.language);
-        Workspace { session: host.new_id(), host, sidecar, log, editor: editor.to_string(), language, languages: RwLock::default(), stop: Halt::default() }
+        Workspace { session: host.new_id(), host, sidecar, log, editor: editor.to_string(), language, languages: RwLock::default(), form: RwLock::default(), stop: Halt::default() }
     }
 
     /// The manuscript's language: what the author said, else what the sidecar has.
@@ -168,6 +170,8 @@ pub struct Ask {
     /// The document as the editor holds it now.
     pub document_text: String,
     pub model: String,
+    /// What the author set of a report's form for this one question; the rest is as the settings say.
+    pub form: crate::report::FormChoice,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -324,6 +328,16 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     contract.push_str(&knowledge.section);
     if let Some(action) = action {
         contract = format!("{contract}\n\n# What the author asked for: {}\n\n{}", action.label, action.instructions);
+    }
+    // a first answer of an expert, and of the assistant where it was asked for feedback, is a report of single points;
+    // a reply in a conversation is not
+    let is_report = ask.reply_to.is_none() && (expert.is_some() || action.is_some_and(|action| action.reports));
+    if is_report {
+        let form = workspace.form.read().unwrap().with(ask.form);
+        let writer = if expert.is_some() { crate::report::Writer::Expert } else { crate::report::Writer::Assistant };
+        contract.push_str(&format!("\n\n{}", crate::report::rules(form, writer)));
+    } else if expert.is_some() {
+        contract.push_str(&format!("\n\n{}", crate::report::REPLY_RULES));
     }
     // the author's choice of the answers' language replaces the rules that leave it open, and is said again at the very end
     let mut closing = String::new();
@@ -495,6 +509,8 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
         personas: expert.iter().map(|e| e.id.clone()).collect(),
         tools_used: tools_used.clone(),
         ai_text_flag,
+        // an answer that does not keep to the form stays the text it is
+        report: if is_report { crate::report::parse(&text).filter(|report| !report.points.is_empty() || cut_off.is_none()) } else { None },
         answer: text.clone(),
         ..Default::default()
     }))?;

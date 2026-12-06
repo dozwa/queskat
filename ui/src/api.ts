@@ -110,7 +110,38 @@ export type TurnRow = {
   /** the expert who answered: id and name; '' for the assistant itself */
   persona: string
   who: string
+  /** The answer as a report of single points, where it is one; `use` then follows from the points. */
+  report: Report | null
 }
+
+/** What the author says became of a point of a report: taken up, solved another way, not taken up. */
+export type PointUse = 'adopted' | 'adapted' | 'rejected'
+/** One point of a report: a problem with its weight, or an observation. */
+export type ReportPoint = {
+  id: string
+  kind: 'problem' | 'observation'
+  weight?: 'major' | 'medium' | 'minor'
+  /** The line it is about, and the last one where it is about several; 0 when it names none. */
+  line: number
+  to?: number
+  /** The words of the document it is about, where it names no line. */
+  quote?: string
+  finding: string
+  why?: string
+  hint?: string
+  /** '' while the author has not said what became of it */
+  use: PointUse | ''
+  note: string
+}
+export type Report = {
+  verdict: string
+  points: ReportPoint[]
+  /** What the answer said besides the verdict and the points. */
+  rest: string
+  counts: { problems: number; observations: number; adopted: number; adapted: number; rejected: number; open: number }
+}
+/** What is set of a report's form for one question; what is absent is as the settings say. */
+export type FormChoice = { extent?: Preferences['reportExtent']; threshold?: Preferences['reportThreshold']; detail?: Preferences['reportDetail'] }
 
 export type Expert = {
   id: string
@@ -132,7 +163,7 @@ export type Expert = {
 /** A file of the author's that the AI is given as background knowledge. `personas` empty: for everyone. */
 export type LinkedFile = { path: string; name: string; personas: string[]; isMissing: boolean; chars: number; isCut: boolean; isConverted: boolean }
 /** What a project sets differently from the general settings; what is absent is as there. */
-export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour'>> & { /** The document's own provider and model. */ ai?: Settings }
+export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'reportExtent' | 'reportThreshold' | 'reportDetail' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour'>> & { /** The document's own provider and model. */ ai?: Settings }
 export type ProjectView = { files: LinkedFile[]; overrides: ProjectOverrides; folder: string }
 
 export type PartyView = { experts: Expert[]; everyone: string; sharedPalette: Record<string, string> }
@@ -621,7 +652,7 @@ export const api = {
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
-  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string }, onEvent: (event: AskEvent) => void) => {
+  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice }, onEvent: (event: AskEvent) => void) => {
     const channel = new Channel<AskEvent>()
     channel.onmessage = onEvent
     return invoke<AskResult>('ask', { input, onEvent: channel })
@@ -629,6 +660,8 @@ export const api = {
   logView: (documentText: string) => invoke<LogView>('log_view', { documentText }),
   thread: (id: string) => invoke<ThreadMessage[]>('thread', { id }),
   annotate: (reference: string, use: Use, note: string) => invoke<void>('annotate', { reference, use, note }),
+  /** What became of points of a report; 'open' takes an earlier word back. */
+  setPoints: (turn: string, points: string[], use: PointUse | 'open', note: string) => invoke<void>('set_points', { turn, points, use, note }),
   /** The hints marked as done, by answer: each by its place among the answer's list items and table rows, from 0. */
   savedStates: () => invoke<SavedState[]>('saved_states'),
   savedState: (id: string) => invoke<string>('saved_state', { id }),

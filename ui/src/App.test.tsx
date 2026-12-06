@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions } from './api'
+import type { LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -68,7 +68,13 @@ async function documentOpened(name = 'thesis.md') {
   await screen.findByLabelText('Document')
 }
 
-function standIn(options: { /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+/** A report as the log view gives it: the points as they stand, counted. */
+function reportOf(points: ReportPoint[]): Report {
+  const count = (use: string) => points.filter(point => point.use === use).length
+  return { verdict: 'The argument holds, the evidence does not.', points, rest: '', counts: { problems: points.filter(point => point.kind === 'problem').length, observations: points.filter(point => point.kind === 'observation').length, adopted: count('adopted'), adapted: count('adapted'), rejected: count('rejected'), open: count('') } }
+}
+
+function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -79,7 +85,7 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string }[]; annotated: [string, Use, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -404,7 +410,7 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
     liveReview: async (documentText): Promise<LiveOutcome> => {
       calls.reviewed.push(documentText)
       if (options.review !== undefined) return options.review
-      turns.push({ id: `t${turns.length + 1}`, ts: '2026-11-23T10:06:00.000Z', category: 'feedback', asked: 'Live review (reviewer-2) of thesis.md l.4–4', answer: 'reviewer-2 l.4: Why should a reader believe this?', excerpt: 'reviewer-2 l.4: Why should a reader believe this?', model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: [], use: '', note: '', isOpen: true, isAiText: false, replyTo: null, persona: 'reviewer-2', who: 'Reviewer #2' })
+      turns.push({ id: `t${turns.length + 1}`, ts: '2026-11-23T10:06:00.000Z', category: 'feedback', asked: 'Live review (reviewer-2) of thesis.md l.4–4', answer: 'reviewer-2 l.4: Why should a reader believe this?', excerpt: 'reviewer-2 l.4: Why should a reader believe this?', model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: [], use: '', note: '', isOpen: true, isAiText: false, replyTo: null, persona: 'reviewer-2', who: 'Reviewer #2', report: null })
       watch.hints.unshift({ turn: `t${turns.length}`, persona: 'reviewer-2', who: 'Reviewer #2', line: 4, text: 'Why should a reader believe this?', ts: '2026-11-23T10:06:00.000Z' })
       return { kind: 'reviewed', hints: 1, ts: '2026-11-23T10:06:00.000Z' }
     },
@@ -537,11 +543,11 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
         onEvent({ kind: 'text', text: answer })
         await new Promise<void>(stopped => (release = stopped))
         answer += '\n\n[The answer is incomplete: The author stopped it.]'
-        turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: [], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: '' })
+        turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: [], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: '', report: null })
         return { id, answer, isAiText: false, refused: 0, cutOff: 'The author stopped it.', withoutTools: false }
       }
       onEvent({ kind: 'text', text: answer })
-      turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: ['read_document'], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: experts.find(e => e.id === input.persona)?.name ?? '' })
+      turns.push({ id, ts: '2026-11-23T10:00:00Z', category: 'general', asked: input.text, answer, excerpt: answer, model: 'claude-opus-5-5', provider: 'Anthropic', toolsUsed: ['read_document'], use: '', note: '', isOpen: true, isAiText: false, replyTo: input.replyTo, persona: input.persona ?? '', who: experts.find(e => e.id === input.persona)?.name ?? '', report: options.report === undefined || input.replyTo !== null ? null : reportOf(options.report) })
       return { id, answer, isAiText: false, refused: 0, cutOff: null, withoutTools: options.withoutTools ?? false }
     },
     logView: async text => view(text),
@@ -553,6 +559,18 @@ function standIn(options: { /** The repository the document lies in. */ git?: Pa
         if (turn.id === id) break
       }
       return out
+    },
+    setPoints: async (turn, points, use, note) => {
+      calls.points.push([turn, points, use, note])
+      const row = turns.find(t => t.id === turn)
+      if (row?.report == null) throw `The answer ${turn} is no report with points.`
+      const said = row.report.points.map(point => (points.includes(point.id) ? { ...point, use: use === 'open' ? ('' as const) : use, note: use === 'open' ? '' : note } : point))
+      row.report = reportOf(said)
+      // what the author did with the answer follows from its points: open while a problem is
+      const uses = said.filter(point => point.use !== '').map(point => point.use)
+      const isOpen = said.some(point => point.kind === 'problem' && point.use === '')
+      row.isOpen = isOpen
+      row.use = isOpen ? '' : uses.length === 0 ? 'info' : uses.every(u => u === 'adopted') ? 'adopted' : uses.every(u => u === 'rejected') ? 'rejected' : 'adapted'
     },
     annotate: async (reference, use, note) => {
       calls.annotated.push([reference, use, note])
@@ -3784,4 +3802,89 @@ test('a repository in the middle of something is left alone in words, and build 
   await user.click(dialog.getByRole('button', { name: 'Take them out of the versioning' }))
   await dialog.findByText(/The build files are out of the versioning/)
   expect(calls.git).toEqual(['untrack paper.aux paper.pdf'])
+})
+
+const POINTS: ReportPoint[] = [
+  { id: 'p1', kind: 'problem', weight: 'major', line: 3, to: 4, finding: 'The number has no source.', why: 'A reader cannot check it.', hint: 'Every number needs its source.', use: '', note: '' },
+  { id: 'p2', kind: 'problem', weight: 'minor', line: 0, quote: 'in recent years', finding: 'The time is not said.', use: '', note: '' },
+  { id: 'p3', kind: 'observation', line: 5, finding: 'The term changes.', use: '', note: '' },
+]
+
+test('an expert answers with a report of single points, and what became of the answer follows from what the author says of each', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ report: POINTS })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.selectOptions(screen.getByLabelText('Who to ask'), 'reviewer-2')
+  await user.type(screen.getByLabelText('Ask the AI'), 'Please review.')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+
+  // the verdict, then the points as cards: what each is, how much it weighs, where it is
+  const report = within(await screen.findByRole('region', { name: 'Report' }))
+  expect(report.getByText('The argument holds, the evidence does not.')).toBeTruthy()
+  const cards = report.getAllByRole('listitem')
+  expect(cards.map(card => within(card).getByText(/^(Problem|Observation)$/).textContent)).toEqual(['Problem', 'Problem', 'Observation'])
+  expect(within(cards[0]!).getByText('major')).toBeTruthy()
+  expect(within(cards[0]!).getByRole('button', { name: 'lines 3–4' })).toBeTruthy()
+  expect(within(cards[0]!).getByText('Why:')).toBeTruthy()
+  expect(within(cards[1]!).getByText('“in recent years”')).toBeTruthy()
+  // the answer as a whole is not classified by hand: nothing asks for it
+  expect(screen.queryByText(/What did you do with this/)).toBeNull()
+  expect(report.getByRole('status').textContent).toMatch(/2 problems, 1 observation\. Say what became of the 2 open problems/)
+
+  // a point is taken up, with a comment
+  await user.type(within(cards[0]!).getByLabelText('Comment on point 1'), 'Cited Smith 2020.')
+  await user.click(within(cards[0]!).getByRole('button', { name: '✓ taken up' }))
+  await waitFor(() => expect(calls.points).toEqual([['t1', ['p1'], 'adopted', 'Cited Smith 2020.']]))
+  await waitFor(() => expect(within(screen.getByRole('region', { name: 'Report' })).getByText(/“Cited Smith 2020.”/)).toBeTruthy())
+  // the log waits for the one problem that is open, not for a choice on the whole
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  expect(screen.getByText('• 1 problem open')).toBeTruthy()
+  await user.click(screen.getByText('Please review.'))
+
+  // the second problem is not taken up: every problem is spoken of, the observation may stay open
+  const again = within(screen.getByRole('region', { name: 'Report' })).getAllByRole('listitem')
+  await user.click(within(again[1]!).getByRole('button', { name: '✗ not taken up' }))
+  await waitFor(() => expect(screen.getByRole('region', { name: 'Report' }).textContent).toMatch(/You have said what became of every problem/))
+  await user.click(screen.getByRole('tab', { name: /Log/ }))
+  expect(screen.getByText('✎ changed')).toBeTruthy()
+  await user.click(screen.getByText('Please review.'))
+
+  // a word on a point can be taken back
+  const last = within(screen.getByRole('region', { name: 'Report' })).getAllByRole('listitem')
+  await user.click(within(last[1]!).getByRole('button', { name: 'Change what became of point 2' }))
+  await user.click(within(last[1]!).getByRole('button', { name: 'open again' }))
+  await waitFor(() => expect(calls.points.at(-1)).toEqual(['t1', ['p2'], 'open', '']))
+
+  // a reply to the report is a conversation: text, classified as before
+  await user.type(screen.getByLabelText('Reply'), 'It is the usual term.')
+  await user.click(screen.getByRole('button', { name: 'Reply' }))
+  await screen.findByText(/What did you do with this/)
+})
+
+test('the form of a report is set for one question where it is asked, and for every question or one document in the settings', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ report: POINTS })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+
+  // with a question: only what is chosen is sent, the rest is as the settings say
+  await user.click(screen.getByText('Form of the report'))
+  await user.selectOptions(screen.getByLabelText('How many points'), 'few')
+  await user.selectOptions(screen.getByLabelText('How much a point says'), 'why')
+  expect(screen.getByText('Form of the report: the 3 that matter most · the finding and why it matters')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Feedback' }))
+  await screen.findByRole('region', { name: 'Report' })
+  expect(calls.asked[0]).toMatchObject({ command: 'feedback', form: { extent: 'few', detail: 'why' } })
+  expect(calls.asked[0]!.form).not.toHaveProperty('threshold')
+
+  // in the settings: for this document alone, and the general settings keep what they had
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(dialog.getByRole('tab', { name: 'Reports' }))
+  await user.click(dialog.getByRole('checkbox', { name: /Only for thesis.md/ }))
+  await user.selectOptions(dialog.getByLabelText('From which weight on'), 'major')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.project.at(-1)).toEqual(['set', { reportExtent: 'several', reportThreshold: 'major', reportDetail: 'hint' }]))
+  expect(calls.preferences.at(-1)).toMatchObject({ reportThreshold: 'all' })
 })

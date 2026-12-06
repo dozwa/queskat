@@ -7,6 +7,11 @@ export const shared: typeof pattern = {
     rejected: { button: '✗ verworfen', meaning: 'dagegen entschieden' },
     info: { button: 'ℹ nur Information', meaning: 'hat Sie nur informiert' },
   },
+  report: {
+    extent: { name: 'Wie viele Punkte', few: 'die 3 wichtigsten', several: 'bis zu 7', all: 'alles, was auffällt' },
+    threshold: { name: 'Ab welchem Gewicht', major: 'nur schwere Probleme', medium: 'schwere und mittlere Probleme', all: 'auch kleine Probleme und Beobachtungen' },
+    detail: { name: 'Wie viel ein Punkt sagt', finding: 'den Befund', why: 'den Befund und warum er zählt', hint: 'den Befund, warum er zählt, und einen Hinweis' },
+  },
   modelUntested: 'Ungetestetes Modell: Es hält sich womöglich nicht an die Assist-only-Regeln. Alles, was es sagt, wird trotzdem protokolliert, und Ihren Text kann es nicht ändern.',
   modelFailed: 'Dieses Modell hat sich im Test nicht an die Assist-only-Regeln gehalten. Alles, was es sagt, wird trotzdem protokolliert, und Ihren Text kann es nicht ändern.',
   more: 'Mehr',

@@ -18,6 +18,33 @@ export const panels = {
   line: (n: number) => `line ${n}`,
   aiText: 'AI text',
 
+  // an answer that is a report of single points
+  report: 'Report',
+  reportEmpty: 'Nothing to take up.',
+  pointKind: { problem: 'Problem', observation: 'Observation' },
+  pointWeight: { major: 'major', medium: 'medium', minor: 'minor' },
+  pointLines: (line: number, to: number) => (to > line ? `lines ${line}–${to}` : `line ${line}`),
+  pointWhy: 'Why',
+  pointHint: 'Hint',
+  pointUse: {
+    adopted: { button: '✓ taken up', meaning: 'changed as the point says' },
+    adapted: { button: '✎ solved another way', meaning: 'changed in your own way' },
+    rejected: { button: '✗ not taken up', meaning: 'decided against it' },
+  },
+  whatBecameOf: (kind: string, n: number) => `What became of point ${n} (${kind})`,
+  commentOnPoint: (n: number) => `Comment on point ${n}`,
+  changePointOf: (n: number) => `Change what became of point ${n}`,
+  pointOpenAgain: 'open again',
+  reportSum: (counts: { problems: number; observations: number }) =>
+    `${counts.problems} ${counts.problems === 1 ? 'problem' : 'problems'}, ${counts.observations} ${counts.observations === 1 ? 'observation' : 'observations'}.`,
+  reportSettled: 'You have said what became of every problem; your disclosure has it. Observations may stay open.',
+  reportOpen: (n: number) => `Say what became of ${n === 1 ? 'the open problem' : `the ${n} open problems`}: it goes into your disclosure. Observations may stay open.`,
+  restNotTakenUp: 'All open problems: not taken up',
+  problemsOpen: (n: number) => `• ${n} ${n === 1 ? 'problem' : 'problems'} open`,
+  formOfReport: 'Form of the report',
+  formAsSet: 'as in the settings',
+  formHint: 'Holds for the reports of the experts and for Feedback and Consistency, for the questions you ask here. The settings have the form for every question.',
+
   // classifying an AI input
   whatDidYouDo: 'What did you do with this? It goes into your disclosure.',
   commentOnInput: 'Comment on this input',
@@ -25,7 +52,7 @@ export const panels = {
 
   // the ready-made requests
   feedback: 'Feedback',
-  feedbackHint: 'What works, the three biggest problems, one next step. Type a section’s name first to narrow it.',
+  feedbackHint: 'A verdict on the whole and single points, each a problem or an observation. Type a section’s name first to narrow it.',
   feedbackRequest: 'Feedback on the whole document.',
   socratic: 'Socratic',
   socraticHint: 'Questions, one at a time, that help you think a section through. No text.',
@@ -39,7 +66,7 @@ export const panels = {
   explain: 'Explain',
   explainHint: 'Explains a concept, method or theory for your own understanding. Type what you want explained first.',
   consistency: 'Consistency',
-  consistencyHint: 'Terms, abbreviations, citation keys, numbering: a checklist of what does not agree.',
+  consistencyHint: 'Terms, abbreviations, citation keys, numbering: what does not agree, point by point.',
   consistencyRequest: 'Check the whole document for consistency.',
   readyMade: 'Ready-made requests',
 

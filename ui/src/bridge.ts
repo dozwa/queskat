@@ -159,6 +159,7 @@ export const bridgeApi: Api = {
   logView: documentText => call('log_view', { documentText }),
   thread: id => call('thread', { id }),
   annotate: (reference, use, note) => call('annotate', { reference, use, note }),
+  setPoints: (turn, points, use, note) => call('set_points', { turn, points, use, note }),
   savedStates: () => call('saved_states'),
   savedState: id => call('saved_state', { id }),
   restoreState: (id, text) => call('restore_state', { id, text }),

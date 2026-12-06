@@ -78,6 +78,28 @@ pub struct ResponseEntry {
     pub ai_text_flag: bool,
     #[serde(default)]
     pub answer: String,
+    /// The answer read as a report of single points, where it is one (editor logs only): `crate::report`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub report: Option<crate::report::Report>,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+/// What the author said became of one point of a report (editor logs only). The last word on a
+/// point counts; what the author did with the answer as a whole follows from its points.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct PointEntry {
+    /// The turn whose answer is the report.
+    #[serde(rename = "ref")]
+    pub reference: String,
+    /// The point's name in its report: 'p1'.
+    pub point: String,
+    pub ts: String,
+    /// 'adopted' (taken up), 'adapted' (solved another way), 'rejected' (not taken up), or 'open' to take an earlier word back.
+    #[serde(rename = "use")]
+    pub use_: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
 }
@@ -292,6 +314,7 @@ enum Known {
     AiText(AiTextEntry),
     External(ExternalEntry),
     Restore(RestoreEntry),
+    Point(PointEntry),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -303,6 +326,7 @@ pub enum LogEntry {
     AiText(AiTextEntry),
     External(ExternalEntry),
     Restore(RestoreEntry),
+    Point(PointEntry),
     /// An entry of a type this version does not know, or one it knows but cannot read: kept, not used.
     Other(Value),
 }
@@ -321,6 +345,7 @@ impl LogEntry {
             Ok(Known::AiText(e)) => LogEntry::AiText(e),
             Ok(Known::External(e)) => LogEntry::External(e),
             Ok(Known::Restore(e)) => LogEntry::Restore(e),
+            Ok(Known::Point(e)) => LogEntry::Point(e),
             Err(_) => LogEntry::Other(value),
         })
     }
@@ -335,6 +360,7 @@ impl LogEntry {
             LogEntry::AiText(e) => &e.ts,
             LogEntry::External(e) => &e.ts,
             LogEntry::Restore(e) => &e.ts,
+            LogEntry::Point(e) => &e.ts,
             LogEntry::Other(value) => value["ts"].as_str().unwrap_or_default(),
         }
     }
@@ -349,6 +375,7 @@ impl LogEntry {
             LogEntry::AiText(e) => Known::AiText(e.clone()),
             LogEntry::External(e) => Known::External(e.clone()),
             LogEntry::Restore(e) => Known::Restore(e.clone()),
+            LogEntry::Point(e) => Known::Point(e.clone()),
             LogEntry::Other(v) => return v.to_string(),
         };
         serde_json::to_string(&known).expect("a log entry is plain data")

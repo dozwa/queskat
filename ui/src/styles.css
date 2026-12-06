@@ -352,6 +352,28 @@ dialog:has(.syntax) { width: min(44rem, calc(94vw / var(--ui-zoom, 1))); }
 .answer pre { background: var(--page); padding: 9px; border-radius: var(--radius); overflow-x: auto; }
 .answer .address { text-decoration: underline dotted; }
 .answer button.link { color: var(--pencil); text-decoration-color: var(--pencil); }
+/* An answer that is a report: its verdict, then its points as cards, each with what became of it. */
+.report .verdict { font-weight: 550; line-height: 1.5; margin: 0 0 10px; }
+.report .points { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 8px; }
+.report .point { border: 1px solid var(--rule); border-left: 3px solid var(--soft); border-radius: var(--radius); padding: 8px 10px; display: grid; gap: 5px; }
+.report .point.problem.major { border-left-color: var(--red); }
+.report .point.problem.medium { border-left-color: var(--highlight); }
+.report .point.problem.minor { border-left-color: var(--pencil); }
+.report .point.said { border-left-color: var(--rule); }
+.report .point.said > .answer, .report .point.said > .head { color: var(--soft); }
+.report .point .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0; font-size: var(--size-small); }
+.report .point .kind { font-weight: 650; }
+.report .point .weight { border-radius: 999px; padding: 0 7px; background: var(--desk); }
+.report .point .weight.major { background: var(--red-wash); color: var(--red); }
+.report .point .weight.medium { background: var(--marker-wash); color: var(--marker); }
+.report .point .quote { font-style: italic; }
+.report .point .classify, .report .point .classified { margin-top: 3px; }
+.report .report-sum { font-size: var(--size-small); margin: 0; }
+.form-of-report { font-size: var(--size-small); }
+.form-of-report summary { cursor: pointer; color: var(--soft); }
+.form-of-report[open] { display: grid; gap: 6px; }
+.form-of-report label { display: grid; gap: 2px; }
+
 .classify { display: grid; gap: 7px; margin-top: 12px; font-size: var(--size-small); }
 .classify .row { gap: 5px; }
 .classify button { border-radius: 999px; padding: 3px 11px; }

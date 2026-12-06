@@ -651,6 +651,7 @@ fn apply_here(session: &Session, general: &Preferences) {
     let here = session.preferences_here(general);
     session.set_pace(here.pace());
     session.set_languages(here.languages());
+    session.set_report_form(here.report_form());
     session.set_kept_states(general.states_to_keep());
 }
 
@@ -1060,6 +1061,9 @@ struct AskInput {
     command: Option<String>,
     /// The editor's text as it is now, saved or not.
     document_text: String,
+    /// What the author set of a report's form for this one question.
+    #[serde(default)]
+    form: queskat_core::report::FormChoice,
 }
 
 #[derive(Serialize)]
@@ -1097,7 +1101,7 @@ async fn ask(app: tauri::AppHandle, editor: State<'_, Editor>, input: AskInput, 
     );
     let document_text = input.document_text.clone();
     editor.counted.lock().unwrap().request(&settings.backend, &settings.model);
-    let ask = Ask { text: input.text, reply_to: input.reply_to, persona: input.persona, document_text: input.document_text, model: settings.model, command };
+    let ask = Ask { text: input.text, reply_to: input.reply_to, persona: input.persona, document_text: input.document_text, model: settings.model, command, form: input.form };
     let outcome = session
         .ask(backend.as_ref(), ask, &mut |event| {
             let _ = on_event.send(match event {
@@ -1391,6 +1395,12 @@ fn annotate(editor: State<Editor>, reference: String, r#use: String, note: Strin
     editor.session()?.annotate(&reference, &r#use, &note)
 }
 
+/// What became of points of a report, as the author says it.
+#[tauri::command]
+fn set_points(editor: State<Editor>, turn: String, points: Vec<String>, r#use: String, note: String) -> Result<(), String> {
+    editor.session()?.set_points(&turn, &points, &r#use, &note)
+}
+
 /// The document as it was at earlier saves, newest first.
 #[tauri::command]
 fn saved_states(editor: State<Editor>) -> Result<Vec<queskat_app::states::SavedState>, String> {
@@ -1609,6 +1619,7 @@ fn main() {
             log_view,
             thread,
             annotate,
+            set_points,
             saved_states,
             saved_state,
             restore_state,

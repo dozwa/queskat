@@ -183,7 +183,7 @@ function FolderField({ label, folder, unset, onPick, onChange }: { label: string
 }
 
 /** The pages in their order. Their names and what they are about are in the catalogue, under the same name. */
-const SECTIONS = ['ai', 'live', 'look', 'files', 'language', 'shortcuts', 'about'] as const
+const SECTIONS = ['ai', 'live', 'reports', 'look', 'files', 'language', 'shortcuts', 'about'] as const
 type Section = (typeof SECTIONS)[number]
 
 /** The pauses offered for saving by itself, in seconds; 0 for never. */
@@ -208,6 +208,7 @@ type Props = {
 
 const LANGUAGES_OF_A_PROJECT = ['writingLanguage', 'aiLanguage', 'disclosureLanguage'] as const
 const PACE_OF_A_PROJECT = ['livePauseSeconds', 'liveGapSeconds', 'livePerHour'] as const
+const REPORTS_OF_A_PROJECT = ['reportExtent', 'reportThreshold', 'reportDetail'] as const
 
 export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onTour, onUpdate }: Props) {
   const [isLogDeleted, setLogDeleted] = useState(false)
@@ -215,8 +216,8 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
   const [section, setSection] = useState<Section>('ai')
   // what the open project sets for itself is shown as it holds there; the ticks say which pages are the project's own
   const overrides = project?.overrides ?? {}
-  const start: Preferences = { ...settings.preferences, ...Object.fromEntries([...LANGUAGES_OF_A_PROJECT, ...PACE_OF_A_PROJECT].filter(key => overrides[key] != null).map(key => [key, overrides[key]])) }
-  const startOwn = { languages: LANGUAGES_OF_A_PROJECT.some(key => overrides[key] != null), pace: PACE_OF_A_PROJECT.some(key => overrides[key] != null), ai: project !== null && settings.isAiOwn }
+  const start: Preferences = { ...settings.preferences, ...Object.fromEntries([...LANGUAGES_OF_A_PROJECT, ...PACE_OF_A_PROJECT, ...REPORTS_OF_A_PROJECT].filter(key => overrides[key] != null).map(key => [key, overrides[key]])) }
+  const startOwn = { languages: LANGUAGES_OF_A_PROJECT.some(key => overrides[key] != null), pace: PACE_OF_A_PROJECT.some(key => overrides[key] != null), reports: REPORTS_OF_A_PROJECT.some(key => overrides[key] != null), ai: project !== null && settings.isAiOwn }
   const [own, setOwn] = useState(startOwn)
   const [draft, setDraft] = useState<Preferences>(start)
   const [error, setError] = useState('')
@@ -236,7 +237,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
     onClose(saved)
   }
 
-  const isChanged = JSON.stringify(draft) !== JSON.stringify(start) || own.languages !== startOwn.languages || own.pace !== startOwn.pace
+  const isChanged = JSON.stringify(draft) !== JSON.stringify(start) || own.languages !== startOwn.languages || own.pace !== startOwn.pace || own.reports !== startOwn.reports
   // the AI page is the document's own or the general one; it is compared with whichever it shows
   const isAiOwn = project !== null && own.ai
   const isAiChanged = own.ai !== startOwn.ai || ai.differsFrom(isAiOwn ? settings : settings.general)
@@ -255,6 +256,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
         }
         if (project !== null && own.languages) LANGUAGES_OF_A_PROJECT.forEach(keep)
         if (project !== null && own.pace) PACE_OF_A_PROJECT.forEach(keep)
+        if (project !== null && own.reports) REPORTS_OF_A_PROJECT.forEach(keep)
         if (project !== null) await api.setProject(mine)
         if (isChanged) await api.setPreferences(general)
       }
@@ -350,6 +352,41 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 {m.settings.livePerHourHint}
               </NumberField>
               <p className="muted" role="status">{m.settings.liveSum(perHour)}</p>
+            </>
+          )}
+
+          {section === 'reports' && (
+            <>
+              {project !== null && (
+                <label className="check own">
+                  <input type="checkbox" checked={own.reports} onChange={e => setOwn({ ...own, reports: e.target.checked })} /> {m.settings.onlyThisDocument(documentName)}
+                  <small>{m.settings.ownReportsHint}</small>
+                </label>
+              )}
+              <label>
+                {m.shared.report.extent.name}
+                <select value={draft.reportExtent} onChange={e => set('reportExtent', e.target.value as Preferences['reportExtent'])}>
+                  {(['few', 'several', 'all'] as const).map(value => (
+                    <option key={value} value={value}>{m.shared.report.extent[value]}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {m.shared.report.threshold.name}
+                <select value={draft.reportThreshold} onChange={e => set('reportThreshold', e.target.value as Preferences['reportThreshold'])}>
+                  {(['major', 'medium', 'all'] as const).map(value => (
+                    <option key={value} value={value}>{m.shared.report.threshold[value]}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {m.shared.report.detail.name}
+                <select value={draft.reportDetail} onChange={e => set('reportDetail', e.target.value as Preferences['reportDetail'])}>
+                  {(['finding', 'why', 'hint'] as const).map(value => (
+                    <option key={value} value={value}>{m.shared.report.detail[value]}</option>
+                  ))}
+                </select>
+              </label>
             </>
           )}
 
@@ -638,7 +675,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
       </div>
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
-        <button className="link" onClick={() => (setDraft({ ...STANDARD }), setOwn({ ...own, languages: false, pace: false }), setComplaint(''))} disabled={JSON.stringify(draft) === JSON.stringify(STANDARD) && !own.languages && !own.pace} title={m.settings.backToStandardTitle}>{m.settings.backToStandard}</button>
+        <button className="link" onClick={() => (setDraft({ ...STANDARD }), setOwn({ ...own, languages: false, pace: false, reports: false }), setComplaint(''))} disabled={JSON.stringify(draft) === JSON.stringify(STANDARD) && !own.languages && !own.pace && !own.reports} title={m.settings.backToStandardTitle}>{m.settings.backToStandard}</button>
         <span className="spacer" />
         <button onClick={() => close(null)}>{m.settings.cancel}</button>
         <button className="primary" onClick={() => void save()} disabled={!ai.canSave || (!isAiChanged && !isChanged)}>{m.settings.save}</button>

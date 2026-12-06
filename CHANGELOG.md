@@ -84,6 +84,24 @@ to a new heading with its version and date; the release workflow does that (see 
   names the main file to add it to. When a LaTeX document is moved to another folder, its
   pictures are copied along or named from the new place, as with markdown. (#2)
 
+- **An expert answers with a report of single points.** A verdict on the whole in one sentence,
+  then the points as cards: each is a *problem* (major, medium or minor) or an *observation*, with
+  its place in the text, what was found, why it matters and a hint. Problems come first, the
+  weightiest first; a click on the line goes there. The same holds for "Feedback" and
+  "Consistency" in the Ask tab. A reply in a conversation, and Structure, Language, Socratic and
+  Explain, stay text. An answer that does not keep to the form is shown as the text it is.
+
+- **What became of each point is said at the point:** taken up, solved another way, or not taken
+  up, with a comment if wanted; a word can be taken back. What you did with the answer as a whole
+  follows from its points and is no longer asked for: an answer waits while a problem is open,
+  observations may stay open. The log keeps every point and every word on it. The disclosure
+  counts the points by what became of them, and the prompts appendix lists each point with it.
+
+- **The form of a report can be set:** how many points (the 3 that matter most, up to 7, all),
+  from which weight on (major only, major and medium, everything), and how much a point says
+  (the finding; with why; with a hint). For every question in the settings under "Reports", for
+  one document there too, and for a single question under "Form of the report" where it is asked.
+
 - **The editor notices when a document's file is changed outside it.** A sync, a `git pull` or
   another program may write the file while it is open. With nothing unsaved in the window, the
   file's text is loaded again, the cursor stays where it was, and a line says so. With unsaved
@@ -91,6 +109,10 @@ to a new heading with its version and date; the release workflow does that (see 
   saved state), or keep theirs. Until they have chosen nothing is saved, by hand or by itself. (#2)
 
 ##### Changed
+
+- **Experts ask the author no questions.** A report had "Questions for the author", which could
+  be answered into the briefing. Experts now give problems and observations only; questions are
+  the author's to ask. Answers logged before keep their questions and their tick boxes.
 
 - **A save no longer writes over what another program wrote.** Before, a save (also the one that
   happens by itself) replaced the file with the window's text, whatever had happened to the file
