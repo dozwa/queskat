@@ -87,7 +87,8 @@ fn a_chapter_is_read_with_the_bibliography_its_main_file_names() {
     let (session, opened) = Session::open(host.clone(), chapter).unwrap();
     let sources = session.sources_view(&opened.text);
     // found from the main file's folder, not from the chapter's
-    assert_eq!(sources.files.iter().map(|file| (file.path.as_str(), file.entries)).collect::<Vec<_>>(), [("/work/thesis/refs.bib", 1)]);
+    // (on Windows the folder is spelled with backslashes; it is the same file)
+    assert_eq!(sources.files.iter().map(|file| (file.path.replace('\\', "/"), file.entries)).collect::<Vec<_>>(), [("/work/thesis/refs.bib".to_string(), 1)]);
     assert_eq!((sources.cited, sources.missing), (2, vec!["ghost1999".to_string()]));
     assert_eq!(session.search_bibliography("sitting", &opened.text).len(), 1);
 }
