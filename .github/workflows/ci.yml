@@ -48,7 +48,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - name: pandoc and Typst, for the export and the installer
         run: python3 scripts/fetch-tools.py
-      - run: cargo test --workspace
+      # every test runs, also after one has failed: a failure on one system does not hide the next
+      - run: cargo test --workspace --no-fail-fast
         env:
           QUESKAT_NEED_TOOLS: 1
       - name: The dev app is built from a dev version

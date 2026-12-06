@@ -6,11 +6,14 @@ use queskat_core::host::{Host, MemoryHost};
 use queskat_core::words::Format;
 use std::sync::Arc;
 
+mod memory;
+use memory::Memory;
+
 const DOCUMENT: &str = "/work/paper.tex";
 const TEXT: &str = "\\documentclass{article}\n\\title{Walking Breaks}\n\\begin{document}\n\\maketitle\n\n\\section{Method}\n\nWe recruited 48 subjects~\\cite{smith2020,ghost1999}. % \\cite{old}\n\n\\begin{thebibliography}{9}\n\\bibitem{smith2020} J.~Smith, Sitting, 2020.\n\\end{thebibliography}\n\\end{document}\n";
 
-fn opened() -> (Arc<MemoryHost>, Session) {
-    let host = Arc::new(MemoryHost::default());
+fn opened() -> (Arc<Memory>, Session) {
+    let host = Arc::new(Memory(MemoryHost::default()));
     host.write(DOCUMENT, TEXT).unwrap();
     let (session, opened) = Session::open(host.clone(), DOCUMENT).unwrap();
     assert_eq!(opened.format, Format::Latex);
@@ -31,7 +34,7 @@ fn a_tex_file_opens_as_latex_and_is_counted_and_cited_by_its_rules() {
 
 #[test]
 fn a_markdown_file_is_what_it_was() {
-    let host = Arc::new(MemoryHost::default());
+    let host = Arc::new(Memory(MemoryHost::default()));
     host.write("/work/thesis.md", "# Thesis\n\nWe cite @smith2020.\n").unwrap();
     let (session, opened) = Session::open(host.clone(), "/work/thesis.md").unwrap();
     assert_eq!(opened.format, Format::Markdown);
@@ -64,8 +67,8 @@ fn a_new_latex_document_starts_with_what_latex_needs_and_a_markdown_one_empty() 
 
 // ------------------------------------------------------------ a document of several files
 
-fn thesis() -> Arc<MemoryHost> {
-    let host = Arc::new(MemoryHost::default());
+fn thesis() -> Arc<Memory> {
+    let host = Arc::new(Memory(MemoryHost::default()));
     host.write(
         "/work/thesis/main.tex",
         "\\documentclass{book}\n\\title{A Thesis}\n\\begin{document}\n\\maketitle\n\\include{chapters/one}\n\\include{chapters/two}\n\\bibliography{refs}\n\\end{document}\n",
@@ -123,8 +126,10 @@ impl Folder {
         let path = std::env::temp_dir().join(format!("queskat-latex-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
-        // the folder as the system names it: on macOS the temporary folder is behind a link
-        Folder(path.canonicalize().unwrap())
+        // the folder as the system names it: on macOS the temporary folder is behind a link.
+        // On Windows that name begins with `\\?\`, which no file dialog gives: it is taken off
+        let named = path.canonicalize().unwrap().to_string_lossy().into_owned();
+        Folder(std::path::PathBuf::from(named.strip_prefix(r"\\?\").unwrap_or(&named)))
     }
 
     fn path(&self, relative: &str) -> String {

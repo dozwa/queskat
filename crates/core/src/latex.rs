@@ -281,7 +281,9 @@ fn folder_of(path: &str) -> &str {
 /// A way from a folder as a path of its own, with `/` between its parts: `..` goes up.
 fn joined(folder: &str, way: &str) -> String {
     let parts_of = |path: &'_ str| path.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".").map(str::to_string).collect::<Vec<_>>();
-    let mut all = if way.starts_with('/') || way.as_bytes().get(1) == Some(&b':') { Vec::new() } else { parts_of(folder) };
+    let stands_alone = way.starts_with(['/', '\\']) || way.as_bytes().get(1) == Some(&b':');
+    let from = if stands_alone { way } else { folder };
+    let mut all = if stands_alone { Vec::new() } else { parts_of(folder) };
     for part in parts_of(way) {
         if part == ".." {
             all.pop();
@@ -289,7 +291,14 @@ fn joined(folder: &str, way: &str) -> String {
             all.push(part);
         }
     }
-    let lead = if folder.starts_with('/') || way.starts_with('/') { "/" } else { "" };
+    // a path on a server (`\\\\server\\share`) keeps its two leading marks, or it would name a folder of this computer
+    let lead = if from.starts_with("\\\\") || from.starts_with("//") {
+        &from[..2]
+    } else if from.starts_with(['/', '\\']) {
+        "/"
+    } else {
+        ""
+    };
     format!("{lead}{}", all.join("/"))
 }
 
@@ -655,6 +664,17 @@ pub(crate) fn words_in(prose: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_way_is_joined_to_its_folder_however_the_system_writes_paths() {
+        assert_eq!(joined("/work/thesis/chapters", "../main.tex"), "/work/thesis/main.tex");
+        assert_eq!(joined("C:\\work\\thesis", "chapters/one.tex"), "C:/work/thesis/chapters/one.tex");
+        assert_eq!(joined("/work", "C:\\other\\main.tex"), "C:/other/main.tex");
+        assert_eq!(joined("\\work\\thesis\\chapters", "..\\main.tex"), "/work/thesis/main.tex");
+        // a folder on a server stays on the server
+        assert_eq!(joined("\\\\server\\share\\thesis", "chapters/one.tex"), "\\\\server/share/thesis/chapters/one.tex");
+        assert!(is_same("\\\\server\\share\\a.tex", "\\\\server/share/a.tex"));
+    }
 
     #[test]
     fn a_comment_ends_its_line_and_keeps_the_lines_number() {
