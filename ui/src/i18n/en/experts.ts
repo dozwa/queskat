@@ -14,6 +14,8 @@ export const experts = {
   notSaved: 'not saved',
   cannotAskNow: 'Set up the AI first, or wait for the answer in progress',
   askForReview: 'Ask for a review',
+  reviewPart: 'Review a part…',
+  reviewPartTitle: 'Opens the Ask tab with this expert chosen: there you say whether what is selected or which sections are reviewed',
   brief: 'Brief',
   briefed: 'Briefed',
   isInParty: (name: string) => `${name} is in the party`,

@@ -433,6 +433,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const selecting = useRef<number | undefined>(undefined)
   const [selected, setSelected] = useState<Counted | null>(null)
   /** The lines the selection holds, for a review of what is selected. */
+  /** The expert the author wants a part reviewed by, while the Ask tab is open for that choice. */
+  const [partFor, setPartFor] = useState<string | null>(null)
+  // the choice is made once: leaving the Ask tab ends it
+  useEffect(() => {
+    if (tab !== 'ask') setPartFor(null)
+  }, [tab])
   const [selectedLines, setSelectedLines] = useState<[number, number] | null>(null)
   /** The detail behind the count, asked for when its panel is opened. */
   const [figures, setFigures] = useState<Figures | null>(null)
@@ -1166,7 +1172,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}
@@ -1188,6 +1194,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onPrompt={(id, prompt) => void changeParty(() => api.setPrompt(id, prompt))}
               canAsk={(settings?.isReady ?? true) && live === null}
               onReview={id => void ask(m.app.reviewRequest, null, id)}
+              onReviewPart={id => (setThread([]), setPartFor(id), setTab('ask'))}
               onBrief={(key, body) => void changeParty(() => api.setBrief(key, body))}
               onMember={(id, isMember) => void changeParty(() => api.setMember(id, isMember))}
               onAdd={(name, role, looksAt) => changeParty(() => api.addExpert(name, role, looksAt))}

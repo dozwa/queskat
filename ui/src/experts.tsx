@@ -160,12 +160,14 @@ type Props = {
   onPrompt(id: string, prompt: string): void
   canAsk: boolean
   onReview(expertId: string): void
+  /** The author wants this expert to review a part of the document: where that is chosen. */
+  onReviewPart(expertId: string): void
   onBrief(key: string, body: string): void
   onMember(id: string, isMember: boolean): void
   onAdd(name: string, role: string, looksAt: string): Promise<boolean>
 }
 
-export function ExpertsPanel({ party, files, canAsk, onReview, onBrief, onMember, onAdd, onLink, onLinkFor, onFileFor, onUnlink, onPrompt }: Props) {
+export function ExpertsPanel({ party, files, canAsk, onReview, onReviewPart, onBrief, onMember, onAdd, onLink, onLinkFor, onFileFor, onUnlink, onPrompt }: Props) {
   /** Whose background files are managed in the dialog: '' for all, an expert's id, null while it is closed. */
   const [managing, setManaging] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
@@ -204,6 +206,7 @@ export function ExpertsPanel({ party, files, canAsk, onReview, onBrief, onMember
               <span className="muted">{expert.role}</span>
               <div className="row">
                 <button onClick={() => onReview(expert.id)} disabled={!canAsk} title={canAsk ? undefined : m.experts.cannotAskNow}>{m.experts.askForReview}</button>
+                <button className="link" onClick={() => onReviewPart(expert.id)} disabled={!canAsk} title={canAsk ? m.experts.reviewPartTitle : m.experts.cannotAskNow}>{m.experts.reviewPart}</button>
                 <button className="link" aria-expanded={open === expert.id} onClick={() => (setOpen(open === expert.id ? null : expert.id), setPrompting(null))}>
                   {expert.brief === '' ? m.experts.brief : m.experts.briefed}
                 </button>

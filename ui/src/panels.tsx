@@ -309,7 +309,7 @@ function partOf(reviewed: Reviewed, selection: [number, number] | null, sections
 }
 
 /** What of the document the experts and the ready-made requests review: all of it, what is selected, or sections by their headings. */
-function PartToReview({ reviewed, onChange, selection, sections, onOpen }: { reviewed: Reviewed; onChange(reviewed: Reviewed): void; selection: [number, number] | null; sections: Section[]; onOpen(): void }) {
+function PartToReview({ reviewed, onChange, selection, sections, onOpen, startsOpen }: { reviewed: Reviewed; onChange(reviewed: Reviewed): void; selection: [number, number] | null; sections: Section[]; onOpen(): void; /** Shown open from the start: the author came to choose a part. */ startsOpen: boolean }) {
   const keys = keysOf(sections)
   const part = partOf(reviewed, selection, sections)
   const lines = (from: number, to: number) => m.shared.lines([[from, to]])
@@ -320,7 +320,7 @@ function PartToReview({ reviewed, onChange, selection, sections, onOpen }: { rev
     </label>
   )
   return (
-    <details className="form-of-report part-to-review" onToggle={e => e.currentTarget.open && onOpen()}>
+    <details className="form-of-report part-to-review" open={startsOpen || undefined} onToggle={e => e.currentTarget.open && onOpen()}>
       <summary>{m.panels.partToReview}: {part === null ? m.panels.partWhole : typeof part === 'string' ? m.panels[part] : m.shared.part(part)}</summary>
       <div role="radiogroup" aria-label={m.panels.partToReview}>
         {kind('whole', m.panels.partWhole)}
@@ -393,6 +393,8 @@ type AskProps = {
   selection: [number, number] | null
   /** The document's sections as they are now. */
   loadSections(): Promise<Section[]>
+  /** The expert a review of a part is to be asked of: the panel opens with them chosen and with the choice of the part open. */
+  partFor: string | null
   onAnnotate(id: string, use: Use, note: string): void
   /** What became of points of a report. */
   onPoints: OnPoints
@@ -421,19 +423,19 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
   { id: 'consistency', get label() { return m.panels.consistency }, get hint() { return m.panels.consistencyHint }, get request() { return m.panels.consistencyRequest } },
 ]
 
-export function AskPanel({ thread, live, turns, isReady, notice, party, selection, loadSections, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
-  const [text, setText] = useState('')
+export function AskPanel({ thread, live, turns, isReady, notice, party, selection, loadSections, partFor, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
+  const [text, setText] = useState(partFor === null ? '' : m.panels.partRequest)
   /** The ready-made request that was clicked with nothing typed, though it needs something to go on. */
   const [needs, setNeeds] = useState('')
   const end = useRef<HTMLDivElement>(null)
   const byId = new Map(turns.map(t => [t.id, t]))
   const last = thread[thread.length - 1]
   const isReply = thread.length > 0
-  const [asked, setAsked] = useState('')
+  const [asked, setAsked] = useState(partFor ?? '')
   /** What the author set of the report's form for the questions asked here; nothing set is as the settings say. */
   const [form, setForm] = useState<FormChoice>({})
   /** What of the document is reviewed, and the sections it can be chosen from. */
-  const [reviewed, setReviewed] = useState<Reviewed>(WHOLE)
+  const [reviewed, setReviewed] = useState<Reviewed>(partFor === null ? WHOLE : { ...WHOLE, kind: selection === null ? 'sections' : 'selection' })
   const [sections, setSections] = useState<Section[]>([])
   const [lacks, setLacks] = useState<'' | 'nothingSelected' | 'nothingTicked'>('')
   const readSections = () => loadSections().then(found => (setSections(found), found), () => sections)
@@ -558,7 +560,7 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, selectio
               ))}
             </div>
           )}
-          {!isReply && <PartToReview reviewed={reviewed} onChange={next => (setReviewed(next), setLacks(''))} selection={selection} sections={sections} onOpen={() => void readSections()} />}
+          {!isReply && <PartToReview reviewed={reviewed} onChange={next => (setReviewed(next), setLacks(''))} selection={selection} sections={sections} onOpen={() => void readSections()} startsOpen={partFor !== null} />}
           {!isReply && <FormOfReport form={form} onChange={setForm} />}
           {lacks !== '' && <p className="hint" role="status">{m.panels[lacks === 'nothingSelected' ? 'partLacksSelection' : 'partLacksSections']}</p>}
           {needs !== '' && <p className="hint" role="status">{m.panels.needsText(ACTIONS.find(action => action.id === needs)?.label ?? '')}</p>}

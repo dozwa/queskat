@@ -42,6 +42,8 @@ export const panels = {
   restNotTakenUp: 'All open problems: not taken up',
   problemsOpen: (n: number) => `• ${n} ${n === 1 ? 'problem' : 'problems'} open`,
   partToReview: 'What is reviewed',
+  /** The question that stands in the field when the author came from an expert to have a part reviewed. */
+  partRequest: 'Please review this part of my document.',
   partWhole: 'the whole document',
   nothingSelected: 'nothing is selected',
   nothingTicked: 'no section is ticked',

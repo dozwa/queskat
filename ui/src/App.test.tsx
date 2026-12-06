@@ -3931,3 +3931,21 @@ test('a review can be asked of what is selected or of sections, alone or with th
   await waitFor(() => expect(calls.asked).toHaveLength(3))
   expect(calls.asked[2]).not.toHaveProperty('part')
 })
+
+test('an expert is asked to review a part from the Experts tab: the Ask tab opens with the expert and the choice of the part', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ report: POINTS, headings: ['Methods'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  act(() => lastEditor.select(0, 8))
+  await user.click(screen.getByRole('tab', { name: /Experts/ }))
+  await user.click(within(screen.getAllByRole('listitem')[0]!).getByRole('button', { name: 'Review a part…' }))
+
+  // what is selected is the part, the expert is chosen, and a question stands ready
+  expect((screen.getByRole('radio', { name: 'what is selected (line 1)' }) as HTMLInputElement).checked).toBe(true)
+  expect((screen.getByLabelText(/Ask /) as HTMLTextAreaElement).value).toBe('Please review this part of my document.')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await waitFor(() => expect(calls.asked).toHaveLength(1))
+  expect(calls.asked[0]!.persona).not.toBeNull()
+  expect(calls.asked[0]).toMatchObject({ part: { ranges: [[1, 1]], sections: [], alone: false } })
+})

@@ -39,6 +39,7 @@ export const panels: typeof pattern = {
   restNotTakenUp: 'Alle offenen Probleme: nicht übernommen',
   problemsOpen: n => `• ${n} ${n === 1 ? 'Problem' : 'Probleme'} offen`,
   partToReview: 'Was geprüft wird',
+  partRequest: 'Bitte prüfen Sie diesen Teil meines Dokuments.',
   partWhole: 'das ganze Dokument',
   nothingSelected: 'nichts ist markiert',
   nothingTicked: 'kein Abschnitt ist angehakt',
