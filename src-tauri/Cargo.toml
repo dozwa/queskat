@@ -1,6 +1,6 @@
 [package]
 name = "queskat"
-description = "A markdown editor with assist-only AI co-writing: every AI input logged, a disclosure at the end"
+description = "An editor for markdown and LaTeX with assist-only AI co-writing: every AI input logged, a disclosure at the end"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
