@@ -70,6 +70,8 @@ fn repos() -> Option<Repos> {
         git(&folder, &["config", "user.name", "A Writer"]);
         git(&folder, &["config", "user.email", "writer@example.org"]);
         git(&folder, &["config", "commit.gpgsign", "false"]);
+        // the files are as the tests write them: git for Windows would otherwise check them out with its own line endings
+        git(&folder, &["config", "core.autocrlf", "false"]);
     }
     let mine = base.join("mine");
     std::fs::write(mine.join("paper.tex"), PAPER).unwrap();
