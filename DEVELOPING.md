@@ -166,6 +166,42 @@ Building and testing are in the README ("Building it yourself"). Beyond that:
       --backend openai-compatible --base-url http://localhost:11434/v1 --model qwen3.5:9b [--record]
   ```
 
+## What a further language needs
+
+The editor has English and German. Nothing is prepared for a third; this is the list of what one
+would touch, written down so that nobody has to find it by search (#67). The four kinds of
+language are set apart in the settings, and each has its own places:
+
+- **The window's own words.** A folder `ui/src/i18n/<language>/` with the same files as `en/`, and
+  one line in `LANGUAGES` in `ui/src/i18n/index.ts`; the compiler names every entry that is
+  missing. Among them is `said.ts`: one sentence for each report the Rust side makes by name
+  (`fixtures/said.json` lists them, `ui/src/said.test.ts` names the ones a language lacks).
+  `Preferences::within_limits` in `crates/app/src/preferences.rs` holds `interface_language` to
+  `system`, `en`, `de` and needs the new word. The menu at the top of the screen is the system's
+  standard one and English in every language.
+- **The language the author writes in.** `writing_language` (the same list in
+  `preferences.rs`, and for a project in `set_overrides` in `crates/app/src/lib.rs`). The spelling
+  check goes by it (`ui/src/editor.ts`), the export tells pandoc (`lang:` in
+  `crates/app/src/export.rs`, which knows `de-DE` and `en-US`), the AI is told which language the
+  document is in (`crates/core/src/contract.rs`), and the plan has a template per language
+  (`crates/core/src/scope.rs`, `is_german`). The window reads it as `'en' | 'de'` in several
+  places (`ui/src/App.tsx`, `ui/src/plan.tsx`).
+- **The language the AI answers in.** `ai_language`, handed to the turn as
+  `queskat_core::turn::Languages`. It is a pair of `Lang`, and `Lang` has two members.
+- **The disclosure.** `queskat_core::disclosure::Lang` (`En`, `De`) and every sentence of
+  `crates/core/src/disclosure.rs` in both. A third language is added under `Profile::Editor`
+  only: the plugin's profile is frozen (see `CLAUDE.md`). The dialog offers the two
+  (`ui/src/dialogs.tsx`).
+
+And besides those: the experts that come with the editor (`crates/core/src/personas.rs`, English
+and German), the terms of use and the privacy statement (`docs/TERMS.md` and its three siblings,
+read by `crates/app/src/terms.rs` and `usage.rs`, which choose by `"de"` or not), the pictures of
+the tour, and the user guide in the wiki.
+
+What stays English whatever the window shows: the AI log and what is kept in it (an answer, the
+reason it was cut off), the technical log, the experts' names in the log and the disclosure, and
+what a program or a provider said itself, which a report passes on as it came.
+
 ## Layout of the code
 
 - `crates/core`: log, guard, stats, disclosure, the turn loop. No window, no network.

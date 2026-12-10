@@ -29,11 +29,15 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
-- **What the app itself reports can be said in the window's language.** An error about a file, a
-  provider or the export was an English sentence made on the Rust side, and a German window showed
-  it as it came. A report now reaches the window with a name and its values, and the window says
-  it in its language; one without a name is shown in English as before. The first reports have
-  names; the rest follow part by part. (#67)
+- **What the app itself reports is said in German in a German window.** An error about a file,
+  a provider, the export, git, a project or an update was an English sentence made on the Rust
+  side, and a German window showed it as it came: an author met English exactly when something
+  went wrong. Some 270 reports now reach the window with a name and their values, and the window
+  says them in its language. What a program or a provider said itself (LaTeX's error, pandoc's
+  last line, the provider's own words) is passed on as it came. Still English: the menu at the top
+  of the screen, the reason a bibliography file or a reference style cannot be used in the
+  Sources tab, and the reason an answer was cut off, which is part of the answer in the log. (#67)
+- `DEVELOPING.md` lists what a further language would need, without adding one. (#67)
 - `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
   25 to 31 January 2027, because they build on what that week decides.
 - `BACKLOG.md` no longer says that the workflow `Updates` never ran: it has, and what is left of

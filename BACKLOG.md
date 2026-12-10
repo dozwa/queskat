@@ -2,11 +2,14 @@
 
 Asked for, not built, in no order. What is planned for which week is in `ROADMAP.md`.
 
-- **German, what is left.** The window is in German, and so are the experts that come with the
-  editor. What the app itself reports is still English: error messages about files, providers and
-  the export. The log and the disclosure keep the experts' English names, so a log reads the same
-  whatever the window was set to. The menu at the top of the screen (File, Edit, View) is the
-  system's standard one and English as well.
+- **German, what is left** (#67). What the app itself reports is said in German now, report by
+  report (`crates/core/src/said.rs`). Three kinds of words are still English in a German window.
+  The menu at the top of the screen (File, Edit, View) is the system's standard one. In the
+  Sources tab, why a bibliography file or a reference style cannot be used, and what a check at
+  Crossref could not do, are parts of sentences made in the core and kept in the check's result.
+  And the reason an answer was cut off is written into the answer as the log keeps it. The log and
+  the disclosure keep the experts' English names, so a log reads the same whatever the window was
+  set to.
 - **Updates, what is left.** The key for updates is set from 0.2.2 on, and an update was
   fetched and installed in a dress rehearsal on a Mac (`scripts/update-rehearsal.sh`). The workflow
   `Updates` has run: the file editors ask at names 0.2.3 with signed files for the three systems.
