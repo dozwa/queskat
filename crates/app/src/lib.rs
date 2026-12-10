@@ -1056,9 +1056,10 @@ impl Session {
         }
         let engine = engine.and_then(|name| export::find_program(name).map(|path| (name.as_str(), path.to_string_lossy().into_owned())));
         if format == FileFormat::Pdf && engine.is_none() && tools.has_pandoc {
-            return Err(
-                "A PDF needs a program that typesets it, and none is installed: a LaTeX distribution (TeX Live, MacTeX, MiKTeX) or Typst. Word export works without.".into()
-            );
+            return Err(said!(
+                "export.no-pdf-program-word-works",
+                "A PDF needs a program that typesets it, and none is installed: a LaTeX distribution (TeX Live, MacTeX, MiKTeX) or Typst. Word export works without."
+            ));
         }
         // what Zotero gave is pandoc's to read for this one export: in a temporary file, so that an export
         // makes no folder for the AI's record beside a document that was never put to the AI
@@ -2232,7 +2233,7 @@ impl Session {
                 said!("log.not-taken-from-old-folder-of", "The AI log of {file} could not be taken over from its .cowriting folder: {why}", file = path.to_string(), why = e)
             })?;
             let log = queskat_core::log::Log::new(self.workspace.host.clone(), sidecar.log_dir(), sidecar.rewrites_dir());
-            entries.extend(log.read().map_err(|e| format!("The AI log of {path} could not be read: {e}"))?);
+            entries.extend(log.read().map_err(|e| said!("log.not-read-of", "The AI log of {file} could not be read: {why}", file = path.to_string(), why = e))?);
             kept.push(sidecar.external_dir());
         }
         entries.sort_by_cached_key(|entry| entry.ts().to_string());

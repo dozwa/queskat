@@ -55,7 +55,7 @@ struct Editor {
 
 impl Editor {
     fn session(&self) -> Result<Arc<Session>, Said> {
-        Ok(self.session.lock().unwrap().clone().ok_or_else(|| "No document is open.".to_string())?)
+        self.session.lock().unwrap().clone().ok_or_else(|| said!("window.no-document", "No document is open."))
     }
 
     /// What the open document is written in; markdown where none is open.
@@ -86,7 +86,7 @@ fn terms_text(language: String) -> &'static str {
 /// The author agreed to the terms. What waited for that goes on: a sign of use they had agreed to earlier.
 #[tauri::command]
 fn terms_agreed(app: tauri::AppHandle) -> Result<(), Said> {
-    let state = state_file(&app).ok_or("The editor has no folder for its settings.")?;
+    let state = state_file(&app).ok_or_else(|| said!("settings.no-folder", "The editor has no folder for its settings."))?;
     queskat_app::terms::agreed(&state, DiskHost.now().get(..10).unwrap_or_default())?;
     note("terms", &format!("agreed to the version of {}", queskat_app::terms::VERSION));
     send_start(&app);
@@ -223,7 +223,7 @@ enum UpdateFound {
 
 /// Asks the server and keeps what it found for the update. The technical log says that the check ran and how it ended, never where it asked.
 async fn look_for_update(app: &tauri::AppHandle) -> Result<UpdateFound, Said> {
-    let server = update_server(app).ok_or("This version does not check for updates.")?;
+    let server = update_server(app).ok_or_else(|| said!("updates.not-checked-here", "This version does not check for updates."))?;
     let found = update_check::check(&server, &app.package_info().version.to_string()).await;
     note(
         "update",
@@ -271,33 +271,46 @@ struct UpdateProgress {
 async fn install_update(app: tauri::AppHandle) -> Result<(), Said> {
     use tauri::Emitter;
     use tauri_plugin_updater::UpdaterExt;
-    let by_hand = format!("The installer is on {}.", update_check::RELEASES);
     if !can_update_itself(&app) {
-        return Err(format!("This copy of the editor cannot update itself. {by_hand}").into());
+        return Err(said!(
+            "updates.cannot-update-itself",
+            "This copy of the editor cannot update itself. The installer is on {releases}.",
+            releases = update_check::RELEASES.to_string()
+        ));
     }
-    let release = app.state::<Editor>().newer.lock().unwrap().clone().ok_or("No newer version is known yet. Check for updates first.")?;
+    let release = app.state::<Editor>().newer.lock().unwrap().clone().ok_or_else(|| said!("updates.none-known", "No newer version is known yet. Check for updates first."))?;
     if !update_check::files_are_ours(&release.answer, trial_server().as_deref()) {
         note("update", "refused: the answer names files outside the project's releases");
-        return Err(format!("The server names files that are not among the project's releases on GitHub, so nothing was fetched. {by_hand}").into());
+        return Err(said!(
+            "updates.files-not-ours",
+            "The server names files that are not among the project's releases on GitHub, so nothing was fetched. The installer is on {releases}.",
+            releases = update_check::RELEASES.to_string()
+        ));
     }
     let failed_hard = || {
         note("update", "update failed: the download broke down");
-        format!("The update stopped before it was installed. {by_hand}")
+        said!("updates.stopped", "The update stopped before it was installed. The installer is on {releases}.", releases = update_check::RELEASES.to_string())
     };
     let failed = |e: tauri_plugin_updater::Error| {
         note("update", &format!("update failed: {e}"));
-        format!("The update could not be installed: {e}. {by_hand}")
+        said!(
+            "updates.not-installed",
+            "The update could not be installed: {why}. The installer is on {releases}.",
+            why = e.to_string(),
+            releases = update_check::RELEASES.to_string()
+        )
     };
     // the updater takes the answer the check got and asks nothing itself, but it is only built with
     // an address to ask at: the check's own (the rehearsal found that it refuses to start without one)
-    let server = update_server(&app).and_then(|server| server.parse::<tauri::Url>().ok()).ok_or("This version does not check for updates.")?;
+    let server =
+        update_server(&app).and_then(|server| server.parse::<tauri::Url>().ok()).ok_or_else(|| said!("updates.not-checked-here", "This version does not check for updates."))?;
     let update = app
         .updater_builder()
         .endpoints(vec![server])
         .and_then(|builder| builder.build())
         .and_then(|updater| updater.restore_update(release.answer.clone()))
         .map_err(failed)?
-        .ok_or("The version found is not newer than this one.")?;
+        .ok_or_else(|| said!("updates.not-newer", "The version found is not newer than this one."))?;
     note("update", "download started");
     // how far the download is, for the dialog: at most ten times a second, and once more when all has come
     let fetched = std::sync::Arc::new(std::sync::Mutex::new(UpdateProgress { done: 0, total: None, is_fetched: false }));
@@ -348,7 +361,7 @@ async fn update_at_start(app: tauri::AppHandle) -> Result<Option<UpdateFound>, S
 #[tauri::command]
 fn skip_update(app: tauri::AppHandle, version: String) -> Result<(), Said> {
     note("update", "a version was skipped");
-    update_check::skip(&state_file(&app).ok_or("The settings folder could not be found.")?, &version);
+    update_check::skip(&state_file(&app).ok_or_else(|| said!("settings.folder-not-found", "The settings folder could not be found."))?, &version);
     Ok(())
 }
 
@@ -406,8 +419,9 @@ fn bring_legacy_settings(app: &tauri::AppHandle) -> Result<(), Said> {
         return Ok(());
     }
     let incoming = new.with_file_name(format!("{}.copy-{}", app.config().identifier, std::process::id()));
-    copy_tree(&old, &incoming).map_err(|e| format!("The settings of {} could not be copied: {e}", old.display()))?;
-    std::fs::rename(&incoming, &new).map_err(|e| format!("The settings could not be put in place at {}: {e}", new.display()))?;
+    copy_tree(&old, &incoming).map_err(|e| said!("settings.not-copied", "The settings of {folder} could not be copied: {why}", folder = old.display().to_string(), why = e))?;
+    std::fs::rename(&incoming, &new)
+        .map_err(|e| said!("settings.not-put-in-place", "The settings could not be put in place at {folder}: {why}", folder = new.display().to_string(), why = e))?;
     for backend in ["anthropic", "openai-compatible"] {
         let kept = keyring::Entry::new(&legacy, backend).ok().and_then(|entry| entry.get_password().ok()).filter(|key| !key.trim().is_empty());
         if let Some(key) = kept {
@@ -575,7 +589,7 @@ fn set_settings(app: tauri::AppHandle, settings: BackendSettings, api_key: Optio
     if let Some(key) = api_key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
         keyring::Entry::new(key_service(), &settings.backend)
             .and_then(|entry| entry.set_password(&key))
-            .map_err(|e| format!("The key could not be put into the system's key store: {e}"))?;
+            .map_err(|e| said!("keys.not-stored", "The key could not be put into the system's key store: {why}", why = e.to_string()))?;
     }
     Ok(())
 }
@@ -584,7 +598,7 @@ fn set_settings(app: tauri::AppHandle, settings: BackendSettings, api_key: Optio
 #[tauri::command]
 fn set_api_key(backend: String, api_key: String) -> Result<(), Said> {
     if !["anthropic", "openai-compatible"].contains(&backend.as_str()) || api_key.trim().is_empty() {
-        return Err("A key needs a provider that takes one.".into());
+        return Err(said!("keys.needs-provider", "A key needs a provider that takes one."));
     }
     keyring::Entry::new(key_service(), &backend)
         .and_then(|entry| entry.set_password(api_key.trim()))
@@ -622,7 +636,7 @@ fn usage_decided(app: &tauri::AppHandle, preferences: &Preferences) {
 #[tauri::command]
 fn usage_answered(app: tauri::AppHandle, ping: bool, figures: bool) -> Result<Preferences, Said> {
     if usage_server().is_none() {
-        return Err("There is nowhere to send usage figures to.".into());
+        return Err(said!("usage.nowhere", "There is nowhere to send usage figures to."));
     }
     let saved = SettingsFile::save_preferences(&settings_file(&app)?, Preferences { usage_ping: ping, usage_figures: figures, ..read_file(&app).preferences })?;
     usage_decided(&app, &saved);
@@ -804,7 +818,8 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
 #[tauri::command]
 fn new_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> Result<Opened, Said> {
     if !std::path::Path::new(&path).exists() {
-        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
+        std::fs::write(&path, queskat_app::new_document_text(&path))
+            .map_err(|e| said!("files.not-created", "{file} could not be created: {why}", file = path.to_string(), why = e))?;
     }
     open_document(app, editor, path)
 }
@@ -828,7 +843,8 @@ fn show(target: &str) -> std::io::Result<()> {
 fn show_settings_folder(app: tauri::AppHandle) -> Result<(), Said> {
     let folder = settings_folder(&app)?;
     std::fs::create_dir_all(&folder).map_err(|e| format!("{} could not be created: {e}", folder.display()))?;
-    Ok(show(&folder.to_string_lossy()).map_err(|e| format!("The folder could not be shown ({e}). It is {}", folder.display()))?)
+    show(&folder.to_string_lossy())
+        .map_err(|e| said!("shown.folder-not-shown", "The folder could not be shown ({why}). It is {folder}", why = e, folder = folder.display().to_string()))
 }
 
 /// Shows one of a few pages in the author's browser: a guide, or a page of the user guide (`guide:<page>`).
@@ -844,9 +860,9 @@ fn open_guide(which: String) -> Result<(), Said> {
         "repository" => queskat_app::feedback::REPOSITORY,
         "coffee" => queskat_app::feedback::COFFEE,
         "releases" => update_check::RELEASES,
-        _ => return Err("There is no such guide.".into()),
+        _ => return Err(said!("guide.none", "There is no such guide.")),
     };
-    Ok(show(url).map_err(|e| format!("The page could not be opened in your browser ({e}). Its address is {url}"))?)
+    show(url).map_err(|e| said!("guide.not-opened", "The page could not be opened in your browser ({why}). Its address is {url}", why = e, url = url.to_string()))
 }
 
 /// Opens a report in the author's browser (a new issue) or mail program, filled in and not sent:
@@ -855,7 +871,13 @@ fn open_guide(which: String) -> Result<(), Said> {
 fn send_feedback(app: tauri::AppHandle, editor: State<Editor>, way: String, title: String, text: String) -> Result<(), Said> {
     let address = queskat_app::feedback::address(&way, &title, &text)?;
     support_answered(app, editor, "feedback".into());
-    Ok(show(&address).map_err(|e| format!("The report could not be opened in your {} ({e}). Copy it instead.", if way == "mail" { "mail program" } else { "browser" }))?)
+    show(&address).map_err(|e| {
+        if way == "mail" {
+            said!("feedback.not-opened-in-mail", "The report could not be opened in your mail program ({why}). Copy it instead.", why = e)
+        } else {
+            said!("feedback.not-opened-in-browser", "The report could not be opened in your browser ({why}). Copy it instead.", why = e)
+        }
+    })
 }
 
 /// What the window saw since it last said so: commands and how they ended, views, its own errors.
@@ -881,9 +903,10 @@ fn clear_diagnostics() -> Result<(), Said> {
 /// and, only when they agreed in the dialog, the text of the document as it is in the window.
 #[tauri::command]
 fn write_report_file(app: tauri::AppHandle, target: String, minutes: u64, document_text: Option<String>) -> Result<(), Said> {
-    let log = DIAGNOSTICS.get().ok_or("The editor keeps no log here.")?;
+    let log = DIAGNOSTICS.get().ok_or_else(|| said!("diagnostics.none", "The editor keeps no log here."))?;
     let about = format!("QuesKat {}, {} {}", app.package_info().version, std::env::consts::OS, std::env::consts::ARCH);
-    std::fs::write(&target, log.report(&about, minutes.clamp(1, 120), document_text.as_deref())).map_err(|e| format!("The file could not be written: {e}"))?;
+    std::fs::write(&target, log.report(&about, minutes.clamp(1, 120), document_text.as_deref()))
+        .map_err(|e| said!("files.this-not-written", "The file could not be written: {why}", why = e))?;
     app.state::<Editor>().written.add(&target);
     log.note_plain("report", &format!("file written, {}", if document_text.is_some() { "with the document's text" } else { "without the document's text" }));
     Ok(())
@@ -1397,7 +1420,11 @@ async fn preview_document(editor: State<'_, Editor>, format: FileFormat, documen
 #[tauri::command]
 fn show_written(editor: State<Editor>, path: String, how: queskat_app::shown::How) -> Result<(), Said> {
     let (program, args) = editor.written.command(&path, how)?;
-    Ok(std::process::Command::new(program).args(args).spawn().map(|_| ()).map_err(|e| format!("The file could not be shown ({e}). It is {path}"))?)
+    std::process::Command::new(program)
+        .args(args)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| said!("shown.file-not-shown", "The file could not be shown ({why}). It is {file}", why = e, file = path.to_string()))
 }
 
 #[tauri::command]

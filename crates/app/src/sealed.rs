@@ -46,7 +46,7 @@ pub fn key_id(public: &PublicKey) -> String {
 impl Key {
     pub fn public_key(&self) -> Result<PublicKey, Said> {
         let bytes = BASE64.decode(self.public).map_err(|_| "The built-in key is not a key.")?;
-        Ok(PublicKey::from_slice(&bytes).map_err(|_| "The built-in key is not a key.".to_string())?)
+        PublicKey::from_slice(&bytes).map_err(|_| said!("sealed.key-broken", "The built-in key is not a key."))
     }
 }
 

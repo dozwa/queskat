@@ -64,11 +64,11 @@ pub(crate) fn with_endings(original: &str, edited: &str) -> String {
 }
 
 /// Why a file that is not UTF-8 is not opened: read loosely, a save would change every special character in it.
-pub(crate) fn unreadable(path: &str, e: &std::io::Error) -> String {
+pub(crate) fn unreadable(path: &str, e: &std::io::Error) -> Said {
     if e.kind() == std::io::ErrorKind::InvalidData {
-        format!("{path} is not saved as UTF-8 text, so the editor does not open it: a save would change every special character in it. Save it as UTF-8 in the program it comes from, then open it again.")
+        said!("document.not-utf8", "{file} is not saved as UTF-8 text, so the editor does not open it: a save would change every special character in it. Save it as UTF-8 in the program it comes from, then open it again.", file = path.to_string())
     } else {
-        format!("{path} could not be opened: {e}")
+        said!("document.not-opened", "{file} could not be opened: {why}", file = path.to_string(), why = e)
     }
 }
 

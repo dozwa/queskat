@@ -68,7 +68,7 @@ pub fn is_newer(other: &str, current: &str) -> bool {
 
 /// Reads the server's answer. `None` when the version it names is not newer than `current`.
 pub fn read(answer: &str, current: &str) -> Result<Option<Release>, Said> {
-    let unreadable = || "The server's answer could not be read.".to_string();
+    let unreadable = || said!("server.answer-not-read", "The server's answer could not be read.");
     let json = serde_json::from_str::<Value>(answer.trim_start_matches('\u{feff}')).map_err(|_| unreadable())?;
     let version = json["version"].as_str().and_then(version_of).ok_or_else(unreadable)?;
     if version_of(current).is_none_or(|current| version <= current) {

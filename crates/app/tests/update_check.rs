@@ -142,7 +142,7 @@ async fn a_server_that_fails_or_cannot_be_reached_gives_a_reason_without_its_add
     let failed = update_check::check(&format!("http://127.0.0.1:{free}/latest.json"), "0.1.1-alpha").await.unwrap_err();
     assert!(failed.starts_with("The server could not be reached") && !failed.contains("127.0.0.1"), "{failed}");
     let (address, got) = server(200, "<html>not json</html>".into());
-    assert_eq!(update_check::check(&address, "0.1.1-alpha").await, Err("The server's answer could not be read.".into()));
+    assert_eq!(update_check::check(&address, "0.1.1-alpha").await.unwrap_err(), "The server\'s answer could not be read.");
     got.join().unwrap();
 }
 
