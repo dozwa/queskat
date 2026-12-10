@@ -363,7 +363,8 @@ const NO_KEY: &str = "No API key is set yet. Add one in the settings to ask the 
 /// The backend the settings name. `api_key` is what the key store holds for it, if anything.
 pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result<Box<dyn Backend>, Said> {
     if let Some(script) = settings.backend.strip_prefix("fake:") {
-        let json = std::fs::read_to_string(script).map_err(|e| format!("The fake backend's script {script} could not be read: {e}"))?;
+        let json = std::fs::read_to_string(script)
+            .map_err(|e| said!("ai.script-not-read", "The fake backend's script {file} could not be read: {why}", file = script.to_string(), why = e))?;
         return Ok(Box::new(FakeBackend::from_json(&json)?));
     }
     match settings.backend.as_str() {
@@ -384,7 +385,7 @@ pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result
         "claude-code" => queskat_backends::claude_code::find_claude()
             .map(|program| Box::new(queskat_backends::claude_code::ClaudeCodeBackend::new(program)) as Box<dyn Backend>)
             .ok_or_else(|| queskat_backends::claude_code::NOT_INSTALLED.into()),
-        other => Err(format!("This version cannot use the backend “{other}” yet.").into()),
+        other => Err(said!("ai.backend-unknown", "This version cannot use the backend “{backend}” yet.", backend = other.to_string())),
     }
 }
 
@@ -687,16 +688,18 @@ impl Session {
         let path = &project_files::native(&project_files::document_to_open(host.as_ref(), path)?);
         let raw = host.read(path).map_err(|e| disk::unreadable(path, &e))?;
         // a folder last worked on before the editor was called QuesKat: its `.cowriting/` is copied to `.queskat/`, once
-        queskat_core::sidecar::Sidecar::for_document(path)
-            .bring_legacy(host.as_ref())
-            .map_err(|e| format!("The AI log beside {path} could not be taken over from its .cowriting folder: {e}"))?;
+        queskat_core::sidecar::Sidecar::for_document(path).bring_legacy(host.as_ref()).map_err(|e| {
+            said!("log.not-taken-from-old-folder", "The AI log beside {file} could not be taken over from its .cowriting folder: {why}", file = path.to_string(), why = e)
+        })?;
         if let Some(projects) = projects {
             follow_move(host.as_ref(), path, projects);
         }
         if stored::is_newer(host.as_ref(), &queskat_core::sidecar::Sidecar::for_document(path).doc_json(), &stored::DOC) {
-            return Err(
-                format!("{path} was last worked on with a newer version of the editor, and this version cannot continue its AI log safely. Please update the editor.").into()
-            );
+            return Err(said!(
+                "document.from-newer-editor",
+                "{file} was last worked on with a newer version of the editor, and this version cannot continue its AI log safely. Please update the editor.",
+                file = path.to_string()
+            ));
         }
         let mut workspace = Workspace::open_in(host, path, EDITOR_VERSION, projects);
         // one file of a project of several: the experts, linked files and sources are the project's
@@ -764,7 +767,10 @@ impl Session {
     pub fn save(&self, text: &str) -> Result<Vec<AiTextRow>, Said> {
         let saved = self.save_checked(text)?;
         if saved.changed_outside {
-            return Err("The document was not saved: its file was changed outside the editor since it was last read. Nothing was written over.".into());
+            return Err(said!(
+                "document.not-saved-changed-outside",
+                "The document was not saved: its file was changed outside the editor since it was last read. Nothing was written over."
+            ));
         }
         Ok(saved.found)
     }
@@ -778,14 +784,18 @@ impl Session {
         match host.read(document) {
             Ok(now) if now != *disk => return Ok(Saved { found: Vec::new(), changed_outside: true }),
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                return Err(format!("The document was not saved: its file was changed outside the editor and can no longer be read ({e}). Nothing was written over.").into());
+                return Err(said!(
+                    "document.not-saved-unreadable",
+                    "The document was not saved: its file was changed outside the editor and can no longer be read ({why}). Nothing was written over.",
+                    why = e
+                ));
             }
             // as it was left, or gone: a file that was taken away is written again
             _ => {}
         }
         // the file keeps its line endings: only the lines the author changed are other bytes
         let written = disk::with_endings(&disk, text);
-        host.write(document, &written).map_err(|e| format!("The document could not be saved: {e}"))?;
+        host.write(document, &written).map_err(|e| said!("document.not-saved", "The document could not be saved: {why}", why = e))?;
         *disk = written.clone();
         drop(disk);
         let before = std::mem::replace(&mut *self.saved.lock().unwrap(), text.to_string());
@@ -891,12 +901,12 @@ impl Session {
     pub fn set_live(&self, is_on: bool, personas: &[String], document_text: &str) -> Result<(), Said> {
         let party = self.workspace.party();
         if let Some(unknown) = personas.iter().find(|id| party.by_id(id).is_none()) {
-            return Err(format!("This document's party has no expert “{unknown}”.").into());
+            return Err(said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = unknown.to_string()));
         }
         self.workspace.sidecar.ensure(self.workspace.host.as_ref(), document_text).map_err(error)?;
         LiveSettings { is_on, personas: personas.to_vec(), extra: LiveSettings::load(&self.workspace).extra }
             .save(&self.workspace)
-            .map_err(|e| format!("The setting could not be saved: {e}"))?;
+            .map_err(|e| said!("settings.one-not-saved", "The setting could not be saved: {why}", why = e))?;
         self.live.lock().unwrap().baseline = is_on.then(|| document_text.to_string());
         Ok(())
     }
@@ -944,7 +954,7 @@ impl Session {
     pub fn set_scope(&self, text: &str, document_text: &str) -> Result<(), Said> {
         let host = self.workspace.host.as_ref();
         self.workspace.sidecar.ensure(host, document_text).map_err(error)?;
-        Ok(host.write(&self.workspace.sidecar.scope_md(), text).map_err(|e| format!("The plan could not be saved: {e}"))?)
+        host.write(&self.workspace.sidecar.scope_md(), text).map_err(|e| said!("plan.not-saved", "The plan could not be saved: {why}", why = e))
     }
 
     /// Asks the model which of the planned points the document makes. Logged.
@@ -971,12 +981,12 @@ impl Session {
     pub fn set_style(&self, path: &str, document_text: &str) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         if !path.to_lowercase().ends_with(".csl") {
-            return Err("A reference style is a .csl file, as zotero.org/styles has them.".into());
+            return Err(said!("sources.style-is-csl", "A reference style is a .csl file, as zotero.org/styles has them."));
         }
-        let text = host.read(path).map_err(|e| format!("The file could not be read: {e}"))?;
-        style_title(&text).map_err(|why| format!("That file {why}."))?;
+        let text = host.read(path).map_err(|e| said!("files.this-not-read", "The file could not be read: {why}", why = e))?;
+        style_title(&text).map_err(|_| said!("sources.not-a-style", "That file is not a CSL style (a .csl file, as zotero.org/styles has them)."))?;
         sidecar.ensure(host, document_text).map_err(error)?;
-        Ok(save_added_style(host, sidecar, Some(path)).map_err(|e| format!("The style could not be saved: {e}"))?)
+        save_added_style(host, sidecar, Some(path)).map_err(|e| said!("sources.style-not-saved", "The style could not be saved: {why}", why = e))
     }
 
     /// Back to pandoc's standard style. The file itself is left alone.
@@ -985,30 +995,30 @@ impl Session {
         if added_style(host, sidecar).is_none() {
             return Ok(());
         }
-        Ok(save_added_style(host, sidecar, None).map_err(|e| format!("The style could not be saved: {e}"))?)
+        save_added_style(host, sidecar, None).map_err(|e| said!("sources.style-not-saved", "The style could not be saved: {why}", why = e))
     }
 
     /// Adds a bibliography file of the author's to this document. The file is read, never written.
     pub fn add_bibliography(&self, path: &str, document_text: &str) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         if format_name(path).is_none() {
-            return Err("That is not a bibliography format the editor reads: .bib, .json (CSL), .ris or .nbib.".into());
+            return Err(said!("sources.format-unknown", "That is not a bibliography format the editor reads: .bib, .json (CSL), .ris or .nbib."));
         }
-        host.read(path).map_err(|e| format!("The file could not be read: {e}"))?;
+        host.read(path).map_err(|e| said!("files.this-not-read", "The file could not be read: {why}", why = e))?;
         let mut files = added_files(host, sidecar);
         if load_bibliography(host, sidecar, document_text).files.iter().any(|known| known.path == path) {
             return Ok(());
         }
         files.push(path.to_string());
         sidecar.ensure(host, document_text).map_err(error)?;
-        Ok(save_added_files(host, sidecar, &files).map_err(|e| format!("The list of files could not be saved: {e}"))?)
+        save_added_files(host, sidecar, &files).map_err(|e| said!("sources.files-not-saved", "The list of files could not be saved: {why}", why = e))
     }
 
     /// Takes a file the author added out of the list again. The file itself is left alone.
     pub fn remove_bibliography(&self, path: &str) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let files: Vec<String> = added_files(host, sidecar).into_iter().filter(|known| known != path).collect();
-        Ok(save_added_files(host, sidecar, &files).map_err(|e| format!("The list of files could not be saved: {e}"))?)
+        save_added_files(host, sidecar, &files).map_err(|e| said!("sources.files-not-saved", "The list of files could not be saved: {why}", why = e))
     }
 
     /// The references in the document's bibliography files that hold every word of the query.
@@ -1062,7 +1072,12 @@ impl Session {
         let built_in = built_in.map(|file| file.to_string_lossy().into_owned());
         let style = style.filter(|style| !style.is_from_document);
         if let Some(Style { name, error: Some(why), .. }) = &style {
-            return Err(format!("The reference style {name} {why}. Choose another in the Sources tab, or take it off there.").into());
+            return Err(said!(
+                "sources.style-unusable",
+                "The reference style {name} {why}. Choose another in the Sources tab, or take it off there.",
+                name = name.to_string(),
+                why = why.to_string()
+            ));
         }
         let mut args = export::pandoc_args(
             format,
@@ -1088,7 +1103,11 @@ impl Session {
             } else if std::path::Path::new(template).is_file() {
                 template.to_string()
             } else {
-                return Err(format!("The Word template {template} is not there any more. Choose another in the export dialog, or take it off.").into());
+                return Err(said!(
+                    "export.template-gone",
+                    "The Word template {template} is not there any more. Choose another in the export dialog, or take it off.",
+                    template = template.to_string()
+                ));
             };
             args.extend(["--reference-doc".to_string(), styles]);
             if pdf.layout.numbered {
@@ -1097,18 +1116,19 @@ impl Session {
         }
         let layout = if format == FileFormat::Pdf { pdf.layout.clone() } else { export::Layout::default() };
         let metadata = temporary("yaml");
-        let written = std::fs::write(&metadata, layout.metadata(&self.workspace.language)).map_err(|e| format!("The export's settings could not be written: {e}"));
+        let written = std::fs::write(&metadata, layout.metadata(&self.workspace.language))
+            .map_err(|e| said!("export.settings-not-written", "The export's settings could not be written: {why}", why = e));
         if let (Err(_), Some(styles)) = (&written, &styles_made) {
             let _ = std::fs::remove_file(styles);
         }
         written?;
         args.extend(["--metadata-file".to_string(), metadata.to_string_lossy().into_owned()]);
-        let handed = built_in
-            .as_ref()
-            .map_or(Ok(()), |file| std::fs::write(file, export::BUILT_IN_STYLE).map_err(|e| format!("The reference style could not be handed to the export: {e}")));
+        let handed = built_in.as_ref().map_or(Ok(()), |file| {
+            std::fs::write(file, export::BUILT_IN_STYLE).map_err(|e| said!("export.style-not-handed", "The reference style could not be handed to the export: {why}", why = e))
+        });
         let made = match (handed, zotero.map(|csl| std::fs::write(&kept, csl))) {
             (Err(e), _) => Err(e),
-            (_, Some(Err(e))) => Err(format!("The references from Zotero could not be handed to the export: {e}")),
+            (_, Some(Err(e))) => Err(said!("export.zotero-not-handed", "The references from Zotero could not be handed to the export: {why}", why = e)),
             _ => Ok(export::run_pandoc(document_text, folder, &args)?),
         };
         let _ = std::fs::remove_file(&metadata);
@@ -1200,7 +1220,7 @@ impl Session {
             target = std::path::Path::new(&target).with_file_name(format!("{}.{}", whole.name, format.extension())).to_string_lossy().into_owned();
         }
         if let Some(folder) = std::path::Path::new(&target).parent() {
-            std::fs::create_dir_all(folder).map_err(|e| format!("The preview could not be made: {e}"))?;
+            std::fs::create_dir_all(folder).map_err(|e| said!("export.preview-not-made", "The preview could not be made: {why}", why = e))?;
         }
         self.export_document_online(format, &target, document_text, pdf).await
     }
@@ -1217,15 +1237,15 @@ impl Session {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let bibliography = load_bibliography(host, sidecar, document_text);
         if bibliography.entries.is_empty() {
-            return Err("There are no references to check: add a bibliography file first.".into());
+            return Err(said!("sources.nothing-to-check", "There are no references to check: add a bibliography file first."));
         }
         let rows = check_references(&bibliography.entries, references).await;
         if rows.iter().all(|row| row.status == Status::Error) {
-            return Err(format!("The check could not be made: {}", rows[0].detail.clone().unwrap_or_default()).into());
+            return Err(said!("sources.check-failed", "The check could not be made: {why}", why = rows[0].detail.clone().unwrap_or_default().to_string()));
         }
         let file = VerifyFile { ts: host.now(), rows, extra: Default::default() };
         sidecar.ensure(host, document_text).map_err(error)?;
-        stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| format!("The result could not be saved: {e}"))?;
+        stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| said!("sources.result-not-saved", "The result could not be saved: {why}", why = e))?;
         Ok(file)
     }
 
@@ -1255,21 +1275,24 @@ impl Session {
         let found = check_references(part, references).await;
         let mut rows = if from == 0 { Vec::new() } else { stored::read_as::<VerifyFile>(host, &sidecar.verify_json(), &stored::VERIFY).map(|file| file.rows).unwrap_or_default() };
         if from == 0 && found.iter().all(|row| row.status == Status::Error) {
-            return Err(format!("The check could not be made: {}", found[0].detail.clone().unwrap_or_default()).into());
+            return Err(said!("sources.check-failed", "The check could not be made: {why}", why = found[0].detail.clone().unwrap_or_default().to_string()));
         }
         rows.extend(found);
         let file = VerifyFile { ts: host.now(), rows, extra: Default::default() };
         sidecar.ensure(host, document_text).map_err(error)?;
-        stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| format!("The result could not be saved: {e}"))?;
+        stored::write(host, &sidecar.verify_json(), &stored::VERIFY, &file).map_err(|e| said!("sources.result-not-saved", "The result could not be saved: {why}", why = e))?;
         Ok(CheckedPart { checked: file, total })
     }
 
     /// Takes over the AI log of a document that is no longer in this folder: the author says this is that document, renamed.
     pub fn adopt(&self, name: &str) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
-        let (from, _) =
-            sidecar.orphans(host).into_iter().find(|(other, _)| other.name == name).ok_or_else(|| format!("This folder has no AI log for {name} without its document."))?;
-        sidecar.adopt(host, &from).map_err(|e| format!("The AI log could not be taken over: {e}"))?;
+        let (from, _) = sidecar
+            .orphans(host)
+            .into_iter()
+            .find(|(other, _)| other.name == name)
+            .ok_or_else(|| said!("log.no-orphan", "This folder has no AI log for {name} without its document.", name = name.to_string()))?;
+        sidecar.adopt(host, &from).map_err(|e| said!("log.not-taken-over", "The AI log could not be taken over: {why}", why = e))?;
         sidecar.take_settings(host, &self.elsewhere(&from.document));
         Ok(())
     }
@@ -1307,11 +1330,11 @@ impl Session {
         ProjectView { files, overrides: Project { files: Vec::new(), document: String::new(), ..project }, folder: sidecar.settings_dir() }
     }
 
-    fn change_project(&self, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<(), Said> {
+    fn change_project(&self, change: impl FnOnce(&mut Project) -> Result<(), Said>) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let mut project = Project::load(host, sidecar);
         change(&mut project)?;
-        Ok(project.save(host, sidecar).map_err(|e| format!("The project's settings could not be saved: {e}"))?)
+        project.save(host, sidecar).map_err(|e| said!("project.settings-not-saved", "The project's settings could not be saved: {why}", why = e))
     }
 
     /// Links a file of the author's as background knowledge: for these experts, or for everyone when none is named.
@@ -1319,7 +1342,7 @@ impl Session {
     pub fn link_file(&self, path: &str, personas: &[String]) -> Result<(), Said> {
         let host = self.workspace.host.as_ref();
         if picture::same_file(path, &self.workspace.sidecar.document) {
-            return Err("That is the document itself; the AI reads it anyway.".into());
+            return Err(said!("linked.is-document", "That is the document itself; the AI reads it anyway."));
         }
         // a Word file or a PDF is read once now; the editor keeps what it says and passes that on
         let kind = linked::kind_of(path);
@@ -1338,7 +1361,7 @@ impl Session {
         };
         let party = self.workspace.party();
         if let Some(unknown) = personas.iter().find(|id| party.by_id(id).is_none()) {
-            return Err(format!("This document's party has no expert “{unknown}”.").into());
+            return Err(said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = unknown.to_string()));
         }
         self.change_project(|project| {
             match project.files.iter_mut().find(|file| file.path == path) {
@@ -1395,7 +1418,7 @@ impl Session {
 
     /// What there is to build the PDF with, the engine the document asks for, and where the PDF goes.
     pub fn build_setup(&self, document_text: &str) -> Result<BuildSetup, Said> {
-        let document = self.latex_view(document_text).ok_or("Only a LaTeX document is built; a markdown document is exported.")?;
+        let document = self.latex_view(document_text).ok_or_else(|| said!("build.only-latex", "Only a LaTeX document is built; a markdown document is exported."))?;
         let whole = queskat_core::latex::whole(self.workspace.host.as_ref(), &self.workspace.sidecar.document, document_text);
         let tools = build::tools();
         let engine = build::engine_for(&whole.parts[0].text, &whole.text(), &tools.engines);
@@ -1409,7 +1432,7 @@ impl Session {
     pub fn build_pdf(&self, document_text: &str, engine: Option<&str>) -> Result<build::Built, Said> {
         let setup = self.build_setup(document_text)?;
         if *self.saved.lock().unwrap() != document_text {
-            return Err("The document has changes that are not saved, and LaTeX builds from the file. Save it, then build.".into());
+            return Err(said!("build.unsaved-changes", "The document has changes that are not saved, and LaTeX builds from the file. Save it, then build."));
         }
         if !setup.document.missing.is_empty() {
             let (files, main) = (setup.document.missing.join(", "), &setup.document.main);
@@ -1545,9 +1568,9 @@ impl Session {
             project.live_per_hour = overrides.live_per_hour;
             project.ai = match overrides.ai {
                 Some(ai) if !["anthropic", "openai-compatible", "claude-code"].contains(&ai.backend.as_str()) => {
-                    return Err(format!("The editor knows no provider “{}”.", ai.backend))
+                    return Err(said!("ai.provider-unknown", "The editor knows no provider “{provider}”.", provider = ai.backend.to_string()))
                 }
-                Some(ai) if ai.model.trim().is_empty() => return Err("A project's own AI needs a model.".into()),
+                Some(ai) if ai.model.trim().is_empty() => return Err(said!("ai.project-needs-model", "A project's own AI needs a model.")),
                 Some(ai) => Some(queskat_core::project::ProjectAi { model: ai.model.trim().to_string(), base_url: ai.base_url.trim().to_string(), ..ai }),
                 None => None,
             };
@@ -1584,9 +1607,9 @@ impl Session {
     pub fn set_prompt(&self, id: &str, prompt: &str) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let prompt = prompt.trim();
-        let failed = |e: std::io::Error| format!("The expert could not be saved: {e}");
+        let failed = |e: std::io::Error| said!("experts.not-saved", "The expert could not be saved: {why}", why = e);
         if prompt.chars().count() > 20_000 {
-            return Err("That is too long for what an expert is told: at most 20,000 characters. Longer material belongs in a linked file.".into());
+            return Err(said!("experts.prompt-too-long", "That is too long for what an expert is told: at most 20,000 characters. Longer material belongs in a linked file."));
         }
         match queskat_core::personas::standard_prompt(id) {
             Some(standard) => {
@@ -1603,11 +1626,11 @@ impl Session {
             }
             None => {
                 let file = format!("{}/{id}.md", sidecar.party_dir());
-                let before = host.read(&file).map_err(|_| format!("This document's party has no expert “{id}”."))?;
+                let before = host.read(&file).map_err(|_| said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = id.to_string()))?;
                 if prompt.is_empty() {
-                    return Err("An expert of your own needs a few words on what they look at.".into());
+                    return Err(said!("experts.own-needs-focus", "An expert of your own needs a few words on what they look at."));
                 }
-                let after = queskat_core::personas::with_prompt(&before, prompt).ok_or("The expert's file cannot be read.")?;
+                let after = queskat_core::personas::with_prompt(&before, prompt).ok_or_else(|| said!("experts.file-not-read", "The expert's file cannot be read."))?;
                 Ok(host.write(&file, &after).map_err(failed)?)
             }
         }
@@ -1636,7 +1659,7 @@ impl Session {
     pub fn move_with_pictures(&self, target: &str, document_text: &str, along: picture::Along) -> Result<String, Said> {
         let (text, copies) = picture::carried(document_text, self.format(), &self.workspace.sidecar.folder, &self.moved_folder(target), along);
         self.move_document(target, &text)?;
-        picture::copy_all(&copies).map_err(|e| format!("The document is at its new place, but not all of its pictures: {e}"))?;
+        picture::copy_all(&copies).map_err(|e| said!("move.pictures-not-all", "The document is at its new place, but not all of its pictures: {why}", why = e))?;
         Ok(text)
     }
 
@@ -1646,15 +1669,15 @@ impl Session {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let to = self.elsewhere(target);
         if std::path::Path::new(target) == std::path::Path::new(&sidecar.document) {
-            return Err("That is where the document already is.".into());
+            return Err(said!("move.already-there", "That is where the document already is."));
         }
         // a document stays what it is written in: a new name does not make markdown of LaTeX
         if self.format() == Format::Latex {
             if Format::of(target) != Format::Latex {
-                return Err("The document is LaTeX: it needs a name that ends in .tex.".into());
+                return Err(said!("move.needs-tex", "The document is LaTeX: it needs a name that ends in .tex."));
             }
         } else if !project_files::is_markdown(target) {
-            return Err("The document needs a name that ends in .md.".into());
+            return Err(said!("move.needs-md", "The document needs a name that ends in .md."));
         }
         if host.exists(&to.dir()) {
             return Err(format!("{} has an AI log of its own there. Choose another name, so that neither log is lost.", to.name).into());
@@ -1666,7 +1689,9 @@ impl Session {
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
         if host.exists(&sidecar.dir()) {
-            to.adopt(host, sidecar).map_err(|e| format!("The document is at its new place, but its AI log could not be moved from {}: {e}", sidecar.dir()))?;
+            to.adopt(host, sidecar).map_err(|e| {
+                said!("move.log-not-moved", "The document is at its new place, but its AI log could not be moved from {folder}: {why}", folder = sidecar.dir().to_string(), why = e)
+            })?;
             if has_log {
                 to.ensure(host, document_text).map_err(error)?;
             }
@@ -1675,7 +1700,8 @@ impl Session {
         if let Some(project) = &self.project {
             project_files::replace(host, project, &sidecar.document, target)?;
         }
-        Ok(host.remove(&sidecar.document).map_err(|e| format!("The document and its log are at the new place; the old file could not be removed: {e}"))?)
+        host.remove(&sidecar.document)
+            .map_err(|e| said!("move.old-not-removed", "The document and its log are at the new place; the old file could not be removed: {why}", why = e))
     }
 
     /// The project of several files this document is one of, with all its files; None for a document that is a project of its own.
@@ -1691,7 +1717,7 @@ impl Session {
     }
 
     fn in_project(&self) -> Result<&str, Said> {
-        Ok(self.project.as_deref().ok_or_else(|| "This document is not a file of a project.".to_string())?)
+        self.project.as_deref().ok_or_else(|| said!("project.document-in-none", "This document is not a file of a project."))
     }
 
     /// Adds a markdown file to the project; one that is not there yet is created empty.
@@ -1711,7 +1737,7 @@ impl Session {
     /// Renames another file of the project. The open document is moved with "Move…", which takes the text in the window.
     pub fn rename_project_file(&self, path: &str, name: &str) -> Result<String, Said> {
         if picture::same_file(path, &self.workspace.sidecar.document) {
-            return Err("The open document is renamed with \"Move…\".".into());
+            return Err(said!("project.rename-open-with-move", "The open document is renamed with \"Move…\"."));
         }
         project_files::rename(self.workspace.host.as_ref(), self.projects.as_deref(), self.in_project()?, path, name)
     }
@@ -1729,7 +1755,7 @@ impl Session {
     pub fn comment_ai_text(&self, id: &str, note: &str) -> Result<(), Said> {
         let entries = self.workspace.log.read().map_err(error)?;
         if !entries.iter().any(|e| matches!(e, LogEntry::AiText(found) if found.id == id)) {
-            return Err(format!("The log has no AI text entry {id}.").into());
+            return Err(said!("log.no-ai-text", "The log has no AI text entry {id}.", id = id.to_string()));
         }
         let entry = AnnotationEntry { reference: id.to_string(), ts: self.workspace.host.now(), use_: "info".into(), note: Some(note.trim().to_string()), ..Default::default() };
         Ok(self.workspace.log.append(&LogEntry::Annotation(entry)).map_err(error)?)
@@ -1743,7 +1769,7 @@ impl Session {
         let one_line = |text: &str, most: usize| text.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(most).collect::<String>();
         let (tool, purpose) = (one_line(&stated.tool, 80), one_line(&stated.purpose, 600));
         if tool.is_empty() || purpose.is_empty() {
-            return Err("A statement of AI use needs the tool and what it was used for.".into());
+            return Err(said!("outside.needs-tool-and-purpose", "A statement of AI use needs the tool and what it was used for."));
         }
         let (host, folder) = (self.workspace.host.as_ref(), self.workspace.sidecar.external_dir());
         let before = if stated.id.is_empty() { Vec::new() } else { self.standing(&stated.id)?.attachments };
@@ -1795,7 +1821,10 @@ impl Session {
     /// The statement with this id, if it holds now.
     fn standing(&self, id: &str) -> Result<ExternalEntry, Said> {
         let entries = self.workspace.log.read().map_err(error)?;
-        Ok(queskat_core::types::external_uses(&entries).into_iter().find(|e| e.id == id).ok_or_else(|| "That statement is not in the log, or was already replaced.".to_string())?)
+        queskat_core::types::external_uses(&entries)
+            .into_iter()
+            .find(|e| e.id == id)
+            .ok_or_else(|| said!("outside.statement-gone", "That statement is not in the log, or was already replaced."))
     }
 
     fn append_external(&self, mut entry: ExternalEntry) -> Result<(), Said> {
@@ -1859,15 +1888,16 @@ impl Session {
     pub fn set_brief(&self, key: &str, body: &str) -> Result<(), Said> {
         let (host, file) = (self.workspace.host.as_ref(), self.workspace.sidecar.party_md());
         let before = host.read(&file).unwrap_or_else(|_| "# What the experts should know about this document\n".to_string());
-        let after = set_brief(&before, key, body, &self.workspace.party()).ok_or_else(|| format!("This document's party has no expert “{key}”."))?;
-        Ok(host.write(&file, &after).map_err(|e| format!("The briefing could not be saved: {e}"))?)
+        let after = set_brief(&before, key, body, &self.workspace.party())
+            .ok_or_else(|| said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = key.to_string()))?;
+        host.write(&file, &after).map_err(|e| said!("experts.briefing-not-saved", "The briefing could not be saved: {why}", why = e))
     }
 
     /// Takes an expert into the document's party or out of it.
     pub fn set_member(&self, id: &str, is_member: bool) -> Result<(), Said> {
         let party = self.workspace.party();
         if party.by_id(id).is_none() {
-            return Err(format!("This document's party has no expert “{id}”.").into());
+            return Err(said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = id.to_string()));
         }
         let mut members = party.member_ids();
         members.retain(|m| m != id);
@@ -1877,23 +1907,23 @@ impl Session {
         let (host, file) = (self.workspace.host.as_ref(), self.workspace.sidecar.party_json());
         let mut json = stored::read(host, &file, &stored::PARTY).unwrap_or_default();
         json.insert("members".into(), serde_json::json!(members));
-        Ok(stored::write(host, &file, &stored::PARTY, &json).map_err(|e| format!("The party could not be saved: {e}"))?)
+        stored::write(host, &file, &stored::PARTY, &json).map_err(|e| said!("experts.party-not-saved", "The party could not be saved: {why}", why = e))
     }
 
     /// Makes an expert of the author's own for this document, and returns its id.
     pub fn add_expert(&self, name: &str, role: &str, looks_at: &str) -> Result<String, Said> {
         let (name, role, looks_at) = (name.trim(), role.trim(), looks_at.trim());
         if name.is_empty() || role.is_empty() || looks_at.is_empty() {
-            return Err("An expert needs a name, a field, and a few words on what they look at.".into());
+            return Err(said!("experts.needs-name-field-focus", "An expert needs a name, a field, and a few words on what they look at."));
         }
         let id = id_from_name(name);
         let party = self.workspace.party();
         if !is_custom_id(&id) || party.by_id(&id).is_some() {
-            return Err(format!("There is already an expert called “{name}”, or the name has no letters to make an id from.").into());
+            return Err(said!("experts.name-taken", "There is already an expert called “{name}”, or the name has no letters to make an id from.", name = name.to_string()));
         }
         let host = self.workspace.host.as_ref();
         host.write(&format!("{}/{id}.md", self.workspace.sidecar.party_dir()), &persona_file(&id, name, role, looks_at))
-            .map_err(|e| format!("The expert could not be saved: {e}"))?;
+            .map_err(|e| said!("experts.not-saved", "The expert could not be saved: {why}", why = e))?;
         // a document that chose its roster takes the new expert into it
         if host.exists(&self.workspace.sidecar.party_json()) {
             self.set_member(&id, true)?;
@@ -1913,7 +1943,7 @@ impl Session {
     pub fn set_hint_marks(&self, turn: &str, done: &[usize]) -> Result<(), Said> {
         let (host, file) = (self.workspace.host.as_ref(), self.workspace.sidecar.marks_json());
         if !self.workspace.log.read().map_err(error)?.iter().any(|entry| matches!(entry, LogEntry::Prompt(prompt) if prompt.id == turn)) {
-            return Err(format!("The log has no answer “{turn}” to mark hints in.").into());
+            return Err(said!("log.no-answer-for-hints", "The log has no answer “{turn}” to mark hints in.", turn = turn.to_string()));
         }
         let mut json = stored::read(host, &file, &stored::MARKS).unwrap_or_default();
         let mut turns = json.get("turns").and_then(|turns| turns.as_object().cloned()).unwrap_or_default();
@@ -1926,7 +1956,7 @@ impl Session {
             turns.insert(turn.to_string(), serde_json::json!(done));
         }
         json.insert("turns".into(), serde_json::Value::Object(turns));
-        Ok(stored::write(host, &file, &stored::MARKS, &json).map_err(|e| format!("The marks could not be saved: {e}"))?)
+        stored::write(host, &file, &stored::MARKS, &json).map_err(|e| said!("log.marks-not-saved", "The marks could not be saved: {why}", why = e))
     }
 
     /// What the author did with an answer. A reference that begins with `external:` is about a
@@ -1935,12 +1965,12 @@ impl Session {
     pub fn annotate(&self, reference: &str, use_: &str, note: &str) -> Result<(), Said> {
         let Some(file) = reference.strip_prefix(queskat_core::types::KEPT) else { return Ok(annotate(&self.workspace, reference, use_, note)?) };
         if !queskat_core::turn::USES.contains(&use_) {
-            return Err(format!("{use_} is not one of {}.", queskat_core::turn::USES.join(", ")).into());
+            return Err(said!("log.use-unknown", "{given} is not one of {uses}.", given = use_.to_string(), uses = (queskat_core::turn::USES.join(", ")).to_string()));
         }
         let entries = self.workspace.log.read().map_err(error)?;
         let is_kept = queskat_core::types::external_uses(&entries).iter().any(|stated| stated.attachments.iter().any(|kept| kept.file == file && kept.kind != "file"));
         if !is_kept {
-            return Err(format!("No statement that holds now keeps a chat {file}.").into());
+            return Err(said!("outside.no-chat-kept", "No statement that holds now keeps a chat {file}.", file = file.to_string()));
         }
         let note = note.trim();
         let entry = AnnotationEntry {
@@ -2149,16 +2179,18 @@ impl Session {
             }
         };
         let name = &name;
-        let write = |path: &str, text: &str, what: &str| match made {
-            Some(made) => export::convert(text, made, path, &folder).map_err(|e| format!("{what} could not be written: {e}")),
-            None => host.write(path, text).map_err(|e| format!("{what} could not be written: {e}")),
+        let write = |path: &str, text: &str, what: &dyn Fn(queskat_core::said::Part) -> Said| match made {
+            Some(made) => export::convert(text, made, path, &folder).map_err(|e| what(e.into())),
+            None => host.write(path, text).map_err(|e| what(e.into())),
         };
         let register = disclosure_with_document(&entries, name, lang, format, Profile::Editor, document.as_deref());
-        write(&paths[0], &register, "The disclosure")?;
+        write(&paths[0], &register, &|why| said!("disclosure.not-written", "The disclosure could not be written: {why}", why = why))?;
         let mut next = paths.iter().skip(1);
         if options.with_prompts {
             let appendix = prompts_appendix(&entries, name, lang, format, options.with_answers, Profile::Editor);
-            write(next.next().expect("a path for each appendix"), &appendix, "The prompts appendix")?;
+            write(next.next().expect("a path for each appendix"), &appendix, &|why| {
+                said!("disclosure.prompts-not-written", "The prompts appendix could not be written: {why}", why = why)
+            })?;
         }
         if options.with_outside {
             // a kept chat is in the folder of the file it was stated in
@@ -2167,7 +2199,9 @@ impl Session {
                 all.reduce(|best, next| if matches!(best, queskat_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(queskat_core::disclosure::Kept::Missing)
             };
             let appendix = outside_appendix(&entries, &found, name, lang, format);
-            write(next.next().expect("a path for each appendix"), &appendix, "The appendix of outside AI use")?;
+            write(next.next().expect("a path for each appendix"), &appendix, &|why| {
+                said!("disclosure.outside-not-written", "The appendix of outside AI use could not be written: {why}", why = why)
+            })?;
         }
         Ok(Exported { paths, register })
     }
@@ -2194,7 +2228,9 @@ impl Session {
             // the open document's log is read like the others: from disk, where every answer is at once
             let sidecar = queskat_core::sidecar::Sidecar::for_document(path);
             // a file of the project not opened since the rename still has its log in `.cowriting/`
-            sidecar.bring_legacy(host).map_err(|e| format!("The AI log of {path} could not be taken over from its .cowriting folder: {e}"))?;
+            sidecar.bring_legacy(host).map_err(|e| {
+                said!("log.not-taken-from-old-folder-of", "The AI log of {file} could not be taken over from its .cowriting folder: {why}", file = path.to_string(), why = e)
+            })?;
             let log = queskat_core::log::Log::new(self.workspace.host.clone(), sidecar.log_dir(), sidecar.rewrites_dir());
             entries.extend(log.read().map_err(|e| format!("The AI log of {path} could not be read: {e}"))?);
             kept.push(sidecar.external_dir());
