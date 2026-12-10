@@ -706,12 +706,17 @@ impl Session {
         let mut workspace = Workspace::open_in(host, path, EDITOR_VERSION, projects);
         // one file of a project of several: the experts, linked files and sources are the project's
         let project = project_files::find(workspace.host.as_ref(), path);
+        // a copy of a project's file has shared settings of its own
+        let mut copied = None;
         if let Some((file, project)) = &project {
-            workspace.sidecar = workspace.sidecar.clone().with_shared(&project_files::shared_folder(projects, file, project), file);
+            let (shared, of) = project_files::settled(workspace.host.as_ref(), projects, file, project);
+            copied = of.map(|of| queskat_core::stored::Notice::Copied { file: file.clone(), of });
+            workspace.sidecar = workspace.sidecar.clone().with_shared(&shared, file);
         }
         let project = project.map(|(file, _)| file);
         let mut notices = workspace.sidecar.look_over(workspace.host.as_ref());
         notices.extend(stored::look_at::<VerifyFile>(workspace.host.as_ref(), &workspace.sidecar.verify_json(), &stored::VERIFY));
+        notices.extend(copied);
         let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw) };
         // the window works with `\n` between lines; a save gives the file its own endings back
         let text = disk::lf(&raw);

@@ -1094,7 +1094,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {stored.length > 0 && !storedSeen && (
         <div className="notice" role="note">
           {stored.map(notice => (
-            <p key={notice.file}>{notice.what === 'setAside' ? m.app.storedSetAside(fileName(notice.file), fileName(notice.keptAs)) : m.app.storedNewer(fileName(notice.file))}</p>
+            <p key={notice.file}>{notice.what === 'setAside' ? m.app.storedSetAside(fileName(notice.file), fileName(notice.keptAs)) : notice.what === 'copied' ? m.app.storedCopied(fileName(notice.file), notice.of) : m.app.storedNewer(fileName(notice.file))}</p>
           ))}
           <button className="link" onClick={() => setStoredSeen(true)}>{m.app.dismiss}</button>
         </div>

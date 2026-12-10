@@ -68,6 +68,8 @@ pub enum Notice {
     SetAside { file: String, kept_as: String },
     /// A newer version of the editor wrote the file. It is used as far as it is understood and not changed.
     Newer { file: String },
+    /// The project's file is a copy of another that is still there. It has settings of its own from now on, taken from the other's as they were.
+    Copied { file: String, of: String },
 }
 
 /// The form a file's JSON says it has; the first when it says nothing.

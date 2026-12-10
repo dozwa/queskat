@@ -67,6 +67,7 @@ export const app: typeof pattern = {
   ),
   storedSetAside: (file: string, keptAs: string) =>
     `${file} ließ sich nicht lesen. Die Datei wurde nicht überschrieben: Sie liegt als ${keptAs} im selben Ordner, und der Editor arbeitet dafür mit seinem Standard weiter.`,
+  storedCopied: (file: string, of: string) => `${file} ist eine Kopie des Projekts unter ${of}. Es ist jetzt ein eigenes Projekt: Experten, Hintergrunddateien, Quellen und KI-Einstellungen wurden so übernommen, wie sie dort sind, und eine Änderung hier ändert sie dort nicht mehr.`,
   storedNewer: (file: string) => `${file} stammt von einer neueren Version des Editors. Diese Version nutzt davon, was sie versteht, und ändert die Datei nicht; was darin steht, lässt sich hier erst nach einem Update ändern.`,
   continueLog: 'Ja, sein Protokoll fortführen',
   newDocumentHere: 'Nein, dies ist ein neues Dokument',

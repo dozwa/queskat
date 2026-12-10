@@ -15,7 +15,7 @@ use queskat_core::scope::{is_empty_plan, parse_scope, scope_progress, PointStatu
 use queskat_core::sidecar::Sidecar;
 use queskat_core::stored;
 use queskat_core::words::{count_chars, count_text_words, Format};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// How many folders above a document a project's file is looked for: chapters may lie in folders of their own.
 const FOLDERS_UP: usize = 3;
@@ -111,6 +111,70 @@ fn sidecar(projects: Option<&str>, document: &str) -> Sidecar {
         Some(projects) => sidecar.with_project(&format!("{}/{}", projects.trim_end_matches(['/', '\\']), Sidecar::project_key(document))),
         None => sidecar,
     }
+}
+
+/// Where the editor notes, with a project's shared settings, which file they belong to.
+fn place_of(shared: &str) -> String {
+    format!("{shared}/place.json")
+}
+
+/// Where the shared settings of the project at `project` are kept, and the original's path where
+/// this file was just found to be a copy of another.
+///
+/// The shared settings are found by the id in the project's file, so a copy (a folder duplicated
+/// as a start for the next book, a second checkout of a repository) had the same experts, linked
+/// files and AI as the original, and a change in one changed the other. With the settings the
+/// editor notes where their project's file lies. A file with that id which is opened from another
+/// place, while the first is still there and still has the id, is a copy: it gets a folder of its
+/// own with the settings as they were, and the note says which place has which folder. A project
+/// that was moved (the first is gone) keeps its folder, and the note follows it.
+///
+/// Nothing is written into the project's file: the id in it stays, so a copy in a repository
+/// shows no change, and whoever shares the file still finds their own settings by it.
+pub fn settled(host: &dyn Host, projects: Option<&str>, project: &str, file: &ProjectFile) -> (String, Option<String>) {
+    let shared = shared_folder(projects, project, file);
+    let Some(projects) = projects.filter(|_| !file.id.is_empty()) else { return (shared, None) };
+    let mut place: Place = host.read(&place_of(&shared)).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let keep = |place: &Place| {
+        let _ = host.write(&place_of(&shared), &format!("{}\n", serde_json::json!(place)));
+    };
+    if let Some(copy) = place.copies.iter().find(|copy| same_file(&copy.file, project)) {
+        return (format!("{}/{}", projects.trim_end_matches(['/', '\\']), copy.folder), None);
+    }
+    let is_original_there = !place.file.is_empty() && !same_file(&place.file, project) && ProjectFile::load(host, &place.file).is_some_and(|other| other.id == file.id);
+    if !is_original_there {
+        // the first time, or the project was moved: this is its place
+        if !same_file(&place.file, project) {
+            place.file = project.to_string();
+            keep(&place);
+        }
+        return (shared, None);
+    }
+    let folder = format!("{}-copy-{}", shared.rsplit(['/', '\\']).next().unwrap_or_default(), host.new_id());
+    let own = format!("{}/{folder}", projects.trim_end_matches(['/', '\\']));
+    if host.exists(&shared) && host.copy_folder(&shared, &own).is_err() {
+        // nothing to stand on: the two go on sharing rather than one losing its experts
+        return (shared, None);
+    }
+    let _ = host.write(&place_of(&own), &format!("{}\n", serde_json::json!(Place { file: project.to_string(), copies: Vec::new() })));
+    place.copies.push(PlaceOfCopy { file: project.to_string(), folder });
+    keep(&place);
+    (own, Some(place.file))
+}
+
+/// What the editor notes with a project's shared settings: the file they belong to, and the copies of that file with the folder each has.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Place {
+    file: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    copies: Vec<PlaceOfCopy>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PlaceOfCopy {
+    file: String,
+    folder: String,
 }
 
 /// What "Open" opens for this path: the document itself, or the first file of a project that is still there.

@@ -12,7 +12,7 @@ import type { Said } from './said'
 /** An AI log in the document's folder whose document is gone. */
 export type Orphan = { name: string; isSameText: boolean; questions: number }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
-export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
+export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string } | { what: 'copied'; file: string; of: string }
 /** What the author decided about the editor's own files in a repository. */
 export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */

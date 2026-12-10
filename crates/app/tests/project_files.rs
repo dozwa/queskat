@@ -5,6 +5,7 @@ use queskat_app::{project_files, Session};
 use queskat_core::host::DiskHost;
 use queskat_core::project_file::{ProjectFile, TitlePage};
 use queskat_core::sidecar::Sidecar;
+use queskat_core::stored::Notice;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -443,4 +444,70 @@ async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_chang
         .unwrap();
     let request = &backend.requests()[0];
     assert!(!request.tools.iter().any(|tool| tool.name.contains("project")) && !request.system.contains("# The project"));
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_a_project_has_settings_of_its_own_and_a_moved_project_keeps_its_own() {
+    let folder = Folder::new("copied");
+    let intro = book(&folder);
+    folder.write("book/wording.md", "Say participants.\n");
+    intro.link_file(&folder.path("book/wording.md"), &[]).unwrap();
+    intro.set_prompt("reviewer-2", "You are the kindest reviewer there is.").unwrap();
+    drop(intro);
+    let open = |relative: &str| Session::open_in(Arc::new(DiskHost), &folder.path(relative), Some(&folder.path("app/projects"))).unwrap();
+    let linked = |session: &Session| session.project_view().files.iter().map(|file| file.name.clone()).collect::<Vec<_>>();
+    let (original, opened) = open("book/intro.md");
+    assert!(opened.notices.is_empty(), "the project where it always was is no copy");
+    let its_file = std::fs::read_to_string(folder.path("book/book.queskat.json")).unwrap();
+
+    // the folder is duplicated, as a start for the next book: opened, the copy is told apart and gets the settings as they were
+    copy_folder(&folder.0.join("book"), &folder.0.join("next"));
+    let (copy, opened) = open("next/intro.md");
+    assert_eq!(opened.notices, [Notice::Copied { file: folder.path("next/book.queskat.json"), of: folder.path("book/book.queskat.json") }]);
+    assert_eq!(linked(&copy), ["wording.md"], "what was linked is linked in the copy too");
+    assert!(copy.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")), "and the experts are worded as they were");
+    assert_ne!(copy.project_view().folder, original.project_view().folder, "kept in a folder of its own");
+    // nothing was written into the author's files: the copy in a repository shows no change
+    assert_eq!(std::fs::read_to_string(folder.path("next/book.queskat.json")).unwrap(), its_file);
+    assert_eq!(std::fs::read_to_string(folder.path("book/book.queskat.json")).unwrap(), its_file);
+
+    // from here on each has its own: a change in one is none in the other
+    copy.unlink_file(&copy.project_view().files[0].path).unwrap();
+    copy.set_prompt("reviewer-2", "You are stern.").unwrap();
+    assert_eq!(linked(&copy), Vec::<String>::new());
+    assert_eq!(linked(&original), ["wording.md"]);
+    assert!(original.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")));
+    drop((original, copy));
+
+    // opened again, each finds its own, and nothing is said a second time
+    let (copy, opened) = open("next/chapters/method.md");
+    assert!(opened.notices.is_empty());
+    assert_eq!(linked(&copy), Vec::<String>::new());
+    assert!(copy.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("stern")));
+    let (original, opened) = open("book/intro.md");
+    assert!(opened.notices.is_empty());
+    assert_eq!(linked(&original), ["wording.md"]);
+    drop((original, copy));
+
+    // a project that is moved is no copy: where it was there is none any more, and its settings come along
+    std::fs::rename(folder.0.join("book"), folder.0.join("moved")).unwrap();
+    let (moved, opened) = open("moved/intro.md");
+    assert!(opened.notices.is_empty());
+    assert!(moved.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")));
+    drop(moved);
+    // and a copy made of it afterwards is told apart from where it lies now
+    copy_folder(&folder.0.join("moved"), &folder.0.join("third"));
+    let (_, opened) = open("third/intro.md");
+    assert_eq!(opened.notices, [Notice::Copied { file: folder.path("third/book.queskat.json"), of: folder.path("moved/book.queskat.json") }]);
 }

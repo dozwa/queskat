@@ -46,6 +46,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A copy of a project is a project of its own.** A project's folder that is duplicated, as a
+  start for the next book, shared its experts, linked files, sources and AI settings with the
+  original, and a change in one changed the other. The editor now tells the copy apart when it is
+  first opened, gives it the settings as they were, and says so. Nothing is written into the
+  project's file for it. A project that is moved keeps its settings as before. (#26, #66)
 - **What the app itself reports is said in German in a German window.** An error about a file,
   a provider, the export, git, a project or an update was an English sentence made on the Rust
   side, and a German window showed it as it came: an author met English exactly when something
