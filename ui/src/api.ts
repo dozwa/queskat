@@ -7,6 +7,7 @@ import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { m } from './i18n'
 import type { Seen } from './diagnostics'
 import type { Preferences } from './preferences'
+import type { Said } from './said'
 
 /** An AI log in the document's folder whose document is gone. */
 export type Orphan = { name: string; isSameText: boolean; questions: number }
@@ -17,7 +18,7 @@ export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */
 export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
-export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
+export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
 export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
 /** How one place of a conflict, or one file, is solved. */

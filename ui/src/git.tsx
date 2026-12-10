@@ -233,7 +233,7 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
           <p>
             {state.branch !== null && t.where(state.branch, state.upstream)} {!state.hasRemote ? t.noRemote : state.upstream !== null && t.standing(state.ahead, state.behind)}
           </p>
-          {state.refused !== undefined && <p className="error" role="alert">{t.refused} {state.refused}</p>}
+          {state.refused !== undefined && <p className="error" role="alert">{t.refused} {sayReport(state.refused)}</p>}
           {isMerging && conflicts !== null && (
             <section>
               <h3>{t.mergeUnderWay}</h3>
