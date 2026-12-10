@@ -19,6 +19,20 @@ export const project = {
   cancel: 'Abbrechen',
   targetsSum: (sum: number) => `Die Pläne der Dateien ergeben zusammen ${sum.toLocaleString('de')} Wörter.`,
 
+  // what stands at the head of the whole
+  titlePage: 'Titelangaben',
+  noTitlePage: 'Noch keine Titelangaben für das ganze Projekt.',
+  noTitlePageMore: 'Solange es keine gibt, nimmt ein Export des ganzen Projekts das Front Matter der ersten Datei, wie bisher, als Projekte noch keine Titelangaben hatten.',
+  editTitlePage: 'Titel, Autoren und Abstract…',
+  titlePageHolds: 'Das steht am Kopf eines Exports des ganzen Projekts. Das Front Matter der einzelnen Dateien wird dort ausgelassen; es gilt, wenn eine Datei allein exportiert wird.',
+  title: 'Titel',
+  subtitle: 'Untertitel',
+  authors: 'Autorinnen und Autoren',
+  authorsHint: 'Ein Name je Zeile.',
+  date: 'Datum',
+  abstract: 'Abstract',
+  saveTitlePage: 'Titelangaben speichern',
+
   // the files
   files: 'Dateien',
   filesHint: 'In der Reihenfolge des Textes. Ein Klick öffnet eine Datei; was offen ist, wird vorher gespeichert.',

@@ -15,6 +15,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **A project of several files has a title page of its own.** In the Project tab, "Title, authors
+  and abstract…" takes the title, a subtitle, the authors, a date and an abstract once for the
+  whole project; they are kept in the project's file beside the order of its chapters. An export
+  of the whole project has them as its front matter, and the front matter of the single files is
+  left out there (it holds when a file is exported alone). Before, the first file's front matter
+  stood for the whole book. A project without a title page is exported as before. (#26, #66)
 - **An accent colour of your own.** In Settings under "Text and look", below the colour schemes:
   any colour, chosen with the system's colour field. It colours what is drawn in ink for emphasis
   (the main button of a dialog, ticks, the line under the chosen tab, the frame around what the

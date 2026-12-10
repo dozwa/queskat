@@ -1234,6 +1234,12 @@ fn rename_project_file(editor: State<Editor>, path: String, name: String) -> Res
 }
 
 #[tauri::command]
+fn set_project_title_page(editor: State<Editor>, title_page: queskat_core::project_file::TitlePage) -> Result<(), Said> {
+    editor.session()?.set_project_title_page(title_page)
+}
+
+/// What the whole project is to reach: its goal in the author's words, and its words.
+#[tauri::command]
 fn set_project_goal(editor: State<Editor>, goal: String, words: Option<u32>) -> Result<(), Said> {
     editor.session()?.set_project_goal(&goal, words)
 }
@@ -1604,6 +1610,7 @@ fn main() {
             order_project_files,
             rename_project_file,
             set_project_goal,
+            set_project_title_page,
             set_project_ai_reads_files,
             get_settings,
             set_settings,

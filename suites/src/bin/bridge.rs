@@ -182,6 +182,10 @@ impl Bridge {
             }
             "rename_project_file" => Ok(self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path))?),
             "set_project_ai_reads_files" => Ok(self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null)?),
+            "set_project_title_page" => {
+                let title_page = serde_json::from_value(args["titlePage"].clone()).map_err(|e| e.to_string())?;
+                Ok(self.session()?.set_project_title_page(title_page).map(|_| Value::Null)?)
+            }
             "set_project_goal" => Ok(self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null)?),
             "save_document" => Ok(self.session()?.save_checked(&text("text")).map(|saved| json!(saved))?),
             "document_on_disk" => Ok(self.session()?.on_disk().map(|found| json!(found))?),

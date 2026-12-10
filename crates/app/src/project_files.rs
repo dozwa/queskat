@@ -7,7 +7,7 @@
 
 use crate::picture::{carried, joined, relative, same_file, Along};
 use queskat_core::host::Host;
-use queskat_core::project_file::{is_project_file, ProjectFile, ENDING};
+use queskat_core::project_file::{is_project_file, ProjectFile, TitlePage, ENDING};
 use queskat_core::review::CheckFile;
 use queskat_core::said;
 use queskat_core::said::Said;
@@ -270,6 +270,13 @@ pub fn set_goal(host: &dyn Host, project: &str, goal: &str, words: Option<u32>) 
     save(host, project, &file)
 }
 
+/// Sets what stands at the head of the whole project: its title, who wrote it, when, and its abstract.
+pub fn set_title_page(host: &dyn Host, project: &str, title_page: TitlePage) -> Result<(), Said> {
+    let mut file = load(host, project)?;
+    file.title_page = title_page.tidied();
+    save(host, project, &file)
+}
+
 /// Whether the AI, asked in one file, may read the project's other files.
 pub fn set_ai_reads_files(host: &dyn Host, project: &str, may: bool) -> Result<(), Said> {
     let mut file = load(host, project)?;
@@ -313,6 +320,8 @@ pub struct Overview {
     pub chars: usize,
     /// Whether the AI may read the other files when it is asked in one.
     pub ai_reads_files: bool,
+    /// What stands at the head of an export of the whole.
+    pub title_page: TitlePage,
     pub files: Vec<FileRow>,
 }
 
@@ -356,6 +365,7 @@ pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Op
         words,
         chars,
         ai_reads_files: file.ai_reads_files,
+        title_page: file.title_page,
         files,
     })
 }
@@ -427,13 +437,16 @@ fn with_own_footnotes(text: &str, number: usize) -> String {
 }
 
 /// The whole project as one document. `open` is the document in the window with its text as it
-/// is there; the other files are read from disk. The first file's front matter holds for the
-/// whole (title, author, language); that of the others is left out, since pandoc would let the
-/// last one win. Pictures a file names from a folder of its own are named from the project's
+/// is there; the other files are read from disk. The project's own title page is the front matter
+/// of the whole, and that of every file is left out: a chapter's front matter is the chapter's.
+/// A project that has no title page (one made before it had any) keeps what held until then: the
+/// first file's front matter holds for the whole, and that of the others is left out, since
+/// pandoc would let the last one win. Pictures a file names from a folder of its own are named from the project's
 /// folder. A file that is not there stops it: a book is not exported without one of its chapters.
 pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Result<Whole, Said> {
     let file = load(host, project)?;
     let folder = folder_of(project);
+    let own_front = file.title_page.front_matter();
     let mut parts = Vec::new();
     for (at, entry) in file.files.iter().enumerate() {
         let path = member(project, entry);
@@ -445,13 +458,17 @@ pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Resu
                 file = entry.to_string()
             )
         })?;
-        let text = if at == 0 { text } else { with_own_footnotes(without_front_matter(&text).trim_start_matches(['\n', '\r']), at + 1) };
+        let text = match at {
+            0 if own_front.is_empty() => text,
+            0 => without_front_matter(&text).trim_start_matches(['\n', '\r']).to_string(),
+            _ => with_own_footnotes(without_front_matter(&text).trim_start_matches(['\n', '\r']), at + 1),
+        };
         parts.push(carried(&text, Format::of(&path), &folder_of(&path), &folder, Along::Leave).0.trim_end().to_string());
     }
     if parts.is_empty() {
         return Err(said!("project.no-files", "The project has no files."));
     }
-    Ok(Whole { text: parts.join("\n\n") + "\n", files: file.files, folder })
+    Ok(Whole { text: format!("{own_front}{}{}\n", if own_front.is_empty() { "" } else { "\n" }, parts.join("\n\n")), files: file.files, folder })
 }
 
 #[cfg(test)]

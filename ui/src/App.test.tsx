@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Part, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -78,7 +78,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
-  let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
+  let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean; titlePage?: TitlePage } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
   const last = (path: string) => path.split('/').pop()!
   const latexWhole = (): LatexView => ({ main: 'paper.tex', isMain: true, files: ['paper.tex'], missing: [], words: 5, needsGraphicx: false, ...options.latex })
@@ -289,7 +289,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
         const planned = name === 'method.md' ? { target: 400, progress: 0.25, points: 4, pointsMade: 1 } : { points: 0, pointsMade: 0 }
         return { path: `/work/${name}`, name, words: isOpen ? text.split(/\s+/).filter(Boolean).length : 100, ...planned, isMissing: false, isOpen }
       })
-      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, files }
+      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, titlePage: book.titlePage ?? {}, files }
     },
     makeProject: async path => {
       calls.files.push(['make', path])
@@ -317,6 +317,12 @@ function standIn(options: { /** The points an expert's first answer is a report 
     setProjectAiReadsFiles: async may => {
       calls.files.push(['aiReads', may])
       book = { ...book!, aiReadsFiles: may }
+    },
+    setProjectTitlePage: async titlePage => {
+      calls.files.push(['titlePage', JSON.stringify(titlePage)])
+      // the app keeps what is set and leaves out what is empty
+      const author = (titlePage.author ?? []).map(name => name.trim()).filter(name => name !== '')
+      book = { ...book!, titlePage: { ...(titlePage.title ? { title: titlePage.title.trim() } : {}), ...(author.length > 0 ? { author } : {}) } }
     },
     setProjectGoal: async (goal, words) => {
       calls.files.push(['goal', goal, words])
@@ -2879,6 +2885,25 @@ test('the project tab shows every file against its plan and the whole against it
   expect(await screen.findByText('A book on walking breaks.')).toBeTruthy()
   expect(screen.getByText(/of 40,000 words in all files/)).toBeTruthy()
   expect(screen.getByRole('progressbar', { name: 'Words in all files' })).toBeTruthy()
+
+  // the title page of the whole: a dialog, since it has five fields; saved, the tab shows title and authors
+  expect(screen.getByText('No title page for the whole project yet.')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Title, authors and abstract…' }))
+  const titling = within(screen.getByRole('dialog', { name: 'Title page' }))
+  expect(titling.getByText(/^This stands at the head of an export of the whole project\. The front matter of the single files is left out there/)).toBeTruthy()
+  await user.type(titling.getByLabelText('Title'), 'Walking breaks')
+  await user.type(titling.getByLabelText(/^Authors/), 'A. Author{Enter}B. Writer')
+  await user.click(titling.getByRole('button', { name: 'Save the title page' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['titlePage', JSON.stringify({ title: 'Walking breaks', subtitle: '', author: ['A. Author', 'B. Writer'], date: '', abstract: '' })]))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Title page' })).toBeNull())
+  expect(screen.getByText('Walking breaks')).toBeTruthy()
+  expect(screen.getByText('A. Author, B. Writer')).toBeTruthy()
+  expect(screen.queryByText('No title page for the whole project yet.')).toBeNull()
+  // Cancel leaves it as it was
+  await user.click(screen.getByRole('button', { name: 'Title, authors and abstract…' }))
+  await user.type(within(screen.getByRole('dialog', { name: 'Title page' })).getByLabelText('Title'), ', revised')
+  await user.click(within(screen.getByRole('dialog', { name: 'Title page' })).getByRole('button', { name: 'Cancel' }))
+  expect(calls.files.filter(call => call[0] === 'titlePage').length).toBe(1)
 
   // the order of the text
   await user.click(screen.getByRole('button', { name: 'Move results.md up' }))

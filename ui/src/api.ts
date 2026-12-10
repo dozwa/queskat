@@ -323,6 +323,9 @@ export interface ProjectFileRow {
 }
 
 /** A project of several markdown files with all its files. */
+/** What a document says of itself in its front matter, said once for a project: fields that are empty are left out. */
+export type TitlePage = { title?: string; subtitle?: string; author?: string[]; date?: string; abstract?: string }
+
 export interface ProjectOverview {
   path: string
   name: string
@@ -330,6 +333,8 @@ export interface ProjectOverview {
   wordsTarget?: number
   /** Whether the AI may read the other files when it is asked in one. */
   aiReadsFiles: boolean
+  /** What stands at the head of an export of the whole project. */
+  titlePage: TitlePage
   words: number
   chars: number
   files: ProjectFileRow[]
@@ -426,6 +431,7 @@ export const api = {
   /** Renames a file of the project that is not open; returns its new path. */
   renameProjectFile: (path: string, name: string) => invoke<string>('rename_project_file', { path, name }),
   setProjectGoal: (goal: string, words: number | null) => invoke<void>('set_project_goal', { goal, words }),
+  setProjectTitlePage: (titlePage: TitlePage) => invoke<void>('set_project_title_page', { titlePage }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
   /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */

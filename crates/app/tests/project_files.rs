@@ -3,7 +3,7 @@
 
 use queskat_app::{project_files, Session};
 use queskat_core::host::DiskHost;
-use queskat_core::project_file::ProjectFile;
+use queskat_core::project_file::{ProjectFile, TitlePage};
 use queskat_core::sidecar::Sidecar;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -224,6 +224,30 @@ fn the_whole_project_is_one_text_in_the_files_order_with_notes_and_pictures_that
     let expected = "---\ntitle: Walking\nlang: en\n---\n\n# Introduction\n\nWalking breaks help a lot.[^1]\n\n[^1]: The first chapter's note.\n\n\
                     # Method\n\nWe followed 48 participants.[^f2-1]\n\n![the offices](chapters/images/picture.png)\n\n[^f2-1]: The second chapter's note.\n";
     assert_eq!(whole.text, expected, "the first file's front matter holds for the whole; the second file's note and picture are its own");
+
+    // the project's own title page is the front matter of the whole, and no file's is taken: the first's goes too
+    let title_page = TitlePage {
+        title: "  Walking: a \"study\"  ".into(),
+        author: vec!["A. Author".into(), "  ".into(), "B. Writer".into()],
+        date: "2027".into(),
+        summary: "Two lines.\nOf an abstract.".into(),
+        ..Default::default()
+    };
+    project_files::set_title_page(&DiskHost, &project, title_page).unwrap();
+    let kept = ProjectFile::load(&DiskHost, &project).unwrap();
+    assert_eq!((kept.title_page.title.as_str(), kept.title_page.author.len()), ("Walking: a \"study\"", 2), "kept without the space around it and without the empty name");
+    let whole = project_files::whole(&DiskHost, &project, None).unwrap();
+    let head = "---\ntitle: \"Walking: a \\\"study\\\"\"\ndate: \"2027\"\nabstract: \"Two lines.\\nOf an abstract.\"\nauthor:\n  - \"A. Author\"\n  - \"B. Writer\"\n---\n\n# Introduction\n\nWalking breaks help.[^1]";
+    assert!(whole.text.starts_with(head), "{}", whole.text);
+    assert_eq!(whole.text.matches("---\n").count(), 2, "one front matter, the project's");
+    assert!(!whole.text.contains("lang: en"));
+    // what the overview shows, and what the file holds: the title page beside the list of files, nothing nested
+    assert_eq!(project_files::overview(&DiskHost, None, &project, None).unwrap().title_page.date, "2027");
+    let on_disk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
+    assert_eq!((on_disk["title"].as_str(), on_disk["abstract"].as_str(), on_disk["subtitle"].is_null()), (Some("Walking: a \"study\""), Some("Two lines.\nOf an abstract."), true));
+    // taken away again, the first file's front matter holds as before
+    project_files::set_title_page(&DiskHost, &project, TitlePage::default()).unwrap();
+    assert!(project_files::whole(&DiskHost, &project, None).unwrap().text.starts_with("---\ntitle: Walking\nlang: en\n---\n\n# Introduction"));
 
     // a chapter that is gone stops the export and is named
     std::fs::remove_file(folder.path("book/chapters/method.md")).unwrap();

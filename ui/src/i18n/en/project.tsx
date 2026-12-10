@@ -19,6 +19,20 @@ export const project = {
   cancel: 'Cancel',
   targetsSum: (sum: number) => `The files’ own plans add up to ${sum.toLocaleString('en')} words.`,
 
+  // what stands at the head of the whole
+  titlePage: 'Title page',
+  noTitlePage: 'No title page for the whole project yet.',
+  noTitlePageMore: 'Until there is one, an export of the whole project takes the front matter of the first file, as it did before projects had a title page.',
+  editTitlePage: 'Title, authors and abstract…',
+  titlePageHolds: 'This stands at the head of an export of the whole project. The front matter of the single files is left out there; it holds when a file is exported alone.',
+  title: 'Title',
+  subtitle: 'Subtitle',
+  authors: 'Authors',
+  authorsHint: 'One name to a line.',
+  date: 'Date',
+  abstract: 'Abstract',
+  saveTitlePage: 'Save the title page',
+
   // the files
   files: 'Files',
   filesHint: 'In the order of the text. A click opens a file; what is open is saved first.',

@@ -1750,6 +1750,11 @@ impl Session {
         project_files::set_ai_reads_files(self.workspace.host.as_ref(), self.in_project()?, may)
     }
 
+    /// What stands at the head of the whole project when it is exported.
+    pub fn set_project_title_page(&self, title_page: queskat_core::project_file::TitlePage) -> Result<(), Said> {
+        project_files::set_title_page(self.workspace.host.as_ref(), self.in_project()?, title_page)
+    }
+
     pub fn set_project_goal(&self, goal: &str, words: Option<u32>) -> Result<(), Said> {
         project_files::set_goal(self.workspace.host.as_ref(), self.in_project()?, goal, words)
     }
