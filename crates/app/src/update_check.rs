@@ -11,6 +11,8 @@
 //!
 //! Without a server's address, and in a dev version, the editor does not ask.
 
+use queskat_core::said;
+use queskat_core::said::Said;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -65,8 +67,8 @@ pub fn is_newer(other: &str, current: &str) -> bool {
 }
 
 /// Reads the server's answer. `None` when the version it names is not newer than `current`.
-pub fn read(answer: &str, current: &str) -> Result<Option<Release>, String> {
-    let unreadable = || "The server's answer could not be read.".to_string();
+pub fn read(answer: &str, current: &str) -> Result<Option<Release>, Said> {
+    let unreadable = || said!("server.answer-not-read", "The server's answer could not be read.");
     let json = serde_json::from_str::<Value>(answer.trim_start_matches('\u{feff}')).map_err(|_| unreadable())?;
     let version = json["version"].as_str().and_then(version_of).ok_or_else(unreadable)?;
     if version_of(current).is_none_or(|current| version <= current) {
@@ -78,21 +80,26 @@ pub fn read(answer: &str, current: &str) -> Result<Option<Release>, String> {
 }
 
 /// Asks the server and gives its answer as text. It waits a few seconds at most.
-pub async fn ask(server: &str) -> Result<String, String> {
+pub async fn ask(server: &str) -> Result<String, Said> {
     let client = reqwest::Client::builder().timeout(Duration::from_secs(6)).build().map_err(|e| e.to_string())?;
-    let reply = client.get(server).header("accept", "application/json").send().await.map_err(|e| format!("The server could not be reached: {}", e.without_url()))?;
+    let reply = client
+        .get(server)
+        .header("accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| said!("server.not-reached", "The server could not be reached: {why}", why = e.without_url().to_string()))?;
     if !reply.status().is_success() {
-        return Err(format!("The server answered {}.", reply.status().as_u16()));
+        return Err(said!("server.answered", "The server answered {status}.", status = reply.status().as_u16().to_string()));
     }
-    let bytes = reply.bytes().await.map_err(|e| format!("The server's answer did not arrive: {}", e.without_url()))?;
+    let bytes = reply.bytes().await.map_err(|e| said!("server.answer-not-arrived", "The server's answer did not arrive: {why}", why = e.without_url().to_string()))?;
     if bytes.len() > LONGEST_ANSWER {
-        return Err("The server's answer is too long to be a release.".into());
+        return Err(said!("updates.answer-too-long", "The server's answer is too long to be a release."));
     }
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// Asks whether there is a release newer than `current`.
-pub async fn check(server: &str, current: &str) -> Result<Option<Release>, String> {
+pub async fn check(server: &str, current: &str) -> Result<Option<Release>, Said> {
     read(&ask(server).await?, current)
 }
 

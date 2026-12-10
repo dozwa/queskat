@@ -1,10 +1,10 @@
 // The window with the app behind it replaced by a stand-in that keeps a log the way the real
 // one does. What is checked is what the author sees and what the window asks the app to do.
 import type { Finding } from './exportcheck'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Part, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -78,7 +78,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
-  let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
+  let book: { goal: string; words?: number; files: string[]; aiReadsFiles?: boolean; titlePage?: TitlePage } | null = options.book === undefined ? null : { goal: '', files: [...options.book] }
   let openPath = ''
   const last = (path: string) => path.split('/').pop()!
   const latexWhole = (): LatexView => ({ main: 'paper.tex', isMain: true, files: ['paper.tex'], missing: [], words: 5, needsGraphicx: false, ...options.latex })
@@ -289,7 +289,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
         const planned = name === 'method.md' ? { target: 400, progress: 0.25, points: 4, pointsMade: 1 } : { points: 0, pointsMade: 0 }
         return { path: `/work/${name}`, name, words: isOpen ? text.split(/\s+/).filter(Boolean).length : 100, ...planned, isMissing: false, isOpen }
       })
-      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, files }
+      return { path: '/work/book.queskat.json', name: 'book', goal: book.goal, ...(book.words === undefined ? {} : { wordsTarget: book.words }), words: files.reduce((sum, file) => sum + file.words, 0), chars: 9000, aiReadsFiles: book.aiReadsFiles ?? false, titlePage: book.titlePage ?? {}, files }
     },
     makeProject: async path => {
       calls.files.push(['make', path])
@@ -318,12 +318,18 @@ function standIn(options: { /** The points an expert's first answer is a report 
       calls.files.push(['aiReads', may])
       book = { ...book!, aiReadsFiles: may }
     },
+    setProjectTitlePage: async titlePage => {
+      calls.files.push(['titlePage', JSON.stringify(titlePage)])
+      // the app keeps what is set and leaves out what is empty
+      const author = (titlePage.author ?? []).map(name => name.trim()).filter(name => name !== '')
+      book = { ...book!, titlePage: { ...(titlePage.title ? { title: titlePage.title.trim() } : {}), ...(author.length > 0 ? { author } : {}) } }
+    },
     setProjectGoal: async (goal, words) => {
       calls.files.push(['goal', goal, words])
       book = { ...book!, goal, ...(words === null ? {} : { words }) }
     },
-    adoptLog: async name => {
-      calls.adopted.push(name)
+    adoptLog: async (name, folder) => {
+      calls.adopted.push(folder === undefined ? name : `${folder}/${name}`)
       return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
@@ -1693,6 +1699,18 @@ test('a renamed document is offered its old log, and takes it only when the auth
   await waitFor(() => expect(screen.queryByText(/This folder holds an AI log for/)).toBeNull())
 })
 
+test('a document moved to another folder is offered the log it left behind, with the folder it lies in', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ orphans: [{ name: 'draft.md', isSameText: true, questions: 2, folder: '/work/old' }] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const offer = await screen.findByText(/The folder \/work\/old holds an AI log for/)
+  expect(offer.textContent).toContain('draft.md (2 questions), and that file is gone from there.')
+  expect(offer.textContent).toContain('Is thesis.md that document, moved here?')
+  await user.click(screen.getByRole('button', { name: 'Yes, continue its log' }))
+  await waitFor(() => expect(calls.adopted).toEqual(['/work/old/draft.md']))
+})
+
 test('saying no to the old log leaves it alone, and moving sends the text as it is in the editor', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ orphans: [{ name: 'draft.md', isSameText: false, questions: 1 }] })
@@ -1881,11 +1899,34 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   let dialog = await openSection('Text and look')
   await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   expect(root.dataset.theme).toBe('dark')
+  // a scheme is chosen for each mode; the window wears the one of the mode it is in
+  expect(root.dataset.scheme).toBeUndefined()
+  await user.selectOptions(dialog.getByLabelText('Colours when light'), 'Sepia')
+  expect(root.dataset.scheme).toBeUndefined()
+  await user.selectOptions(dialog.getByLabelText('Colours when dark'), 'For colour blindness')
+  expect(root.dataset.scheme).toBe('dark-distinct')
+  await user.click(dialog.getByRole('radio', { name: 'Light' }))
+  expect(root.dataset.scheme).toBe('light-sepia')
+  // an accent colour of the author's own: drawn at once, with a colour for the text on it, and taken back by the link
+  expect(root.style.getPropertyValue('--accent')).toBe('')
+  expect(dialog.queryByRole('button', { name: "Back to the scheme's own colour" })).toBeNull()
+  fireEvent.change(dialog.getByLabelText(/^Accent colour/), { target: { value: '#d6336c' } })
+  expect(root.style.getPropertyValue('--accent')).toBe('#d6336c')
+  expect(root.style.getPropertyValue('--on-accent')).toBe('#ffffff')
+  await user.click(dialog.getByRole('button', { name: "Back to the scheme's own colour" }))
+  expect(root.style.getPropertyValue('--accent')).toBe('')
+  // a colour that would not be seen on the page is drawn darker, and the field says so
+  fireEvent.change(dialog.getByLabelText(/^Accent colour/), { target: { value: '#fff1b8' } })
+  expect(root.style.getPropertyValue('--accent')).not.toBe('#fff1b8')
+  expect(dialog.getByText(/^Drawn a little darker or lighter than chosen here/)).toBeTruthy()
+  await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   await user.clear(dialog.getByLabelText(/^Size of your text/))
   await user.type(dialog.getByLabelText(/^Size of your text/), '400{Enter}')
   expect(root.style.getPropertyValue('--text-size')).toBe('28px') // held to what can be read
   await user.click(dialog.getByRole('button', { name: 'Cancel' }))
   expect(root.dataset.theme).toBeUndefined()
+  expect(root.dataset.scheme).toBeUndefined()
+  expect(root.style.getPropertyValue('--accent')).toBe('')
   expect(root.style.getPropertyValue('--text-size')).toBe('18px')
   expect(calls.preferences).toEqual([])
 
@@ -2807,9 +2848,29 @@ test('the AI reads the other files of a project only when the author allows it',
   // off until it is switched on: asked in a file, the AI stays with that file
   expect(allow.checked).toBe(false)
   expect(screen.getByText(/what it reads goes to your AI provider/)).toBeTruthy()
-  await user.click(allow)
+
+  // while it is off for the project, the author can allow it for one question, where the question is asked
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  const once = () => screen.getByLabelText(/^For this question the AI may read the other files of the project; what it reads goes to your AI provider/) as HTMLInputElement
+  expect(once().checked).toBe(false)
+  await user.click(once())
+  await user.type(screen.getByLabelText('Ask the AI'), 'Do the chapters agree?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await waitFor(() => expect(calls.asked[0]).toMatchObject({ text: 'Do the chapters agree?', readsProject: true }))
+  // one question: the box is empty again, and the next question goes without
+  await waitFor(() => expect(once().checked).toBe(false))
+  await user.type(await screen.findByLabelText(/^Reply|^Ask the AI/), 'And this file?')
+  await user.click(screen.getByRole('button', { name: /^(Reply|Ask)$/ }))
+  await waitFor(() => expect(calls.asked.length).toBe(2))
+  expect(calls.asked[1]).not.toHaveProperty('readsProject')
+
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  await user.click(await screen.findByLabelText('The AI may read the other files of the project'))
   await waitFor(() => expect(calls.files.at(-1)).toEqual(['aiReads', true]))
   await waitFor(() => expect((screen.getByLabelText('The AI may read the other files of the project') as HTMLInputElement).checked).toBe(true))
+  // allowed for every question, there is nothing left to allow for one
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  expect(screen.queryByLabelText(/^For this question the AI may read/)).toBeNull()
 })
 
 test('an explanation shows one line, and the rest only when it is asked for', async () => {
@@ -2856,6 +2917,25 @@ test('the project tab shows every file against its plan and the whole against it
   expect(await screen.findByText('A book on walking breaks.')).toBeTruthy()
   expect(screen.getByText(/of 40,000 words in all files/)).toBeTruthy()
   expect(screen.getByRole('progressbar', { name: 'Words in all files' })).toBeTruthy()
+
+  // the title page of the whole: a dialog, since it has five fields; saved, the tab shows title and authors
+  expect(screen.getByText('No title page for the whole project yet.')).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Title, authors and abstract…' }))
+  const titling = within(screen.getByRole('dialog', { name: 'Title page' }))
+  expect(titling.getByText(/^This stands at the head of an export of the whole project\. The front matter of the single files is left out there/)).toBeTruthy()
+  await user.type(titling.getByLabelText('Title'), 'Walking breaks')
+  await user.type(titling.getByLabelText(/^Authors/), 'A. Author{Enter}B. Writer')
+  await user.click(titling.getByRole('button', { name: 'Save the title page' }))
+  await waitFor(() => expect(calls.files.at(-1)).toEqual(['titlePage', JSON.stringify({ title: 'Walking breaks', subtitle: '', author: ['A. Author', 'B. Writer'], date: '', abstract: '' })]))
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Title page' })).toBeNull())
+  expect(screen.getByText('Walking breaks')).toBeTruthy()
+  expect(screen.getByText('A. Author, B. Writer')).toBeTruthy()
+  expect(screen.queryByText('No title page for the whole project yet.')).toBeNull()
+  // Cancel leaves it as it was
+  await user.click(screen.getByRole('button', { name: 'Title, authors and abstract…' }))
+  await user.type(within(screen.getByRole('dialog', { name: 'Title page' })).getByLabelText('Title'), ', revised')
+  await user.click(within(screen.getByRole('dialog', { name: 'Title page' })).getByRole('button', { name: 'Cancel' }))
+  expect(calls.files.filter(call => call[0] === 'titlePage').length).toBe(1)
 
   // the order of the text
   await user.click(screen.getByRole('button', { name: 'Move results.md up' }))

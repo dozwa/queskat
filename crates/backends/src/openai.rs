@@ -6,6 +6,7 @@
 
 use async_trait::async_trait;
 use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
+use queskat_core::said;
 use serde_json::{json, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -72,15 +73,19 @@ impl OpenAiBackend {
         if status != 200 {
             return Err(api_error(status, &body));
         }
-        let parsed: Value = serde_json::from_str(&body).map_err(|_| BackendError { message: "The provider's list of models could not be read.".into() })?;
+        let parsed: Value = serde_json::from_str(&body).map_err(|_| BackendError::from(said!("ai.models-not-read", "The provider's list of models could not be read.")))?;
         let mut ids: Vec<String> = parsed["data"].as_array().map(|models| models.iter().filter_map(|m| m["id"].as_str().map(String::from)).collect()).unwrap_or_default();
         ids.sort();
         Ok(ids.into_iter().map(|id| (id.clone(), id)).collect())
     }
 
     fn unreachable(&self, error: reqwest::Error) -> BackendError {
-        let hint = if is_local(&self.base_url) { " Is the local model server running?" } else { "" };
-        BackendError { message: format!("{} could not be reached: {}.{hint}", host_of(&self.base_url), error.without_url()) }
+        let (host, why) = (host_of(&self.base_url), error.without_url().to_string());
+        if is_local(&self.base_url) {
+            said!("ai.local-not-reached", "{host} could not be reached: {why}. Is the local model server running?", host = host, why = why).into()
+        } else {
+            said!("ai.host-not-reached", "{host} could not be reached: {why}.", host = host, why = why).into()
+        }
     }
 }
 
@@ -92,13 +97,14 @@ fn error_detail(body: &str) -> String {
 fn api_error(status: u16, body: &str) -> BackendError {
     let detail = error_detail(body);
     let said = if detail.is_empty() { String::new() } else { format!(" ({detail})") };
+    // `detail` is what the provider said itself, in brackets, or nothing
     let message = match status {
-        401 => format!("The API key was not accepted{said}."),
-        403 => format!("This API key may not use that model{said}."),
-        404 => format!("The provider does not know that model or address{said}."),
-        429 => format!("The provider's rate limit or quota was reached{said}."),
-        500..=599 => format!("The provider is having trouble (HTTP {status}); try again in a moment{said}."),
-        _ => format!("The provider refused the request (HTTP {status}){said}."),
+        401 => said!("ai.key-not-accepted", "The API key was not accepted{detail}.", detail = said),
+        403 => said!("ai.key-may-not-use-model", "This API key may not use that model{detail}.", detail = said),
+        404 => said!("ai.model-or-address-unknown", "The provider does not know that model or address{detail}.", detail = said),
+        429 => said!("ai.rate-limit-or-quota", "The provider's rate limit or quota was reached{detail}.", detail = said),
+        500..=599 => said!("ai.provider-trouble", "The provider is having trouble (HTTP {status}); try again in a moment{detail}.", status = status, detail = said),
+        _ => said!("ai.request-refused", "The provider refused the request (HTTP {status}){detail}.", status = status, detail = said),
     };
     BackendError { message }
 }
@@ -236,10 +242,10 @@ impl Assembler {
     /// The message, once the stream has ended.
     pub fn finish(self) -> Result<ModelReply, BackendError> {
         if let Some(error) = self.error {
-            return Err(BackendError { message: format!("The provider stopped the answer: {error}") });
+            return Err(BackendError::from(said!("ai.answer-stopped", "The provider stopped the answer: {why}", why = error.to_string())));
         }
         if !self.is_done && self.finish.is_none() {
-            return Err(BackendError { message: "The connection ended before the answer was complete.".into() });
+            return Err(BackendError::from(said!("ai.connection-ended", "The connection ended before the answer was complete.")));
         }
         let mut blocks = Vec::new();
         if !self.text.is_empty() {
@@ -301,7 +307,11 @@ impl Backend for OpenAiBackend {
             return Err(api_error(status, &body));
         }
         let mut assembler = Assembler::default();
-        while let Some(chunk) = response.chunk().await.map_err(|e| BackendError { message: format!("The connection to the provider broke off: {}", e.without_url()) })? {
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))?
+        {
             assembler.feed(&chunk, on_text);
         }
         assembler.finish()

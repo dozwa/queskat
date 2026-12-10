@@ -11,5 +11,6 @@ import { shared } from './shared'
 import { tour } from './tour'
 import { search } from './search'
 import { git } from './git'
+import { said } from './said'
 
-export const en = { app, panels, plan, project, experts, sources, dialogs, formatbar, settings, shared, tour, search, git }
+export const en = { app, panels, plan, project, experts, sources, dialogs, formatbar, settings, shared, tour, search, git, said }

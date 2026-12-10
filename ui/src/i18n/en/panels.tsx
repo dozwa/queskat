@@ -99,6 +99,7 @@ export const panels = {
   openSettings: 'Open settings',
   replyField: 'Reply',
   askField: 'Ask the AI',
+  readsFilesOnce: 'For this question the AI may read the other files of the project; what it reads goes to your AI provider.',
   replyPlaceholder: (name: string) => (name === '' ? 'Reply…' : `Reply to ${name}…`),
   askPlaceholder: (name: string) => (name === '' ? 'Ask about your text…' : `Ask ${name}…`),
   answering: 'Answering…',

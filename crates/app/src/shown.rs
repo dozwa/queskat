@@ -2,6 +2,8 @@
 //! the system has for it. The window can only name a file from this list: it cannot have any
 //! other file opened.
 
+use queskat_core::said;
+use queskat_core::said::Said;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -18,12 +20,12 @@ impl Written {
     }
 
     /// The command that shows `path`, or why not: it has to be a file from this list that is still there.
-    pub fn command(&self, path: &str, how: How) -> Result<(String, Vec<String>), String> {
+    pub fn command(&self, path: &str, how: How) -> Result<(String, Vec<String>), Said> {
         if !self.0.lock().unwrap().iter().any(|known| known == path) {
-            return Err("The editor shows only files it has just written.".into());
+            return Err(said!("shown.only-written", "The editor shows only files it has just written."));
         }
         if !Path::new(path).is_file() {
-            return Err(format!("{path} is no longer there."));
+            return Err(said!("files.gone", "{file} is no longer there.", file = path.to_string()));
         }
         Ok(command_for(std::env::consts::OS, path, how))
     }

@@ -3,10 +3,12 @@ import Markdown from 'react-markdown'
 import type { Api, ModelChoice, ProjectOverrides, ProjectView, Settings, SettingsView } from './api'
 import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
 import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
-import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
+import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMITS, type Preferences, STANDARD, groundOf, schemeNow, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
 import { Confirmed, Working } from './parts'
 import sign from './assets/queskat-sign.png'
+import { sayReport } from './said'
+import { accentOn } from './colour'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -72,7 +74,7 @@ function useAi(api: Api, settings: SettingsView) {
       if (found.length > 0 && !found.some(choice => choice.id === model.trim())) setModel(found[0]!.id)
     } catch (e) {
       setChoices(null)
-      setError(String(e))
+      setError(sayReport(e))
     } finally {
       setTesting(false)
     }
@@ -169,6 +171,49 @@ function NumberField({ label, value, limits, unit, onChange, children }: { label
   )
 }
 
+/**
+ * A colour scheme in small: its page with a word of text, a marked word, and the inks for the AI, for what waits
+ * and for what is done. It wears the scheme by its name alone (see the head of `styles.css`), so it also shows the
+ * scheme of the mode the window is not in. It says nothing the name in the field does not say.
+ */
+function SchemePreview({ scheme }: { scheme: string }) {
+  return (
+    <span className="scheme-preview" data-scheme={scheme} aria-hidden="true">
+      Aa <mark>Aa</mark>
+      <i />
+      <i className="waits" />
+      <i className="done" />
+    </span>
+  )
+}
+
+/**
+ * The accent colour: any colour, for what is drawn with emphasis. The field shows the scheme's ink while none is
+ * chosen. The hidden mark wears the scheme the window has now, so the page the accent is drawn on can be asked
+ * for even before the window itself has changed; where the colour is not drawn as chosen, the field says so.
+ */
+function AccentField({ accent, scheme, onChange }: { accent: string; scheme: string; onChange(accent: string): void }) {
+  const mark = useRef<HTMLSpanElement>(null)
+  const [ground, setGround] = useState<[string, string]>(['#ffffff', '#17191e'])
+  useEffect(() => {
+    if (mark.current !== null) setGround(groundOf(mark.current, scheme.startsWith('dark-')))
+  }, [scheme])
+  return (
+    <>
+      <div className="with-preview accent">
+        <label>
+          {m.settings.accent}
+          <input type="color" value={accent !== '' ? accent : ground[1]} onChange={e => onChange(e.target.value)} />
+          <small>{m.settings.accentHint}</small>
+        </label>
+        {accent !== '' && <button type="button" className="link" onClick={() => onChange('')}>{m.settings.accentNone}</button>}
+        <span ref={mark} data-scheme={scheme} hidden />
+      </div>
+      {accent !== '' && accentOn(accent, ...ground).isChanged && <p className="muted stays">{m.settings.accentChanged}</p>}
+    </>
+  )
+}
+
 function FolderField({ label, folder, unset, onPick, onChange }: { label: string; folder: string; unset: string; onPick(): Promise<string | null>; onChange(folder: string): void }) {
   return (
     <div className="field">
@@ -228,7 +273,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
   /** The terms of use or the privacy statement, while one is read here. */
   const [legal, setLegal] = useState<{ which: 'terms' | 'privacy'; text: string } | null>(null)
   const readLegal = (which: 'terms' | 'privacy') =>
-    legal?.which === which ? setLegal(null) : void (which === 'terms' ? api.termsText(language) : api.privacyStatement(language)).then(text => setLegal({ which, text }), e => setError(String(e)))
+    legal?.which === which ? setLegal(null) : void (which === 'terms' ? api.termsText(language) : api.privacyStatement(language)).then(text => setLegal({ which, text }), e => setError(sayReport(e)))
   const set = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setDraft(now => ({ ...now, [key]: value }))
 
   useEffect(() => onPreview(draft), [draft, onPreview])
@@ -262,7 +307,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
       }
       close(await api.getSettings())
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
 
@@ -399,6 +444,29 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                   </label>
                 ))}
               </div>
+              <div className="with-preview">
+                <label>
+                  {m.settings.lightScheme}
+                  <select value={draft.lightScheme} onChange={e => set('lightScheme', e.target.value as Preferences['lightScheme'])}>
+                    {LIGHT_SCHEMES.map(value => (
+                      <option key={value} value={value}>{m.settings.schemes[value]}</option>
+                    ))}
+                  </select>
+                </label>
+                <SchemePreview scheme={`light-${draft.lightScheme}`} />
+              </div>
+              <div className="with-preview">
+                <label>
+                  {m.settings.darkScheme}
+                  <select value={draft.darkScheme} onChange={e => set('darkScheme', e.target.value as Preferences['darkScheme'])}>
+                    {DARK_SCHEMES.map(value => (
+                      <option key={value} value={value}>{m.settings.schemes[value]}</option>
+                    ))}
+                  </select>
+                </label>
+                <SchemePreview scheme={`dark-${draft.darkScheme}`} />
+              </div>
+              <AccentField accent={draft.accent} scheme={schemeNow(draft)} onChange={accent => set('accent', accent)} />
               <label>
                 {m.settings.textFont}
                 <select value={draft.textFont} onChange={e => set('textFont', e.target.value as Preferences['textFont'])}>
@@ -600,11 +668,11 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 )}
                 <dt>{m.settings.repository}</dt>
                 <dd>
-                  <button className="link folder" onClick={() => void api.openGuide('repository').catch(e => setError(String(e)))}>{settings.repository.replace('https://', '')}</button>
+                  <button className="link folder" onClick={() => void api.openGuide('repository').catch(e => setError(sayReport(e)))}>{settings.repository.replace('https://', '')}</button>
                 </dd>
                 <dt>{m.settings.whereSettings}</dt>
                 <dd>
-                  <span className="folder">{settings.settingsFolder}</span> <button className="link" onClick={() => void api.showSettingsFolder().catch(e => setError(String(e)))}>{m.settings.showFolder}</button>
+                  <span className="folder">{settings.settingsFolder}</span> <button className="link" onClick={() => void api.showSettingsFolder().catch(e => setError(sayReport(e)))}>{m.settings.showFolder}</button>
                 </dd>
                 <dt>{m.settings.whereKey}</dt>
                 <dd>{m.settings.whereKeyIs}</dd>
@@ -657,7 +725,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <input type="checkbox" checked={draft.diagnostics} onChange={e => set('diagnostics', e.target.checked)} /> {m.settings.diagnostics}
               </label>
               <div className="row">
-                <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(String(e)))}>{m.settings.diagnosticsDelete}</button>
+                <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(sayReport(e)))}>{m.settings.diagnosticsDelete}</button>
                 {isLogDeleted && <Confirmed onGone={() => setLogDeleted(false)}>{m.settings.diagnosticsDeleted}</Confirmed>}
               </div>
               <h3>{m.settings.feedbackHeading}</h3>
@@ -665,7 +733,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               <div className="row">
                 <button onClick={() => setFeedback('bug')}>{m.settings.reportBug}</button>
                 <button onClick={() => setFeedback('idea')}>{m.settings.feedback}</button>
-                <button onClick={() => (void api.supportAnswered('coffee').catch(() => {}), void api.openGuide('coffee').catch(e => setError(String(e))))}>{m.settings.coffee}</button>
+                <button onClick={() => (void api.supportAnswered('coffee').catch(() => {}), void api.openGuide('coffee').catch(e => setError(sayReport(e))))}>{m.settings.coffee}</button>
               </div>
               <h3>{m.settings.licences}</h3>
               <More more={m.settings.licencesTextMore}>{m.settings.licencesText}</More>

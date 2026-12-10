@@ -18,6 +18,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use crypto_box::aead::OsRng;
 use crypto_box::PublicKey;
+use queskat_core::said;
+use queskat_core::said::Said;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -42,16 +44,16 @@ pub fn key_id(public: &PublicKey) -> String {
 }
 
 impl Key {
-    pub fn public_key(&self) -> Result<PublicKey, String> {
+    pub fn public_key(&self) -> Result<PublicKey, Said> {
         let bytes = BASE64.decode(self.public).map_err(|_| "The built-in key is not a key.")?;
-        PublicKey::from_slice(&bytes).map_err(|_| "The built-in key is not a key.".to_string())
+        PublicKey::from_slice(&bytes).map_err(|_| said!("sealed.key-broken", "The built-in key is not a key."))
     }
 }
 
 /// Seals a message for a public key. A message longer than the longest fixed size is not sealed, and so not sent.
-pub fn seal(message: &Value, public: &PublicKey) -> Result<Value, String> {
+pub fn seal(message: &Value, public: &PublicKey) -> Result<Value, Said> {
     let mut filled = message.to_string().into_bytes();
-    let size = SIZES.into_iter().find(|size| filled.len() <= *size).ok_or("The message is too long to be sealed.")?;
+    let size = SIZES.into_iter().find(|size| filled.len() <= *size).ok_or_else(|| said!("sealed.too-long", "The message is too long to be sealed."))?;
     filled.resize(size, b' ');
     let sealed = public.seal(&mut OsRng, &filled).map_err(|_| "The message could not be sealed.")?;
     Ok(json!({ "v": 1, "key": key_id(public), "sealed": BASE64.encode(sealed) }))

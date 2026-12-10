@@ -249,7 +249,8 @@ async fn project_settings_follow_a_document_that_was_moved_with_its_log_outside_
     assert_eq!(view.files.len(), 1, "the linked file is still linked (it shows as missing: it was in the folder that moved)");
     assert!(session.party_view().experts.iter().any(|e| e.persona.id == "reviewer-2" && e.is_prompt_edited));
     assert_eq!(session.log_view(TEXT).unwrap().turns.len(), 1);
-    assert_eq!(std::fs::read_dir(&projects).unwrap().count(), 1, "the settings moved; they were not made anew beside the old ones");
+    // beside the folders of settings lies the editor's list of the folders it kept a log in
+    assert_eq!(std::fs::read_dir(&projects).unwrap().flatten().filter(|entry| entry.path().is_dir()).count(), 1, "the settings moved; they were not made anew beside the old ones");
     drop(session);
 
     // a copy is not a move: the original is still there, so its settings stay with it

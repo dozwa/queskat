@@ -11,9 +11,10 @@ use crate::disclosure::Lang;
 use crate::host::Host;
 use crate::log::{category_for, Log, AI_TEXT_MARKER};
 use crate::personas::{Party, EXPERT_RULES};
+use crate::said::Said;
 use crate::sidecar::Sidecar;
 use crate::thread::thread_of;
-use crate::tools::{execute, numbered, project_section, tool_defs_for, ToolContext};
+use crate::tools::{execute, numbered, project_section, reads_project, tool_defs_for, ToolContext};
 use crate::types::{AnnotationEntry, GuardEntry, LogEntry, PromptEntry, ResponseEntry};
 use std::io;
 use std::sync::{Arc, RwLock};
@@ -174,6 +175,9 @@ pub struct Ask {
     pub form: crate::report::FormChoice,
     /// The part of the document the author marked for a review; None for the whole document.
     pub part: Option<crate::part::Part>,
+    /// The author allows the AI to read the project's other files for this one question, where the
+    /// project does not allow it for every question. Nothing for a document that is in no project.
+    pub reads_project: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -212,9 +216,9 @@ pub enum TurnError {
     /// The log or the sidecar could not be written: nothing was sent to the model.
     Io(io::Error),
     /// The model gave no answer at all. The question is in the log; there is no turn.
-    Backend(String),
+    Backend(Said),
     /// The question cannot be asked as it is; nothing was logged or sent.
-    Invalid(String),
+    Invalid(Said),
 }
 
 impl std::fmt::Display for TurnError {
@@ -222,6 +226,16 @@ impl std::fmt::Display for TurnError {
         match self {
             TurnError::Io(error) => write!(f, "The AI log could not be written, so nothing was sent: {error}"),
             TurnError::Backend(message) | TurnError::Invalid(message) => f.write_str(message),
+        }
+    }
+}
+
+/// What the window is told of a turn that did not come about.
+impl From<TurnError> for Said {
+    fn from(error: TurnError) -> Said {
+        match error {
+            TurnError::Io(error) => crate::said!("ask.log-not-written", "The AI log could not be written, so nothing was sent: {why}", why = error),
+            TurnError::Backend(message) | TurnError::Invalid(message) => message,
         }
     }
 }
@@ -275,7 +289,9 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     let host = workspace.host.as_ref();
     let party = workspace.party();
     let expert = match ask.persona.as_deref() {
-        Some(id) => Some(party.by_id(id).cloned().ok_or_else(|| TurnError::Invalid(format!("This document's party has no expert “{id}”.")))?),
+        Some(id) => {
+            Some(party.by_id(id).cloned().ok_or_else(|| TurnError::Invalid(crate::said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = id)))?)
+        }
         None => None,
     };
     let earlier = workspace.log.read()?;
@@ -304,8 +320,8 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     if ask.text.trim().is_empty() {
         match action.filter(|_| ask.reply_to.is_none()) {
             Some(action) if !action.request.is_empty() => ask.text = action.request.to_string(),
-            Some(action) => return Err(TurnError::Invalid(format!("{}: say what you mean first.", action.label))),
-            None => return Err(TurnError::Invalid("There is no question to ask.".into())),
+            Some(action) => return Err(TurnError::Invalid(crate::said!("ask.say-what-you-mean", "{action}: say what you mean first.", action = &action.label))),
+            None => return Err(TurnError::Invalid(crate::said!("ask.no-question", "There is no question to ask."))),
         }
     }
     workspace.sidecar.ensure(host, &ask.document_text)?;
@@ -320,6 +336,14 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     // a review of a part says so on the record, so that it is never taken for one of the whole document
     if let Some(part) = part.as_ref().filter(|_| ask.reply_to.is_none()) {
         extra.insert("part".into(), serde_json::json!(part));
+    }
+
+    // the other files of the project: allowed for every question in the Project tab, or for this one where it is asked.
+    // What was allowed for one question is on the record, since the answer may rest on files the log does not name else.
+    let reads_for_all = reads_project(host, &workspace.sidecar);
+    let reads_files = reads_for_all || (ask.reads_project && workspace.sidecar.shared.is_some());
+    if reads_files && !reads_for_all {
+        extra.insert("readsProject".into(), serde_json::json!(true));
     }
 
     // the question is on the record, with the text it was asked about, before anything is sent
@@ -379,7 +403,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     }
     let alone = part.as_ref().filter(|part| part.alone);
     let format = crate::words::Format::of(&workspace.sidecar.name);
-    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model, alone };
+    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model, alone, reads_project: reads_files };
     let mut without_tools = !backend.uses_tools();
     if !without_tools {
         // a file of a project: the AI may read the project's other files, and is told that they are there
@@ -393,7 +417,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
             model: ask.model.clone(),
         }
     } else {
-        ModelRequest { system: format!("{contract}{closing}"), messages, tools: tool_defs_for(host, &workspace.sidecar), model: ask.model.clone() }
+        ModelRequest { system: format!("{contract}{closing}"), messages, tools: tool_defs_for(reads_files), model: ask.model.clone() }
     };
 
     let mut answer: Vec<String> = Vec::new();
@@ -471,7 +495,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
                     if !streamed.trim().is_empty() {
                         answer.push(streamed);
                     }
-                    cut_off = Some(error.message);
+                    cut_off = Some(error.message.to_string());
                     break;
                 }
             };
@@ -531,7 +555,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     }
 
     if answer.is_empty() {
-        return Err(TurnError::Backend(cut_off.unwrap_or_else(|| "The model gave no answer.".into())));
+        return Err(TurnError::Backend(cut_off.map_or_else(|| crate::said!("ask.no-answer", "The model gave no answer."), Said::plain)));
     }
     let mut text = answer.join("\n\n");
     if let Some(reason) = &cut_off {

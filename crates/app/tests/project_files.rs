@@ -3,8 +3,9 @@
 
 use queskat_app::{project_files, Session};
 use queskat_core::host::DiskHost;
-use queskat_core::project_file::ProjectFile;
+use queskat_core::project_file::{ProjectFile, TitlePage};
 use queskat_core::sidecar::Sidecar;
+use queskat_core::stored::Notice;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -29,6 +30,14 @@ impl Folder {
 
     fn open(&self, relative: &str) -> Session {
         Session::open_in(Arc::new(DiskHost), &self.path(relative), Some(&self.path("app/projects"))).unwrap().0
+    }
+
+    /// Every entry of the AI log beside a document, in the order it was written.
+    fn log_of(&self, relative: &str) -> Vec<serde_json::Value> {
+        let logs = format!("{}/ai-log", Sidecar::for_document(&self.path(relative)).dir());
+        let mut files: Vec<_> = std::fs::read_dir(logs).unwrap().flatten().map(|file| file.path()).collect();
+        files.sort();
+        files.iter().flat_map(|file| std::fs::read_to_string(file).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect::<Vec<_>>()).collect()
     }
 
     fn listed(&self) -> Vec<String> {
@@ -225,6 +234,30 @@ fn the_whole_project_is_one_text_in_the_files_order_with_notes_and_pictures_that
                     # Method\n\nWe followed 48 participants.[^f2-1]\n\n![the offices](chapters/images/picture.png)\n\n[^f2-1]: The second chapter's note.\n";
     assert_eq!(whole.text, expected, "the first file's front matter holds for the whole; the second file's note and picture are its own");
 
+    // the project's own title page is the front matter of the whole, and no file's is taken: the first's goes too
+    let title_page = TitlePage {
+        title: "  Walking: a \"study\"  ".into(),
+        author: vec!["A. Author".into(), "  ".into(), "B. Writer".into()],
+        date: "2027".into(),
+        summary: "Two lines.\nOf an abstract.".into(),
+        ..Default::default()
+    };
+    project_files::set_title_page(&DiskHost, &project, title_page).unwrap();
+    let kept = ProjectFile::load(&DiskHost, &project).unwrap();
+    assert_eq!((kept.title_page.title.as_str(), kept.title_page.author.len()), ("Walking: a \"study\"", 2), "kept without the space around it and without the empty name");
+    let whole = project_files::whole(&DiskHost, &project, None).unwrap();
+    let head = "---\ntitle: \"Walking: a \\\"study\\\"\"\ndate: \"2027\"\nabstract: \"Two lines.\\nOf an abstract.\"\nauthor:\n  - \"A. Author\"\n  - \"B. Writer\"\n---\n\n# Introduction\n\nWalking breaks help.[^1]";
+    assert!(whole.text.starts_with(head), "{}", whole.text);
+    assert_eq!(whole.text.matches("---\n").count(), 2, "one front matter, the project's");
+    assert!(!whole.text.contains("lang: en"));
+    // what the overview shows, and what the file holds: the title page beside the list of files, nothing nested
+    assert_eq!(project_files::overview(&DiskHost, None, &project, None).unwrap().title_page.date, "2027");
+    let on_disk: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&project).unwrap()).unwrap();
+    assert_eq!((on_disk["title"].as_str(), on_disk["abstract"].as_str(), on_disk["subtitle"].is_null()), (Some("Walking: a \"study\""), Some("Two lines.\nOf an abstract."), true));
+    // taken away again, the first file's front matter holds as before
+    project_files::set_title_page(&DiskHost, &project, TitlePage::default()).unwrap();
+    assert!(project_files::whole(&DiskHost, &project, None).unwrap().text.starts_with("---\ntitle: Walking\nlang: en\n---\n\n# Introduction"));
+
     // a chapter that is gone stops the export and is named
     std::fs::remove_file(folder.path("book/chapters/method.md")).unwrap();
     let why = project_files::whole(&DiskHost, &project, None).unwrap_err();
@@ -352,6 +385,25 @@ async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_chang
     assert!(!request.tools.iter().any(|tool| tool.name.contains("project")) && !request.system.contains("# The project"), "nothing of the project without the author's word");
     assert_eq!(outcome.refused, 1, "a call for it all the same is refused and on the record");
     assert!(!intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files);
+
+    // for one question the author can allow it where it is asked: that question is offered the files, the next is not
+    let once = FakeBackend::from_json(
+        &serde_json::json!({ "replies": [call("read_project_file", serde_json::json!({ "name": "chapters/method.md" })), { "text": "48 participants." }, { "text": "Only this file again." }] }).to_string(),
+    )
+    .unwrap();
+    let allowed = Ask { text: "What does the method chapter say?".into(), document_text: INTRO.into(), model: "scripted".into(), reads_project: true, ..Default::default() };
+    let outcome = intro.ask(&once, allowed, &mut |_| {}).await.unwrap();
+    assert_eq!((outcome.tools_used.as_slice(), outcome.refused), (["read_project_file".to_string()].as_slice(), 0));
+    intro.ask(&once, Ask { text: "And now?".into(), document_text: INTRO.into(), model: "scripted".into(), ..Default::default() }, &mut |_| {}).await.unwrap();
+    let requests = once.requests();
+    assert!(requests[0].tools.iter().any(|tool| tool.name == "read_project_file") && requests[0].system.contains("# The project"));
+    assert!(!requests[2].tools.iter().any(|tool| tool.name.contains("project")) && !requests[2].system.contains("# The project"), "allowed for one question, not for the next");
+    assert!(!intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files, "and the project's own setting is as it was");
+    // the log says of that one question that the other files could be read
+    let log = folder.log_of("book/intro.md");
+    let prompts: Vec<&serde_json::Value> = log.iter().filter(|entry| entry["type"] == "prompt").collect();
+    assert_eq!(prompts.iter().map(|prompt| prompt["readsProject"].as_bool()).collect::<Vec<_>>(), [None, Some(true), None]);
+
     intro.set_project_ai_reads_files(true).unwrap();
     assert!(intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files);
 
@@ -385,7 +437,77 @@ async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_chang
     folder.write("alone.md", "# Alone\n");
     let alone = folder.open("alone.md");
     let backend = FakeBackend::from_json(r#"{"replies":[{"text":"Fine."}]}"#).unwrap();
-    alone.ask(&backend, Ask { text: "Anything?".into(), document_text: "# Alone\n".into(), model: "scripted".into(), ..Default::default() }, &mut |_| {}).await.unwrap();
+    // also where the question allows it: there is no project to read
+    alone
+        .ask(&backend, Ask { text: "Anything?".into(), document_text: "# Alone\n".into(), model: "scripted".into(), reads_project: true, ..Default::default() }, &mut |_| {})
+        .await
+        .unwrap();
     let request = &backend.requests()[0];
     assert!(!request.tools.iter().any(|tool| tool.name.contains("project")) && !request.system.contains("# The project"));
+}
+
+fn copy_folder(from: &std::path::Path, to: &std::path::Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        if entry.path().is_dir() {
+            copy_folder(&entry.path(), &to.join(entry.file_name()));
+        } else {
+            std::fs::copy(entry.path(), to.join(entry.file_name())).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_copy_of_a_project_has_settings_of_its_own_and_a_moved_project_keeps_its_own() {
+    let folder = Folder::new("copied");
+    let intro = book(&folder);
+    folder.write("book/wording.md", "Say participants.\n");
+    intro.link_file(&folder.path("book/wording.md"), &[]).unwrap();
+    intro.set_prompt("reviewer-2", "You are the kindest reviewer there is.").unwrap();
+    drop(intro);
+    let open = |relative: &str| Session::open_in(Arc::new(DiskHost), &folder.path(relative), Some(&folder.path("app/projects"))).unwrap();
+    let linked = |session: &Session| session.project_view().files.iter().map(|file| file.name.clone()).collect::<Vec<_>>();
+    let (original, opened) = open("book/intro.md");
+    assert!(opened.notices.is_empty(), "the project where it always was is no copy");
+    let its_file = std::fs::read_to_string(folder.path("book/book.queskat.json")).unwrap();
+
+    // the folder is duplicated, as a start for the next book: opened, the copy is told apart and gets the settings as they were
+    copy_folder(&folder.0.join("book"), &folder.0.join("next"));
+    let (copy, opened) = open("next/intro.md");
+    assert_eq!(opened.notices, [Notice::Copied { file: folder.path("next/book.queskat.json"), of: folder.path("book/book.queskat.json") }]);
+    assert_eq!(linked(&copy), ["wording.md"], "what was linked is linked in the copy too");
+    assert!(copy.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")), "and the experts are worded as they were");
+    assert_ne!(copy.project_view().folder, original.project_view().folder, "kept in a folder of its own");
+    // nothing was written into the author's files: the copy in a repository shows no change
+    assert_eq!(std::fs::read_to_string(folder.path("next/book.queskat.json")).unwrap(), its_file);
+    assert_eq!(std::fs::read_to_string(folder.path("book/book.queskat.json")).unwrap(), its_file);
+
+    // from here on each has its own: a change in one is none in the other
+    copy.unlink_file(&copy.project_view().files[0].path).unwrap();
+    copy.set_prompt("reviewer-2", "You are stern.").unwrap();
+    assert_eq!(linked(&copy), Vec::<String>::new());
+    assert_eq!(linked(&original), ["wording.md"]);
+    assert!(original.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")));
+    drop((original, copy));
+
+    // opened again, each finds its own, and nothing is said a second time
+    let (copy, opened) = open("next/chapters/method.md");
+    assert!(opened.notices.is_empty());
+    assert_eq!(linked(&copy), Vec::<String>::new());
+    assert!(copy.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("stern")));
+    let (original, opened) = open("book/intro.md");
+    assert!(opened.notices.is_empty());
+    assert_eq!(linked(&original), ["wording.md"]);
+    drop((original, copy));
+
+    // a project that is moved is no copy: where it was there is none any more, and its settings come along
+    std::fs::rename(folder.0.join("book"), folder.0.join("moved")).unwrap();
+    let (moved, opened) = open("moved/intro.md");
+    assert!(opened.notices.is_empty());
+    assert!(moved.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")));
+    drop(moved);
+    // and a copy made of it afterwards is told apart from where it lies now
+    copy_folder(&folder.0.join("moved"), &folder.0.join("third"));
+    let (_, opened) = open("third/intro.md");
+    assert_eq!(opened.notices, [Notice::Copied { file: folder.path("third/book.queskat.json"), of: folder.path("moved/book.queskat.json") }]);
 }

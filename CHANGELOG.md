@@ -13,7 +13,68 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+### Added
+
+- **The AI may read a project's other files for one question.** Where that is switched off for
+  the project (the Project tab), a check box under the question field allows it for the question
+  being asked, and for that one only; what the AI reads goes to the AI provider, and the log says
+  of that question that the other files could be read. (#26, #66)
+- **A project of several files has a title page of its own.** In the Project tab, "Title, authors
+  and abstract…" takes the title, a subtitle, the authors, a date and an abstract once for the
+  whole project; they are kept in the project's file beside the order of its chapters. An export
+  of the whole project has them as its front matter, and the front matter of the single files is
+  left out there (it holds when a file is exported alone). Before, the first file's front matter
+  stood for the whole book. A project without a title page is exported as before. (#26, #66)
+- **An accent colour of your own.** In Settings under "Text and look", below the colour schemes:
+  any colour, chosen with the system's colour field. It colours what is drawn in ink for emphasis
+  (the main button of a dialog, ticks, the line under the chosen tab, the frame around what the
+  keyboard is on) and holds for the light and the dark mode and every scheme. Blue, red, green
+  and yellow keep what they stand for. Where the colour would not stand apart from the page, the
+  editor draws it darker or lighter and says so at the field; the text on it is always one that
+  can be read. A link takes it back to the scheme's own colour. (#85)
+- **Colour schemes to choose from, one for light and one for dark.** In Settings under "Text and
+  look", below "Light or dark": seven for each mode, with a small preview beside the choice. For
+  light: Standard, Chalk, Mist, Sepia, Sand; for dark: Standard, Slate, Midnight, Olive, Lagoon;
+  and in each mode one for colour blindness (what waits or went wrong is orange and what is done
+  blue-green, so nothing is told apart by red against green) and one of high contrast (every text
+  at 7:1 or more, lines drawn strong). With "As the system" the editor wears the light one by day
+  and the dark one by night. Today's colours are the standard; nothing changes for anyone who
+  chooses nothing. Every scheme's text reaches the contrast of WCAG AA, and a test holds it
+  there. The system's own setting for more contrast does not choose a scheme by itself. (#40)
+- The logo as vector graphics: illustration, sign, lettering, the logos and the app icons are in
+  `branding/svg/` as SVG, for print and large sizes.
+
+### Changed
+
+- **The README names projects of several files and the German reports** in its list of what the editor does.
+- **A document moved to another folder without its log is offered the log it left behind.** Moved
+  in the file manager without its `.queskat` folder, a document lost its AI log and its project's
+  settings: the editor took it for a new file. The editor now keeps a list of the folders it has
+  kept a log in (on this computer, in its own settings folder). A document without a log that
+  has the name, or exactly the text, of a log left without its document in one of them is asked
+  whether it is that document, moved; with a yes, the log and the settings come along. As with a
+  renamed document, nothing is taken over unasked. (#26, #66)
+- **A copy of a project is a project of its own.** A project's folder that is duplicated, as a
+  start for the next book, shared its experts, linked files, sources and AI settings with the
+  original, and a change in one changed the other. The editor now tells the copy apart when it is
+  first opened, gives it the settings as they were, and says so. Nothing is written into the
+  project's file for it. A project that is moved keeps its settings as before. (#26, #66)
+- **What the app itself reports is said in German in a German window.** An error about a file,
+  a provider, the export, git, a project or an update was an English sentence made on the Rust
+  side, and a German window showed it as it came: an author met English exactly when something
+  went wrong. Some 270 reports now reach the window with a name and their values, and the window
+  says them in its language. What a program or a provider said itself (LaTeX's error, pandoc's
+  last line, the provider's own words) is passed on as it came. Still English: the menu at the top
+  of the screen, the reason a bibliography file or a reference style cannot be used in the
+  Sources tab, and the reason an answer was cut off, which is part of the answer in the log. (#67)
+- `DEVELOPING.md` lists what a further language would need, without adding one. (#67)
+- `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
+  25 to 31 January 2027, because they build on what that week decides.
+- `BACKLOG.md` no longer says that the workflow `Updates` never ran: it has, and what is left of
+  the updates is a recorded update between two releases on each of the three systems (#62).
+- The bridge for trying the window in a browser (`suites/src/bin/bridge.rs`) keeps what a project
+  sets for itself. Before, "Save" in the settings failed there whenever a document was open, so
+  no setting could be saved in the browser at all. For developers; the app is unchanged.
 
 ## Releases
 
@@ -611,6 +672,8 @@ Nothing yet.
   marked text must also be listed in the disclosure. (#37)
 - The tests of the editor wait for the editor's last timer before the test window goes, so a
   run on a slow computer no longer fails with every test passed.
+- `ROADMAP.md`: one epic a week until the end of January 2027, with the reasons for the order;
+  priority, size and dates of each issue are on the project board. (#61 to #68)
 
 ### 0.1.0, alpha (2026-11-24)
 

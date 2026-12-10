@@ -3,6 +3,7 @@
 // command was given or gave back: a call is its name, its time and, when it failed, its message
 // (the app takes out of that whatever is private before it writes it).
 import type { Api } from './api'
+import { inEnglish } from './said'
 
 export type Seen = { kind: 'call' | 'view' | 'error'; name: string; ok: boolean; ms: number; count: number; message: string }
 
@@ -68,7 +69,7 @@ export function withDiagnostics(api: Api, now: () => number = () => performance.
             note(true, '')
             return result
           } catch (e) {
-            note(false, String(e))
+            note(false, inEnglish(e))
             throw e
           }
         }

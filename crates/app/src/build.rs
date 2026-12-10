@@ -8,6 +8,8 @@
 //! Biber), else the engine itself with BibTeX or Biber between its runs, or Tectonic.
 
 use crate::export::{find_program, program_dirs};
+use queskat_core::said;
+use queskat_core::said::Said;
 use regex::Regex;
 use serde::Serialize;
 use std::io::Read;
@@ -92,7 +94,7 @@ struct Ran {
 }
 
 /// Runs a program in `folder` until it ends, the author stops it, or it takes too long.
-fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result<Ran, String> {
+fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result<Ran, Said> {
     let name = program.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let mut command = Command::new(program);
     // the programs LaTeX calls itself (bibtex, kpsewhich, makeindex) are found where it is
@@ -109,7 +111,7 @@ fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
-    let mut child = command.spawn().map_err(|e| format!("{name} could not be started: {e}"))?;
+    let mut child = command.spawn().map_err(|e| said!("build.not-started", "{program} could not be started: {why}", program = name.to_string(), why = e))?;
     let read = |mut from: Box<dyn Read + Send>| {
         std::thread::spawn(move || {
             let mut bytes = Vec::new();
@@ -132,14 +134,19 @@ fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result
             Ok(Some(status)) => break status,
             Ok(None) if stop.load(Ordering::SeqCst) => {
                 kill(&mut child);
-                return Err(STOPPED.into());
+                return Err(said!("build.stopped", "The build was stopped."));
             }
             Ok(None) if started.elapsed() > LONGEST => {
                 kill(&mut child);
-                return Err(format!("{name} did not finish within {} minutes and was stopped.", LONGEST.as_secs() / 60));
+                return Err(said!(
+                    "build.too-long",
+                    "{program} did not finish within {minutes} minutes and was stopped.",
+                    program = name.to_string(),
+                    minutes = (LONGEST.as_secs() / 60).to_string()
+                ));
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(40)),
-            Err(e) => return Err(format!("{name} did not finish: {e}")),
+            Err(e) => return Err(said!("build.not-finished", "{program} did not finish: {why}", program = name.to_string(), why = e)),
         }
     };
     let said = format!("{}{}", out.join().unwrap_or_default(), err.join().unwrap_or_default());
@@ -154,15 +161,23 @@ static REFERENCE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Reference `([^
 static PAGES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?s)Output written on .{0,300}?\((\d+) pages?").unwrap());
 
 /// Why LaTeX stopped, in words an author can act on; None when its record names no error.
-pub fn explain(log: &str) -> Option<String> {
+pub fn explain(log: &str) -> Option<Said> {
     if let Some(file) = NOT_FOUND.captures(log).map(|found| found[1].to_string()) {
         let (stem, kind) = file.rsplit_once('.').unwrap_or((&file, ""));
         return Some(match kind {
-            "sty" | "cls" => format!(
-                "The document needs the {} {stem}, and the LaTeX on this computer does not have it ({file} was not found). Install it with your LaTeX's own package manager (TeX Live and MacTeX: tlmgr install {stem}; MiKTeX: the MiKTeX Console), then build again. The editor installs nothing into your LaTeX.",
-                if kind == "cls" { "class" } else { "package" }
+            "cls" => said!(
+                "build.class-missing",
+                "The document needs the class {name}, and the LaTeX on this computer does not have it ({file} was not found). Install it with your LaTeX's own package manager (TeX Live and MacTeX: tlmgr install {name}; MiKTeX: the MiKTeX Console), then build again. The editor installs nothing into your LaTeX.",
+                name = stem,
+                file = &file
             ),
-            _ => format!("LaTeX did not find {file}, which the document names. It looks for files from the folder of the main file."),
+            "sty" => said!(
+                "build.package-missing",
+                "The document needs the package {name}, and the LaTeX on this computer does not have it ({file} was not found). Install it with your LaTeX's own package manager (TeX Live and MacTeX: tlmgr install {name}; MiKTeX: the MiKTeX Console), then build again. The editor installs nothing into your LaTeX.",
+                name = stem,
+                file = &file
+            ),
+            _ => said!("build.file-not-found", "LaTeX did not find {file}, which the document names. It looks for files from the folder of the main file.", file = &file),
         });
     }
     let lines: Vec<&str> = log.lines().collect();
@@ -184,7 +199,8 @@ pub fn explain(log: &str) -> Option<String> {
             break;
         }
     }
-    Some(told.join("\n"))
+    // LaTeX's own words, as it said them
+    Some(Said::plain(told.join("\n")))
 }
 
 fn unique(found: impl Iterator<Item = String>) -> Vec<String> {
@@ -220,12 +236,12 @@ fn read_lossy(path: &Path) -> String {
 }
 
 /// What to say when a program failed: LaTeX's reason from its record, else the last lines the program said.
-fn failure(name: &str, log: &str, said: &str) -> String {
+fn failure(name: &str, log: &str, said: &str) -> Said {
     match explain(log).or_else(|| explain(said)) {
-        Some(why) => format!("LaTeX could not build the PDF.\n{why}"),
+        Some(why) => said!("build.latex-failed", "LaTeX could not build the PDF.\n{why}", why = why),
         None => {
             let lines: Vec<&str> = said.lines().map(str::trim_end).filter(|line| !line.trim().is_empty()).collect();
-            format!("{name} could not build the PDF:\n{}", lines[lines.len().saturating_sub(12)..].join("\n"))
+            said!("build.program-failed", "{program} could not build the PDF:\n{said}", program = name, said = lines[lines.len().saturating_sub(12)..].join("\n"))
         }
     }
 }
@@ -241,23 +257,23 @@ fn has_own_rules(folder: &str) -> bool {
 /// Builds the PDF of the document whose main file is `main`. `engine` is the one to set it with;
 /// `is_chosen` when the author chose it and the document's own rules for latexmk are passed over.
 /// The files are read from disk: the open document has to be saved.
-pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, String> {
+pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, Said> {
     build_with(main, engine, is_chosen, true, stop)
 }
 
 /// `build`, with latexmk passed over when `may_use_latexmk` is not set: the engine is then run by the editor.
-pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bool, stop: &AtomicBool) -> Result<Built, String> {
+pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bool, stop: &AtomicBool) -> Result<Built, Said> {
     stop.store(false, Ordering::SeqCst);
     let path = Path::new(main);
     let (Some(folder), Some(name), Some(job)) =
         (path.parent().map(|folder| folder.to_string_lossy().into_owned()), path.file_name().and_then(|name| name.to_str()), path.file_stem().and_then(|job| job.to_str()))
     else {
-        return Err(format!("{main} is not a file LaTeX can build."));
+        return Err(said!("build.not-latex", "{file} is not a file LaTeX can build.", file = main.to_string()));
     };
     if !path.is_file() {
-        return Err(format!("{main} is not there: LaTeX builds from the file on disk."));
+        return Err(said!("build.main-missing", "{file} is not there: LaTeX builds from the file on disk.", file = main.to_string()));
     }
-    let program = find_program(engine).ok_or_else(|| format!("{engine} is not installed on this computer."))?;
+    let program = find_program(engine).ok_or_else(|| said!("programs.not-installed", "{program} is not installed on this computer.", program = engine.to_string()))?;
     let (log, pdf) = (Path::new(&folder).join(format!("{job}.log")), Path::new(&folder).join(format!("{job}.pdf")));
     const QUIET: [&str; 3] = ["-interaction=nonstopmode", "-halt-on-error", "-file-line-error"];
     let latexmk = find_program("latexmk").filter(|_| engine != "tectonic" && may_use_latexmk);
@@ -295,7 +311,7 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
         return Err(failure(ran_name, &record, &done.said));
     }
     if !pdf.is_file() {
-        return Err(format!("{ran_name} ended without an error, but there is no {job}.pdf beside {name}. If the folder has a latexmkrc that builds elsewhere or builds no PDF, choose the engine here."));
+        return Err(said!("build.no-pdf", "{program} ended without an error, but there is no {job}.pdf beside {file}. If the folder has a latexmkrc that builds elsewhere or builds no PDF, choose the engine here.", program = ran_name.to_string(), job = job.to_string(), file = name.to_string()));
     }
     let (pages, undefined_citations, undefined_references) = remarks(&record);
     Ok(Built {
@@ -310,7 +326,7 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
 }
 
 /// The engine run as often as the document needs, with BibTeX or Biber after its first run: what latexmk would do.
-fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], stop: &AtomicBool) -> Result<Ran, String> {
+fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], stop: &AtomicBool) -> Result<Ran, Said> {
     let mut args: Vec<&str> = quiet.to_vec();
     args.push(name);
     let mut done = run(engine, &args, folder, stop)?;
@@ -327,12 +343,22 @@ fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], s
         None
     };
     if let Some(tool) = references {
-        let program = find_program(tool)
-            .ok_or_else(|| format!("The document's references are made by {tool}, which was not found beside your LaTeX. Install it there, or build with latexmk."))?;
+        let program = find_program(tool).ok_or_else(|| {
+            said!(
+                "build.reference-tool-missing",
+                "The document's references are made by {tool}, which was not found beside your LaTeX. Install it there, or build with latexmk.",
+                tool = tool.to_string()
+            )
+        })?;
         let made = run(&program, &[job], folder, stop)?;
         if !made.is_ok {
             let lines: Vec<&str> = made.said.lines().filter(|line| !line.trim().is_empty()).collect();
-            return Err(format!("{tool} could not read the references:\n{}", lines[lines.len().saturating_sub(10)..].join("\n")));
+            return Err(said!(
+                "build.references-not-read",
+                "{tool} could not read the references:\n{said}",
+                tool = tool.to_string(),
+                said = (lines[lines.len().saturating_sub(10)..].join("\n")).to_string()
+            ));
         }
     }
     // again until the numbers stand: twice after new references, once for a table of contents

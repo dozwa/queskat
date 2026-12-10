@@ -4,7 +4,8 @@ import { type Api, type AskEvent, type AskResult, GUIDES } from './api'
 
 async function call<T>(name: string, args: unknown = {}): Promise<T> {
   const response = await fetch(`/bridge/${name}`, { method: 'POST', body: JSON.stringify(args) })
-  const reply = (await response.json()) as { ok?: T; error?: string }
+  // an error is a text or a report with its name (`said.ts`), as the app hands it on
+  const reply = (await response.json()) as { ok?: T; error?: unknown }
   if (reply.error !== undefined) throw reply.error
   return reply.ok as T
 }
@@ -29,6 +30,7 @@ export const bridgeApi: Api = {
   orderProjectFiles: paths => call('order_project_files', { paths }),
   renameProjectFile: (path, name) => call('rename_project_file', { path, name }),
   setProjectGoal: (goal, words) => call('set_project_goal', { goal, words }),
+  setProjectTitlePage: titlePage => call('set_project_title_page', { titlePage }),
   setProjectAiReadsFiles: may => call('set_project_ai_reads_files', { may }),
   confirmLeave: async () => true,
   setUnsaved: async () => {},
@@ -37,7 +39,7 @@ export const bridgeApi: Api = {
   askBeforeClosing: async () => 'stay',
   openDocument: path => call('open_document', { path }),
   newDocument: path => call('new_document', { path }),
-  adoptLog: name => call('adopt_log', { name }),
+  adoptLog: (name, folder) => call('adopt_log', { name, folder: folder ?? null }),
   pickMove: () => call('pick_move'),
   sendFeedback: () => Promise.reject('The bridge opens no reports. Copy the text instead.'),
   updateAtStart: () => call('update_at_start'),
@@ -77,7 +79,7 @@ export const bridgeApi: Api = {
   onFilesDropped: () => () => {},
   linkFile: (path, personas) => call('link_file', { path, personas }),
   unlinkFile: path => call('unlink_file', { path }),
-  setProject: () => Promise.reject('The bridge keeps general settings only.'),
+  setProject: overrides => call('set_project', { overrides }),
   setPrompt: (id, prompt) => call('set_prompt', { id, prompt }),
   supportAnswered: async () => {},
   tourSeen: async () => {},

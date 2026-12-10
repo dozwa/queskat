@@ -4,6 +4,8 @@
 //! what someone else put there since the file was last read.
 
 use crate::Session;
+use queskat_core::said;
+use queskat_core::said::Said;
 use serde::Serialize;
 
 /// A text with `\n` between its lines, whatever stood there: what the window works with.
@@ -62,11 +64,11 @@ pub(crate) fn with_endings(original: &str, edited: &str) -> String {
 }
 
 /// Why a file that is not UTF-8 is not opened: read loosely, a save would change every special character in it.
-pub(crate) fn unreadable(path: &str, e: &std::io::Error) -> String {
+pub(crate) fn unreadable(path: &str, e: &std::io::Error) -> Said {
     if e.kind() == std::io::ErrorKind::InvalidData {
-        format!("{path} is not saved as UTF-8 text, so the editor does not open it: a save would change every special character in it. Save it as UTF-8 in the program it comes from, then open it again.")
+        said!("document.not-utf8", "{file} is not saved as UTF-8 text, so the editor does not open it: a save would change every special character in it. Save it as UTF-8 in the program it comes from, then open it again.", file = path.to_string())
     } else {
-        format!("{path} could not be opened: {e}")
+        said!("document.not-opened", "{file} could not be opened: {why}", file = path.to_string(), why = e)
     }
 }
 
@@ -85,13 +87,13 @@ pub enum OnDisk {
 
 impl Session {
     /// Whether the document's file is still what the editor last read or wrote.
-    pub fn on_disk(&self) -> Result<OnDisk, String> {
+    pub fn on_disk(&self) -> Result<OnDisk, Said> {
         let disk = self.disk.lock().unwrap();
         match self.workspace.host.read(&self.workspace.sidecar.document) {
             Ok(now) if now == *disk => Ok(OnDisk::Same),
             Ok(now) => Ok(OnDisk::Changed { text: lf(&now) }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(OnDisk::Gone),
-            Err(e) => Err(format!("The document's file was changed outside the editor and can no longer be read: {e}")),
+            Err(e) => Err(said!("document.changed-and-unreadable", "The document's file was changed outside the editor and can no longer be read: {why}", why = e)),
         }
     }
 
@@ -99,11 +101,11 @@ impl Session {
     /// `unsaved` is the window's text where the author had changes that are not saved: it is kept
     /// as a saved state first, whatever the author set, so that taking the file's text can be taken back.
     /// Returns the document's text, with `\n` between the lines.
-    pub fn reload(&self, unsaved: Option<&str>) -> Result<String, String> {
+    pub fn reload(&self, unsaved: Option<&str>) -> Result<String, Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let raw = host.read(&sidecar.document).map_err(|e| unreadable(&sidecar.document, &e))?;
         if let Some(unsaved) = unsaved {
-            self.keep_aside(unsaved).map_err(|e| format!("Your text could not be kept as a saved state, so nothing was changed: {e}"))?;
+            self.keep_aside(unsaved).map_err(|e| said!("document.text-not-kept", "Your text could not be kept as a saved state, so nothing was changed: {why}", why = e))?;
         }
         let text = lf(&raw);
         *self.disk.lock().unwrap() = raw.clone();
@@ -121,12 +123,12 @@ impl Session {
 
     /// The author keeps the window's text although the file was changed outside: the file as it
     /// is now counts as seen, and the next save writes over it.
-    pub fn keep_mine(&self) -> Result<(), String> {
+    pub fn keep_mine(&self) -> Result<(), Said> {
         let mut disk = self.disk.lock().unwrap();
         match self.workspace.host.read(&self.workspace.sidecar.document) {
             Ok(now) => *disk = now,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("The document's file can no longer be read: {e}")),
+            Err(e) => return Err(said!("document.unreadable", "The document's file can no longer be read: {why}", why = e)),
         }
         Ok(())
     }

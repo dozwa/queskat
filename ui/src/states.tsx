@@ -3,6 +3,7 @@ import type { Api, Restored, SavedState } from './api'
 import { m } from './i18n'
 import { Dialog, Done } from './parts'
 import { whenInFull } from './text'
+import { sayReport } from './said'
 
 /** One paragraph in which a saved state and the present text differ: it would come back, or it would go. */
 export type Difference = { kind: 'back' | 'gone'; text: string }
@@ -107,14 +108,14 @@ export function StatesDialog({ api, getText, isKeeping, onRestored, onClose }: {
   const present = useMemo(getText, [])
 
   useEffect(() => {
-    api.savedStates().then(setStates, e => (setStates([]), setError(String(e))))
+    api.savedStates().then(setStates, e => (setStates([]), setError(sayReport(e))))
   }, [api])
 
   const choose = (state: SavedState) => {
     setChosen(state)
     setText(null)
     setError('')
-    api.savedState(state.id).then(setText, e => setError(String(e)))
+    api.savedState(state.id).then(setText, e => setError(sayReport(e)))
   }
   const differs = useMemo(() => (text === null ? [] : differences(present, text)), [present, text])
   const isSame = text !== null && text === present
@@ -126,7 +127,7 @@ export function StatesDialog({ api, getText, isKeeping, onRestored, onClose }: {
       onRestored(restored.text)
       setDone({ state: chosen, restored })
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
 

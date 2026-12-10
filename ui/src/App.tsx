@@ -20,6 +20,7 @@ import { SettingsDialog } from './settings'
 import { OutsideDialog, StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
+import { sayReport } from './said'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
@@ -144,12 +145,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const preferences = settings?.preferences ?? STANDARD
   // an opened explanation may end with a link to its page of the user guide; this is how that page is opened
   useEffect(() => {
-    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(String(e))))
+    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(sayReport(e))))
     return () => guideOpensWith(null)
   }, [api])
   const preferencesRef = useRef(preferences)
   preferencesRef.current = preferences
-  useEffect(() => applyLook(preview ?? preferences), [preview, preferences])
+  useEffect(() => {
+    const look = preview ?? preferences
+    applyLook(look)
+    // "as the system": when the system turns dark or light, the scheme chosen for that mode takes over
+    const system = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+    const again = () => applyLook(look)
+    system?.addEventListener('change', again)
+    return () => system?.removeEventListener('change', again)
+  }, [preview, preferences])
   // the editor's own words, in the language set (or being tried in the settings); everything drawn below reads them
   setLanguage(languageFor((preview ?? preferences).interfaceLanguage))
   // the experts that come with the editor, named in the language shown; an author's own experts stay as written
@@ -184,7 +193,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
   const panelNow = () => panelWidth ?? (work.current?.querySelector('.panel')?.getBoundingClientRect().width || PANEL_STANDARD)
 
-  const fail = (e: unknown) => setError(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
+  const fail = (e: unknown) => setError(sayReport(e))
 
   const refreshLog = useCallback(async () => {
     try {
@@ -591,9 +600,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const adopt = async (name: string) => {
+  const adopt = async (name: string, folder?: string) => {
     try {
-      await show(await api.adoptLog(name))
+      await show(await api.adoptLog(name, folder))
     } catch (e) {
       fail(e)
     }
@@ -609,7 +618,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part) => {
+  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part, readsProject?: boolean) => {
     if (editor.current === null || live !== null) return
     setError('')
     setTab('ask')
@@ -624,7 +633,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         return now
       })
     try {
-      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), documentText: editor.current.getText() }, onEvent)
+      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), ...(readsProject === true ? { readsProject } : {}), documentText: editor.current.getText() }, onEvent)
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
@@ -1074,9 +1083,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {doc.orphans.length > 0 && !orphansSeen && (
         <div className="notice" role="note">
           {doc.orphans.slice(0, 3).map(orphan => (
-            <p key={orphan.name}>
-              {m.app.orphan(<strong>{orphan.name}</strong>, orphan.questions, orphan.isSameText, doc.name)}{' '}
-              <button className="link" onClick={() => void adopt(orphan.name)}>{m.app.continueLog}</button>
+            <p key={`${orphan.folder ?? ''}/${orphan.name}`}>
+              {m.app.orphan(<strong>{orphan.name}</strong>, orphan.questions, orphan.isSameText, doc.name, orphan.folder)}{' '}
+              <button className="link" onClick={() => void adopt(orphan.name, orphan.folder)}>{m.app.continueLog}</button>
             </p>
           ))}
           <button className="link" onClick={() => setOrphansSeen(true)}>{m.app.newDocumentHere}</button>
@@ -1085,7 +1094,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {stored.length > 0 && !storedSeen && (
         <div className="notice" role="note">
           {stored.map(notice => (
-            <p key={notice.file}>{notice.what === 'setAside' ? m.app.storedSetAside(fileName(notice.file), fileName(notice.keptAs)) : m.app.storedNewer(fileName(notice.file))}</p>
+            <p key={notice.file}>{notice.what === 'setAside' ? m.app.storedSetAside(fileName(notice.file), fileName(notice.keptAs)) : notice.what === 'copied' ? m.app.storedCopied(fileName(notice.file), notice.of) : m.app.storedNewer(fileName(notice.file))}</p>
           ))}
           <button className="link" onClick={() => setStoredSeen(true)}>{m.app.dismiss}</button>
         </div>
@@ -1172,7 +1181,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel mayAllowFiles={files !== null && files.files.length > 1 && !files.aiReadsFiles} thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}
@@ -1215,6 +1224,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onRename={(path, name) => withFiles(() => api.renameProjectFile(path, name))}
               onMoveOpen={() => void move()}
               onGoal={(goal, words) => withFiles(() => api.setProjectGoal(goal, words))}
+              onTitlePage={titlePage => withFiles(() => api.setProjectTitlePage(titlePage))}
               onAiReads={may => void withFiles(() => api.setProjectAiReadsFiles(may))}
             />
           ) : tab === 'sources' && sources !== null ? (

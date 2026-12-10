@@ -5,8 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Api, GitConflict, GitState, Sidecar, Synced, Take } from './api'
 import { m } from './i18n'
 import { Dialog, Working } from './parts'
+import { sayReport } from './said'
 
-const text = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
+const text = sayReport
 const CHOICES: Sidecar[] = ['exclude', 'ignore', 'commit']
 const TAKES: Take[] = ['mine', 'theirs', 'both']
 type Work = 'commit' | 'pull' | 'push' | 'build' | 'merge' | 'solve'
@@ -232,7 +233,7 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
           <p>
             {state.branch !== null && t.where(state.branch, state.upstream)} {!state.hasRemote ? t.noRemote : state.upstream !== null && t.standing(state.ahead, state.behind)}
           </p>
-          {state.refused !== undefined && <p className="error" role="alert">{t.refused} {state.refused}</p>}
+          {state.refused !== undefined && <p className="error" role="alert">{t.refused} {sayReport(state.refused)}</p>}
           {isMerging && conflicts !== null && (
             <section>
               <h3>{t.mergeUnderWay}</h3>

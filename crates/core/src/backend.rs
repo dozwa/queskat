@@ -1,6 +1,7 @@
 //! What the core asks of a model, whoever serves it. A backend makes one model call; the turn
 //! (`turn.rs`) runs the tools and writes the log, so every backend is guarded and logged alike.
 
+use crate::said::Said;
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -92,8 +93,20 @@ pub struct ModelReply {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BackendError {
-    /// What the author is told.
-    pub message: String,
+    /// What the author is told: a report, so that the window can say it in its language.
+    pub message: Said,
+}
+
+impl From<Said> for BackendError {
+    fn from(message: Said) -> Self {
+        BackendError { message }
+    }
+}
+
+impl From<String> for BackendError {
+    fn from(message: String) -> Self {
+        BackendError { message: message.into() }
+    }
 }
 
 impl std::fmt::Display for BackendError {

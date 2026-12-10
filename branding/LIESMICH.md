@@ -1,6 +1,6 @@
 # QuesKat – Logo-Paket
 
-Stand: 30.11.2026. Alle Dateien sind PNG (außer `favicon.ico`, `site.webmanifest`, `einbinden.html`).
+Stand: 30.11.2026. Alle Dateien sind PNG (außer `favicon.ico`, `site.webmanifest`, `einbinden.html` und den Vektorfassungen in `svg`, seit 10.12.2026).
 
 ## Ordner
 
@@ -11,6 +11,7 @@ Stand: 30.11.2026. Alle Dateien sind PNG (außer `favicon.ico`, `site.webmanifes
 | `03_App-Icons` | Quadratische App-Icons, hell und dunkel, plus „maskable“ mit extra Rand | Desktop-App, Stores, PWA |
 | `04_Favicon_Web` | `favicon.ico`, PNG-Favicons, Apple-/Android-Icons, `site.webmanifest`, HTML-Snippet | Website |
 | `05_Social-Media` | Vorschaubild 1200×630, Profilbilder, Banner 1500×500 | GitHub, Mastodon, LinkedIn usw. |
+| `svg` | Vektorfassungen (SVG): Illustration, Zeichen, Schriftzüge, Logos horizontal und gestapelt, App-Icons | Druck, große Formate, überall, wo skaliert wird |
 
 Dateinamen: `_hell` = für hellen Hintergrund, `_dunkel` = für dunklen Hintergrund, `_transparent` = ohne Hintergrund, `_weiss`/`_navy` = mit festem Hintergrund.
 

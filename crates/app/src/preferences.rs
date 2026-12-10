@@ -8,6 +8,8 @@ use crate::BackendSettings;
 use queskat_core::disclosure::Lang;
 use queskat_core::host::DiskHost;
 use queskat_core::report::{word, Form};
+use queskat_core::said;
+use queskat_core::said::Said;
 use queskat_core::stored;
 use queskat_core::turn::Languages;
 use queskat_core::watch::Pace;
@@ -22,6 +24,12 @@ use std::path::Path;
 pub struct Preferences {
     /// 'system', 'light' or 'dark'.
     pub theme: String,
+    /// The colours while the window is light: 'standard' or one of the schemes in the window's stylesheet.
+    pub light_scheme: String,
+    /// The colours while the window is dark, chosen apart from the light ones.
+    pub dark_scheme: String,
+    /// A colour of the author's own for what the window draws with emphasis, as '#rrggbb'; empty for the scheme's ink.
+    pub accent: String,
     /// The text's typeface: 'literata', 'sans', 'system-serif', 'mono' or 'other' (then `text_font_name`).
     pub text_font: String,
     /// A typeface installed on this computer, by name.
@@ -92,6 +100,9 @@ impl Default for Preferences {
         let pace = Pace::default();
         Preferences {
             theme: "system".into(),
+            light_scheme: "standard".into(),
+            dark_scheme: "standard".into(),
+            accent: String::new(),
             text_font: "literata".into(),
             text_font_name: String::new(),
             text_size: 18,
@@ -134,6 +145,10 @@ pub const REPORT_EXTENTS: &[&str] = &["few", "several", "all"];
 pub const REPORT_THRESHOLDS: &[&str] = &["major", "medium", "all"];
 pub const REPORT_DETAILS: &[&str] = &["finding", "why", "hint"];
 
+/// The colour schemes the window can draw, as `ui/src/preferences.ts` lists them.
+pub const LIGHT_SCHEMES: &[&str] = &["standard", "chalk", "mist", "sepia", "sand", "distinct", "contrast"];
+pub const DARK_SCHEMES: &[&str] = &["standard", "slate", "midnight", "olive", "lagoon", "distinct", "contrast"];
+
 /// One of the allowed words, or the standard.
 fn one_of(value: &str, allowed: &[&str], standard: &str) -> String {
     if allowed.contains(&value) { value } else { standard }.to_string()
@@ -145,6 +160,11 @@ impl Preferences {
     pub fn within_limits(mut self) -> Preferences {
         let standard = Preferences::default();
         self.theme = one_of(&self.theme, &["system", "light", "dark"], &standard.theme);
+        self.light_scheme = one_of(&self.light_scheme, LIGHT_SCHEMES, &standard.light_scheme);
+        self.dark_scheme = one_of(&self.dark_scheme, DARK_SCHEMES, &standard.dark_scheme);
+        // a colour is a colour: it is put into a style rule, so nothing but '#' and six hex digits
+        let is_colour = self.accent.len() == 7 && self.accent.starts_with('#') && self.accent[1..].chars().all(|c| c.is_ascii_hexdigit());
+        self.accent = if is_colour { self.accent.to_ascii_lowercase() } else { String::new() };
         self.text_font = one_of(&self.text_font, &["literata", "sans", "system-serif", "mono", "other"], &standard.text_font);
         // a name is a name: nothing that could end the style rule it is put into
         self.text_font_name = self.text_font_name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.')).take(80).collect::<String>().trim().to_string();
@@ -228,8 +248,8 @@ pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
 
 /// Writes one of the editor's own files. One that a newer editor wrote is left as it is, and one
 /// that cannot be read is set aside first (see `queskat_core::stored`).
-pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), String> {
-    stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))
+pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), Said> {
+    stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| said!("settings.not-saved", "The settings could not be saved: {why}", why = e))
 }
 
 /// Looks at the editor's own files before they are used: one that cannot be read is set aside,
@@ -248,7 +268,7 @@ impl SettingsFile {
         SettingsFile { backend: serde_json::from_value(json).ok(), preferences }
     }
 
-    pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), String> {
+    pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), Said> {
         let mut json = read_json(file, &stored::SETTINGS);
         for (key, value) in json!(backend).as_object().expect("a struct") {
             json[key] = value.clone();
@@ -257,7 +277,7 @@ impl SettingsFile {
     }
 
     /// Saves the preferences, within their limits, and returns them as saved.
-    pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, String> {
+    pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, Said> {
         let preferences = preferences.within_limits();
         let mut json = read_json(file, &stored::SETTINGS);
         // what a newer version keeps among the preferences and this one does not know stays

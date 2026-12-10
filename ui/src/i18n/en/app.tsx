@@ -64,14 +64,15 @@ export const app = {
   settings: 'Settings…',
 
   // notices
-  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string) => (
+  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string, folder?: string) => (
     <>
-      This folder holds an AI log for {name} ({questions} {questions === 1 ? 'question' : 'questions'}), and that file is gone.{' '}
-      {isSameText ? 'Its last saved text is exactly this document.' : 'Its last saved text differs from this document.'} Is {document} that document, renamed?
+      {folder === undefined ? 'This folder' : `The folder ${folder}`} holds an AI log for {name} ({questions} {questions === 1 ? 'question' : 'questions'}), and that file is gone{folder === undefined ? '' : ' from there'}.{' '}
+      {isSameText ? 'Its last saved text is exactly this document.' : 'Its last saved text differs from this document.'} Is {document} that document, {folder === undefined ? 'renamed' : 'moved here'}?
     </>
   ),
   storedSetAside: (file: string, keptAs: string) =>
     `${file} could not be read. It was not written over: it is kept as ${keptAs} in the same folder, and the editor goes on with its standard for it.`,
+  storedCopied: (file: string, of: string) => `${file} is a copy of the project at ${of}. It is a project of its own now: its experts, linked files, sources and AI settings were taken over as they are there, and a change here no longer changes them there.`,
   storedNewer: (file: string) => `A newer version of the editor wrote ${file}. This version uses what it understands of it and does not change it; what it holds cannot be changed here until the editor is updated.`,
   continueLog: 'Yes, continue its log',
   newDocumentHere: 'No, this is a new document',

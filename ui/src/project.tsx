@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { ProjectOverview } from './api'
+import type { ProjectOverview, TitlePage } from './api'
 import { m } from './i18n'
 import { More } from './more'
+import { Dialog } from './parts'
 
 type Props = {
   /** null for a document that is a project of its own. */
@@ -16,16 +17,65 @@ type Props = {
   onRename(path: string, name: string): Promise<boolean>
   onMoveOpen(): void
   onGoal(goal: string, words: number | null): Promise<boolean>
+  /** What stands at the head of an export of the whole project. */
+  onTitlePage(titlePage: TitlePage): Promise<boolean>
   /** The author allows or forbids the AI to read the project's other files. */
   onAiReads(may: boolean): void
+}
+
+/**
+ * The title page of the whole project: what a single document says in its front matter. Five fields, so a
+ * dialog and not a form in the tab. Saved, it is the front matter of an export of the whole.
+ */
+function TitlePageDialog({ titlePage, onSave, onClose }: { titlePage: TitlePage; onSave(titlePage: TitlePage): Promise<boolean>; onClose(): void }) {
+  const [draft, setDraft] = useState({ title: titlePage.title ?? '', subtitle: titlePage.subtitle ?? '', author: (titlePage.author ?? []).join('\n'), date: titlePage.date ?? '', abstract: titlePage.abstract ?? '' })
+  const set = (changed: Partial<typeof draft>) => setDraft({ ...draft, ...changed })
+  return (
+    <Dialog title={m.project.titlePage} onClose={onClose}>
+      <form
+        onSubmit={async e => {
+          e.preventDefault()
+          if (await onSave({ ...draft, author: draft.author.split('\n') })) onClose()
+        }}
+      >
+        <p className="muted stays">{m.project.titlePageHolds}</p>
+        <label>
+          {m.project.title}
+          <input value={draft.title} onChange={e => set({ title: e.target.value })} />
+        </label>
+        <label>
+          {m.project.subtitle}
+          <input value={draft.subtitle} onChange={e => set({ subtitle: e.target.value })} />
+        </label>
+        <label>
+          {m.project.authors}
+          <textarea rows={2} value={draft.author} onChange={e => set({ author: e.target.value })} />
+          <small>{m.project.authorsHint}</small>
+        </label>
+        <label>
+          {m.project.date}
+          <input value={draft.date} onChange={e => set({ date: e.target.value })} />
+        </label>
+        <label>
+          {m.project.abstract}
+          <textarea rows={5} value={draft.abstract} onChange={e => set({ abstract: e.target.value })} />
+        </label>
+        <div className="actions">
+          <button type="button" onClick={onClose}>{m.project.cancel}</button>
+          <button className="primary" type="submit">{m.project.saveTitlePage}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
 }
 
 const percent = (share: number) => `${Math.round(share * 100)} %`
 const fileName = (name: string) => name.split('/').pop() ?? name
 
 /** The project of several files: the whole against its target, and every file with its words and its plan. */
-export function ProjectPanel({ view, onMake, onOpen, onAdd, onAddNew, onRemove, onOrder, onRename, onMoveOpen, onGoal, onAiReads }: Props) {
+export function ProjectPanel({ view, onMake, onOpen, onAdd, onAddNew, onRemove, onOrder, onRename, onMoveOpen, onGoal, onTitlePage, onAiReads }: Props) {
   const [goal, setGoal] = useState<{ goal: string; words: string } | null>(null)
+  const [isTitling, setTitling] = useState(false)
   const [renaming, setRenaming] = useState<{ path: string; name: string } | null>(null)
   if (view === null) {
     return (
@@ -76,6 +126,22 @@ export function ProjectPanel({ view, onMake, onOpen, onAdd, onAddNew, onRemove, 
           </form>
         )}
       </section>
+      {view.files.some(file => !file.name.toLowerCase().endsWith('.tex')) && (
+        <section>
+          <h3>{m.project.titlePage}</h3>
+          {view.titlePage.title === undefined && view.titlePage.author === undefined ? (
+            <More className="muted" more={m.project.noTitlePageMore}>{m.project.noTitlePage}</More>
+          ) : (
+            <p>
+              {view.titlePage.title !== undefined && <strong>{view.titlePage.title}</strong>}
+              {view.titlePage.title !== undefined && view.titlePage.author !== undefined && <br />}
+              {view.titlePage.author?.join(', ')}
+            </p>
+          )}
+          <button className="link" onClick={() => setTitling(true)}>{m.project.editTitlePage}</button>
+          {isTitling && <TitlePageDialog titlePage={view.titlePage} onSave={onTitlePage} onClose={() => setTitling(false)} />}
+        </section>
+      )}
       <section>
         <h3>{m.project.files}</h3>
         <More more={m.project.filesHintMore}>{m.project.filesHint}</More>

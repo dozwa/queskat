@@ -439,9 +439,9 @@ impl Counts {
 
 /// The author's word on points of one report: what became of them, with an optional comment.
 /// 'open' takes an earlier word back. One entry per point goes into the log.
-pub fn set_points(workspace: &Workspace, turn: &str, points: &[String], use_: &str, note: &str) -> Result<(), String> {
+pub fn set_points(workspace: &Workspace, turn: &str, points: &[String], use_: &str, note: &str) -> Result<(), crate::said::Said> {
     if !STATES.contains(&use_) {
-        return Err(format!("{use_} is not one of {}.", STATES.join(", ")));
+        return Err(crate::said!("log.use-unknown", "{given} is not one of {uses}.", given = use_, uses = STATES.join(", ")));
     }
     let entries = workspace.log.read().map_err(|e| e.to_string())?;
     let report = entries
@@ -450,10 +450,10 @@ pub fn set_points(workspace: &Workspace, turn: &str, points: &[String], use_: &s
             LogEntry::Response(response) if response.reference == turn => Some(response.report.as_ref()),
             _ => None,
         })
-        .ok_or_else(|| format!("The log has no turn {turn}."))?
-        .ok_or_else(|| format!("The answer {turn} is no report with points."))?;
+        .ok_or_else(|| crate::said!("log.no-turn", "The log has no turn {turn}.", turn = turn))?
+        .ok_or_else(|| crate::said!("log.answer-no-report", "The answer {turn} is no report with points.", turn = turn))?;
     if let Some(unknown) = points.iter().find(|id| !report.points.iter().any(|point| &point.id == *id)) {
-        return Err(format!("The report {turn} has no point {unknown}."));
+        return Err(crate::said!("log.report-no-point", "The report {turn} has no point {point}.", turn = turn, point = unknown));
     }
     let note = note.trim();
     for point in points {

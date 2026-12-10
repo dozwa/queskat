@@ -7,17 +7,18 @@ import { confirm, message, open, save } from '@tauri-apps/plugin-dialog'
 import { m } from './i18n'
 import type { Seen } from './diagnostics'
 import type { Preferences } from './preferences'
+import type { Said } from './said'
 
 /** An AI log in the document's folder whose document is gone. */
-export type Orphan = { name: string; isSameText: boolean; questions: number }
+export type Orphan = { name: string; isSameText: boolean; questions: number; /** Where the log lies, when that is another folder than the document's. */ folder?: string }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
-export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string }
+export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string } | { what: 'copied'; file: string; of: string }
 /** What the author decided about the editor's own files in a repository. */
 export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */
 export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
-export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
+export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
 export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
 /** How one place of a conflict, or one file, is solved. */
@@ -322,6 +323,9 @@ export interface ProjectFileRow {
 }
 
 /** A project of several markdown files with all its files. */
+/** What a document says of itself in its front matter, said once for a project: fields that are empty are left out. */
+export type TitlePage = { title?: string; subtitle?: string; author?: string[]; date?: string; abstract?: string }
+
 export interface ProjectOverview {
   path: string
   name: string
@@ -329,6 +333,8 @@ export interface ProjectOverview {
   wordsTarget?: number
   /** Whether the AI may read the other files when it is asked in one. */
   aiReadsFiles: boolean
+  /** What stands at the head of an export of the whole project. */
+  titlePage: TitlePage
   words: number
   chars: number
   files: ProjectFileRow[]
@@ -425,6 +431,7 @@ export const api = {
   /** Renames a file of the project that is not open; returns its new path. */
   renameProjectFile: (path: string, name: string) => invoke<string>('rename_project_file', { path, name }),
   setProjectGoal: (goal: string, words: number | null) => invoke<void>('set_project_goal', { goal, words }),
+  setProjectTitlePage: (titlePage: TitlePage) => invoke<void>('set_project_title_page', { titlePage }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
   /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */
@@ -550,7 +557,7 @@ export const api = {
   supportAnswered: (what: 'coffee' | 'feedback' | 'star' | 'later') => invoke<void>('support_answered', { what }),
   /** The author went through the tour or closed it: it does not start by itself again. */
   tourSeen: () => invoke<void>('tour_seen'),
-  adoptLog: (name: string) => invoke<Opened>('adopt_log', { name }),
+  adoptLog: (name: string, folder?: string) => invoke<Opened>('adopt_log', { name, folder: folder ?? null }),
   /** Asks the author where the document should go; null when they cancel. */
   pickMove: (current: string) => save({ filters: /\.tex$/i.test(current) ? latex() : markdown(), defaultPath: current }),
   /** Moves or renames the open document, with its log. */
@@ -661,7 +668,7 @@ export const api = {
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
-  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part }, onEvent: (event: AskEvent) => void) => {
+  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part; /** For this one question the AI may read the project's other files. */ readsProject?: boolean }, onEvent: (event: AskEvent) => void) => {
     const channel = new Channel<AskEvent>()
     channel.onmessage = onEvent
     return invoke<AskResult>('ask', { input, onEvent: channel })

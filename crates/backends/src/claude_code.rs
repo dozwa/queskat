@@ -9,6 +9,8 @@
 
 use async_trait::async_trait;
 use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, RunTool, Stop, ToolDef};
+use queskat_core::said;
+use queskat_core::said::Said;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -22,11 +24,18 @@ const SERVER: &str = "queskat";
 /// How many tool calls one answer may make.
 const MAX_CALLS: usize = 40;
 
-pub const NOT_INSTALLED: &str =
-    "Claude Code was not found on this computer. Install it from claude.com/claude-code and sign in once in a terminal, or choose another AI in the settings.";
+/// What the author is told when Claude Code is chosen and not installed.
+pub fn not_installed() -> Said {
+    said!(
+        "claude-code.not-installed",
+        "Claude Code was not found on this computer. Install it from claude.com/claude-code and sign in once in a terminal, or choose another AI in the settings."
+    )
+}
 /// What an option parser says about an option it does not know: a Claude Code from before the options the editor starts it with.
 const UNKNOWN_OPTION: &str = "unknown option";
-const NOT_SIGNED_IN: &str = "Claude Code is not signed in. Open a terminal, run “claude”, sign in, and ask again.";
+fn not_signed_in() -> Said {
+    said!("claude-code.not-signed-in", "Claude Code is not signed in. Open a terminal, run “claude”, sign in, and ask again.")
+}
 
 /// The models Claude Code can be asked for, by the names it understands: (id, display name).
 pub const MODELS: [(&str, &str); 3] = [("sonnet", "Claude Sonnet (the current one)"), ("opus", "Claude Opus (the current one)"), ("haiku", "Claude Haiku (the current one)")];
@@ -198,7 +207,7 @@ pub struct Heard {
     pub texts: Vec<String>,
     pub model: Option<String>,
     /// Set by the last event: Ok, or what went wrong.
-    pub outcome: Option<Result<(), String>>,
+    pub outcome: Option<Result<(), Said>>,
     /// A tool Claude Code has that is not one of the editor's.
     pub foreign_tool: Option<String>,
     has_streamed: bool,
@@ -242,9 +251,13 @@ impl Heard {
                 let said = event["result"].as_str().unwrap_or("");
                 self.outcome = Some(if event["is_error"] == true {
                     Err(if said.contains("/login") || said.to_lowercase().contains("not logged in") {
-                        NOT_SIGNED_IN.to_string()
+                        not_signed_in()
                     } else {
-                        format!("Claude Code could not answer: {}", if said.is_empty() { event["subtype"].as_str().unwrap_or("unknown error") } else { said })
+                        said!(
+                            "claude-code.could-not-answer",
+                            "Claude Code could not answer: {why}",
+                            why = if said.is_empty() { event["subtype"].as_str().unwrap_or("unknown error") } else { said }
+                        )
                     })
                 } else {
                     Ok(())
@@ -257,14 +270,14 @@ impl Heard {
 
 impl ClaudeCodeBackend {
     async fn run(&self, request: &ModelRequest, on_text: &mut (dyn for<'s> FnMut(&'s str) + Send), run_tool: Option<&mut RunTool<'_>>) -> Result<ModelReply, BackendError> {
-        let fail = |message: String| BackendError { message };
         let token = token();
         // an empty folder of its own: nothing of a project is found, and nothing is left behind
         let folder = std::env::temp_dir().join(format!("queskat-claude-{token}"));
-        std::fs::create_dir_all(&folder).map_err(|e| fail(format!("A working folder for Claude Code could not be made: {e}")))?;
+        std::fs::create_dir_all(&folder)
+            .map_err(|e| BackendError::from(said!("claude-code.no-working-folder", "A working folder for Claude Code could not be made: {why}", why = e)))?;
         let outcome = self.run_in(&folder, &token, request, on_text, run_tool).await;
         let _ = std::fs::remove_dir_all(&folder);
-        outcome.map_err(fail)
+        outcome.map_err(BackendError::from)
     }
 
     async fn run_in(
@@ -274,10 +287,11 @@ impl ClaudeCodeBackend {
         request: &ModelRequest,
         on_text: &mut (dyn for<'s> FnMut(&'s str) + Send),
         mut run_tool: Option<&mut RunTool<'_>>,
-    ) -> Result<ModelReply, String> {
+    ) -> Result<ModelReply, Said> {
         let system_file = folder.join("system.txt");
         std::fs::write(&system_file, &request.system).map_err(|e| e.to_string())?;
-        let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|e| format!("The editor's tools could not be offered to Claude Code: {e}"))?;
+        let listener =
+            TcpListener::bind("127.0.0.1:0").await.map_err(|e| said!("claude-code.tools-not-offered", "The editor's tools could not be offered to Claude Code: {why}", why = e))?;
         let url = format!("http://127.0.0.1:{}/mcp/{token}", listener.local_addr().map_err(|e| e.to_string())?.port());
         let tools: &[ToolDef] = if run_tool.is_some() { &request.tools } else { &[] };
         let mut command = Command::new(&self.program);
@@ -285,7 +299,7 @@ impl ClaudeCodeBackend {
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
         #[cfg(windows)]
         command.creation_flags(0x0800_0000); // no console window
-        let mut child = command.spawn().map_err(|e| format!("Claude Code could not be started: {e}"))?;
+        let mut child = command.spawn().map_err(|e| said!("claude-code.not-started", "Claude Code could not be started: {why}", why = e))?;
         let mut stdin = child.stdin.take().expect("piped");
         let prompt = prompt_of(&request.messages);
         let asking = tokio::spawn(async move {
@@ -305,7 +319,7 @@ impl ClaudeCodeBackend {
                     Ok(Some(line)) => {
                         heard.line(&line, on_text);
                         if let Some(tool) = &heard.foreign_tool {
-                            break Some(format!("Claude Code started with a tool of its own ({tool}) that the editor did not offer. The call was stopped; nothing was answered."));
+                            break Some(said!("claude-code.own-tool", "Claude Code started with a tool of its own ({tool}) that the editor did not offer. The call was stopped; nothing was answered.", tool = tool));
                         }
                         if heard.outcome.is_some() {
                             break None;
@@ -321,7 +335,7 @@ impl ClaudeCodeBackend {
                         };
                         let _ = tokio::time::timeout(Duration::from_secs(20), serve(stream, token, tools, &mut counted)).await;
                         if calls > MAX_CALLS {
-                            break Some("The model kept asking for tools instead of answering.".to_string());
+                            break Some(said!("ask.only-tools", "The model kept asking for tools instead of answering."));
                         }
                     }
                 }
@@ -342,11 +356,14 @@ impl ClaudeCodeBackend {
                 let said = tokio::time::timeout(Duration::from_secs(2), complaints).await.ok().and_then(Result::ok).unwrap_or_default();
                 let said = said.trim();
                 return Err(if said.contains("/login") {
-                    NOT_SIGNED_IN.to_string()
+                    not_signed_in()
                 } else if said.contains(UNKNOWN_OPTION) {
                     too_old(self.version().await.as_deref(), said.lines().last().unwrap_or(""))
                 } else {
-                    format!("Claude Code stopped without an answer{}", if said.is_empty() { ".".to_string() } else { format!(": {}", said.lines().last().unwrap_or("")) })
+                    match said.lines().last().filter(|_| !said.is_empty()) {
+                        Some(last) => said!("claude-code.stopped-saying", "Claude Code stopped without an answer: {said}", said = last),
+                        None => said!("claude-code.stopped", "Claude Code stopped without an answer."),
+                    }
                 });
             }
         }
@@ -368,11 +385,14 @@ impl ClaudeCodeBackend {
 
 /// What the author is told when the installed Claude Code does not know an option the editor starts it with.
 /// `complaint` is the program's own last line, e.g. "error: unknown option '--tools'".
-pub fn too_old(version: Option<&str>, complaint: &str) -> String {
+pub fn too_old(version: Option<&str>, complaint: &str) -> Said {
+    // `version` is the installed one in brackets, or nothing where the program did not say
     let version = version.map(|version| format!(" (version {version})")).unwrap_or_default();
-    format!(
-        "Claude Code on this computer is too old for the editor{version}. Update it: run “claude update” in a terminal, \
-         or “npm install -g @anthropic-ai/claude-code@latest”, and ask again. (Claude Code said: {complaint})"
+    said!(
+        "claude-code.too-old",
+        "Claude Code on this computer is too old for the editor{version}. Update it: run “claude update” in a terminal, or “npm install -g @anthropic-ai/claude-code@latest”, and ask again. (Claude Code said: {complaint})",
+        version = version,
+        complaint = complaint
     )
 }
 

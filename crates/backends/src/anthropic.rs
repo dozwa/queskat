@@ -3,6 +3,7 @@
 
 use async_trait::async_trait;
 use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
+use queskat_core::said;
 use serde_json::{json, Value};
 
 pub const DEFAULT_BASE_URL: &str = "https://api.anthropic.com";
@@ -46,27 +47,28 @@ impl AnthropicBackend {
         if status != 200 {
             return Err(api_error(status, &body));
         }
-        let parsed: Value = serde_json::from_str(&body).map_err(|_| BackendError { message: "The provider's list of models could not be read.".into() })?;
+        let parsed: Value = serde_json::from_str(&body).map_err(|_| BackendError::from(said!("ai.models-not-read", "The provider's list of models could not be read.")))?;
         let text = |v: &Value, key: &str| v[key].as_str().unwrap_or_default().to_string();
         Ok(parsed["data"].as_array().map(|models| models.iter().map(|m| (text(m, "id"), text(m, "display_name"))).collect()).unwrap_or_default())
     }
 }
 
 fn unreachable(error: reqwest::Error) -> BackendError {
-    BackendError { message: format!("The provider could not be reached: {}", error.without_url()) }
+    said!("ai.not-reached", "The provider could not be reached: {why}", why = error.without_url().to_string()).into()
 }
 
 /// An HTTP error as the author should read it.
 fn api_error(status: u16, body: &str) -> BackendError {
     let detail = serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"]["message"].as_str().map(String::from)).unwrap_or_default();
     let said = if detail.is_empty() { String::new() } else { format!(" ({detail})") };
+    // `detail` is what the provider said itself, in brackets, or nothing
     let message = match status {
-        401 => format!("The API key was not accepted{said}."),
-        403 => format!("This API key may not use that model or feature{said}."),
-        404 => format!("The provider does not know that model or address{said}."),
-        429 => format!("The provider's rate limit was reached; try again in a moment{said}."),
-        500..=599 => format!("The provider is having trouble (HTTP {status}); try again in a moment{said}."),
-        _ => format!("The provider refused the request (HTTP {status}){said}."),
+        401 => said!("ai.key-not-accepted", "The API key was not accepted{detail}.", detail = said),
+        403 => said!("ai.key-may-not-use-feature", "This API key may not use that model or feature{detail}.", detail = said),
+        404 => said!("ai.model-or-address-unknown", "The provider does not know that model or address{detail}.", detail = said),
+        429 => said!("ai.rate-limit-try-again", "The provider's rate limit was reached; try again in a moment{detail}.", detail = said),
+        500..=599 => said!("ai.provider-trouble", "The provider is having trouble (HTTP {status}); try again in a moment{detail}.", status = status, detail = said),
+        _ => said!("ai.request-refused", "The provider refused the request (HTTP {status}){detail}.", status = status, detail = said),
     };
     BackendError { message }
 }
@@ -193,10 +195,10 @@ impl Assembler {
     /// The message, once the stream has ended.
     pub fn finish(self) -> Result<ModelReply, BackendError> {
         if let Some(error) = self.error {
-            return Err(BackendError { message: format!("The provider stopped the answer: {error}") });
+            return Err(BackendError::from(said!("ai.answer-stopped", "The provider stopped the answer: {why}", why = error.to_string())));
         }
         if !self.is_done {
-            return Err(BackendError { message: "The connection ended before the answer was complete.".into() });
+            return Err(BackendError::from(said!("ai.connection-ended", "The connection ended before the answer was complete.")));
         }
         let blocks = self
             .blocks
@@ -263,7 +265,11 @@ impl Backend for AnthropicBackend {
             return Err(api_error(status, &response.text().await.unwrap_or_default()));
         }
         let mut assembler = Assembler::default();
-        while let Some(chunk) = response.chunk().await.map_err(|e| BackendError { message: format!("The connection to the provider broke off: {}", e.without_url()) })? {
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|e| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))?
+        {
             assembler.feed(&chunk, on_text);
         }
         assembler.finish()

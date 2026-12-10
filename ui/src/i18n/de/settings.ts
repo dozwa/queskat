@@ -81,6 +81,13 @@ export const settings: typeof pattern = {
   // text and look
   themeLabel: 'Hell oder dunkel',
   themes: { system: 'Wie das System', light: 'Hell', dark: 'Dunkel' },
+  accent: 'Akzentfarbe',
+  accentHint: 'Färbt den Hauptknopf eines Dialogs, Häkchen, die Linie unter dem gewählten Tab und den Rahmen um das, worauf die Tastatur steht. Blau, Rot, Grün und Gelb behalten ihre Bedeutung.',
+  accentNone: 'Zurück zur Farbe des Schemas',
+  accentChanged: 'Hier etwas dunkler oder heller gezeichnet als gewählt, damit sie sich von der Seite dieses Schemas abhebt.',
+  lightScheme: 'Farben bei Hell',
+  darkScheme: 'Farben bei Dunkel',
+  schemes: { standard: 'Standard', chalk: 'Kreide', mist: 'Nebel', sepia: 'Sepia', sand: 'Sand', slate: 'Schiefer', midnight: 'Mitternacht', olive: 'Olive', lagoon: 'Lagune', distinct: 'Für Farbenblindheit', contrast: 'Hoher Kontrast' },
   textFont: 'Schrift des Textes',
   textFonts: {
     literata: 'Literata (eine Buchschrift mit Serifen, im Editor enthalten)',

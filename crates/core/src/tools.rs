@@ -75,8 +75,10 @@ pub fn tool_defs() -> Vec<ToolDef> {
     ]
 }
 
-/// Whether the AI may read the other files of the project this document is one of: only where the
-/// author switched that on for the project (the Project tab).
+/// Whether the AI may read the other files of the project this document is one of, whatever is
+/// asked: only where the author switched that on for the project (the Project tab). For a single
+/// question the author can allow it where it is asked (`Ask::reads_project`); the turn puts the
+/// two together and tells the tools through `ToolContext::reads_project`.
 pub fn reads_project(host: &dyn Host, sidecar: &Sidecar) -> bool {
     sidecar.shared.as_ref().and_then(|shared| crate::project_file::ProjectFile::load(host, &shared.file)).is_some_and(|project| project.ai_reads_files)
 }
@@ -85,9 +87,9 @@ pub fn reads_project(host: &dyn Host, sidecar: &Sidecar) -> bool {
 /// whose author allowed it, the tools that read the project's other files. They only read: no
 /// tool takes a path, a file is named as the project's own list names it, and nothing but that
 /// list's files is reached.
-pub fn tool_defs_for(host: &dyn Host, sidecar: &Sidecar) -> Vec<ToolDef> {
+pub fn tool_defs_for(reads_project: bool) -> Vec<ToolDef> {
     let mut tools = tool_defs();
-    if reads_project(host, sidecar) {
+    if reads_project {
         let no_input = json!({ "type": "object", "properties": {}, "additionalProperties": false });
         tools.extend([
             ToolDef {
@@ -136,7 +138,7 @@ pub fn project_files(context: &ToolContext) -> Option<Vec<(String, Option<String
 /// What the AI is told about the project in its instructions, for a file of a project: nothing for a document on its own.
 pub fn project_section(context: &ToolContext) -> String {
     let (Some(shared), Some(files)) = (context.sidecar.shared.as_ref(), project_files(context)) else { return String::new() };
-    if files.len() < 2 || !reads_project(context.host, context.sidecar) {
+    if files.len() < 2 || !context.reads_project {
         return String::new();
     }
     let names: Vec<&str> = files.iter().map(|(name, _, _)| name.as_str()).collect();
@@ -166,6 +168,8 @@ pub struct ToolContext<'a> {
     pub model: &'a str,
     /// The part of the document the AI is given alone, when the author sent no more than that.
     pub alone: Option<&'a crate::part::Part>,
+    /// Whether the AI may read the other files of the project in this turn: allowed for the project, or for this question.
+    pub reads_project: bool,
 }
 
 pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
@@ -208,7 +212,7 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
         }
         "list_project_files" | "read_project_file" | "search_project" => {
             // not offered, so not run: the author did not allow the other files to be read
-            if !reads_project(context.host, context.sidecar) {
+            if !context.reads_project {
                 return ToolResult::refused(format!("There is no tool called {name}. {NOTE_REFUSAL}"), &format!("{name} {input}"));
             }
             let Some(files) = project_files(context) else { return ToolResult::failed("This document is not a file of a project of several files.") };

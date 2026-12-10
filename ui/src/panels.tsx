@@ -9,6 +9,7 @@ import { m } from './i18n'
 import { linkLines, USE_LABELS, when } from './text'
 import { More } from './more'
 import { Confirmed } from './parts'
+import { sayReport } from './said'
 
 type Node = { type: string; children?: Node[]; data?: { hProperties?: Record<string, unknown> } }
 
@@ -388,7 +389,9 @@ type AskProps = {
   /** Said above the question field: an untested model, a model without tools. */
   notice: string
   party: PartyView | null
-  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part): void
+  onAsk(text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part, readsProject?: boolean): void
+  /** The document is a file of a project whose other files the AI may not read: the author can allow it for one question. */
+  mayAllowFiles: boolean
   /** The lines the selection in the document holds, if something is selected. */
   selection: [number, number] | null
   /** The document's sections as they are now. */
@@ -423,7 +426,7 @@ export const ACTIONS: { id: string; label: string; hint: string; request: string
   { id: 'consistency', get label() { return m.panels.consistency }, get hint() { return m.panels.consistencyHint }, get request() { return m.panels.consistencyRequest } },
 ]
 
-export function AskPanel({ thread, live, turns, isReady, notice, party, selection, loadSections, partFor, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
+export function AskPanel({ mayAllowFiles, thread, live, turns, isReady, notice, party, selection, loadSections, partFor, onAsk, onAnnotate, onPoints, marks, onMark, onAnswerQuestion, onJump, onNew, onStop, onSettings }: AskProps) {
   const [text, setText] = useState(partFor === null ? '' : m.panels.partRequest)
   /** The ready-made request that was clicked with nothing typed, though it needs something to go on. */
   const [needs, setNeeds] = useState('')
@@ -457,14 +460,17 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, selectio
     // also once the log knows the new turn: its choices appear under the answer
   }, [thread, live?.text, turns.length])
 
+  // allowed for one question: taken back once it is asked
+  const [readsFiles, setReadsFiles] = useState(false)
   const send = async () => {
     const question = text.trim()
     if (question === '' || live !== null) return
     // a part is reviewed by an expert; a question typed to the assistant is about what it says
     const part = isReply || to === '' ? undefined : await partNow()
     if (part === false) return
-    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to, undefined, isReply ? undefined : form, part)
+    onAsk(question, isReply && last !== undefined ? last.id : null, to === '' ? null : to, undefined, isReply ? undefined : form, part, mayAllowFiles && readsFiles)
     setText('')
+    setReadsFiles(false)
   }
 
   /** An action button: what is typed narrows it; with nothing typed it asks its own question. */
@@ -475,8 +481,9 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, selectio
     if (typed === '' && action.request === '') return setNeeds(action.id)
     const part = await partNow()
     if (part === false) return
-    onAsk(typed === '' ? action.request : typed, null, null, action.id, form, part)
+    onAsk(typed === '' ? action.request : typed, null, null, action.id, form, part, mayAllowFiles && readsFiles)
     setText('')
+    setReadsFiles(false)
   }
 
   return (
@@ -562,6 +569,11 @@ export function AskPanel({ thread, live, turns, isReady, notice, party, selectio
           )}
           {!isReply && <PartToReview reviewed={reviewed} onChange={next => (setReviewed(next), setLacks(''))} selection={selection} sections={sections} onOpen={() => void readSections()} startsOpen={partFor !== null} />}
           {!isReply && <FormOfReport form={form} onChange={setForm} />}
+          {mayAllowFiles && (
+            <label className="check stays">
+              <input type="checkbox" checked={readsFiles} onChange={e => setReadsFiles(e.target.checked)} /> {m.panels.readsFilesOnce}
+            </label>
+          )}
           {lacks !== '' && <p className="hint" role="status">{m.panels[lacks === 'nothingSelected' ? 'partLacksSelection' : 'partLacksSections']}</p>}
           {needs !== '' && <p className="hint" role="status">{m.panels.needsText(ACTIONS.find(action => action.id === needs)?.label ?? '')}</p>}
           <div className="row">
@@ -666,7 +678,7 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
       else if (found.canKeepAsFile) add({ kind: 'file', path })
       else setProblem(t.tooLargeToKeep(found.name))
     } catch (e) {
-      setProblem(String(e))
+      setProblem(sayReport(e))
     }
   }
   return (

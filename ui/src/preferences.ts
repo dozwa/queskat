@@ -1,10 +1,16 @@
 // What the author set besides the AI: how the editor looks, where files go, how often live review
 // asks, and the keyboard shortcuts. The app keeps them (settings.json) and holds them to their limits.
+import { accentOn, rgbOf } from './colour'
 import type { Format } from './editor'
 import { type LanguageId, m } from './i18n'
 
 export type Preferences = {
   theme: 'system' | 'light' | 'dark'
+  /** The colours while the window is light, and while it is dark: one of the schemes at the head of `styles.css`. */
+  lightScheme: LightScheme
+  darkScheme: DarkScheme
+  /** A colour of the author's own for what is drawn with emphasis, as #rrggbb; empty for the scheme's ink. */
+  accent: string
   textFont: 'literata' | 'sans' | 'system-serif' | 'mono' | 'other'
   /** A typeface installed on this computer, by name, for 'other'. */
   textFontName: string
@@ -56,8 +62,17 @@ export type Preferences = {
   updateCheck: boolean
 }
 
+/** The colour schemes an author can choose from, in the order they are offered. Each but the standard is a block in `styles.css`. */
+export const LIGHT_SCHEMES = ['standard', 'chalk', 'mist', 'sepia', 'sand', 'distinct', 'contrast'] as const
+export const DARK_SCHEMES = ['standard', 'slate', 'midnight', 'olive', 'lagoon', 'distinct', 'contrast'] as const
+export type LightScheme = (typeof LIGHT_SCHEMES)[number]
+export type DarkScheme = (typeof DARK_SCHEMES)[number]
+
 export const STANDARD: Preferences = {
   theme: 'system',
+  lightScheme: 'standard',
+  darkScheme: 'standard',
+  accent: '',
   textFont: 'literata',
   textFontName: '',
   textSize: 18,
@@ -112,13 +127,34 @@ const LINE_WIDTHS = { narrow: 600, standard: 752, wide: 920 }
 /** How much larger than standard everything around the text is drawn. */
 const UI_SIZES = { small: 0.9, standard: 1, large: 1.15, larger: 1.3 }
 
+/** Whether the system shows its windows dark; a window that cannot ask is taken as light. */
+export const systemIsDark = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+
+/** The scheme the window wears now, by the name the stylesheet knows it under: 'light-sepia', 'dark-standard'. */
+export const schemeNow = (preferences: Preferences) => (preferences.theme === 'dark' || (preferences.theme === 'system' && systemIsDark()) ? `dark-${preferences.darkScheme}` : `light-${preferences.lightScheme}`)
+
+/** The page and the ink an element is drawn with; the standard's where the stylesheet cannot be asked. */
+export function groundOf(element: HTMLElement, isDark: boolean): [string, string] {
+  const drawn = getComputedStyle(element)
+  const colour = (name: string, standard: string) => (rgbOf(drawn.getPropertyValue(name)) === null ? standard : drawn.getPropertyValue(name).trim())
+  return [colour('--page', isDark ? '#1d2025' : '#ffffff'), colour('--ink', isDark ? '#e6e8ec' : '#17191e')]
+}
+
 /** Makes the window look as the preferences say. */
 export function applyLook(preferences: Preferences, root: HTMLElement = document.documentElement) {
   if (preferences.calm) root.dataset.calm = ''
   else delete root.dataset.calm
   if (preferences.theme === 'system') delete root.dataset.theme
   else root.dataset.theme = preferences.theme
+  // the scheme of the mode that holds now; the standard is what the stylesheet draws without a word
+  const [mode, scheme] = schemeNow(preferences).split('-')
+  if (scheme === 'standard') delete root.dataset.scheme
+  else root.dataset.scheme = `${mode}-${scheme}`
   const set = (name: string, value: string | null) => (value === null ? root.style.removeProperty(name) : root.style.setProperty(name, value))
+  // the accent is worked out for the page it is drawn on now: read after the scheme is set
+  const accent = preferences.accent === '' ? null : accentOn(preferences.accent, ...groundOf(root, mode === 'dark'))
+  set('--accent', accent?.colour ?? null)
+  set('--on-accent', accent?.text ?? null)
   // the name was reduced to letters, digits, spaces and dashes by the app; quotes cannot be in it
   set('--text', preferences.textFont === 'other' ? `'${preferences.textFontName.replace(/['"\\;{}]/g, '')}', var(--serif)` : TEXT_FONTS[preferences.textFont])
   set('--text-size', `${preferences.textSize}px`)

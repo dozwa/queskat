@@ -1,6 +1,8 @@
 //! The document as a PDF or a Word file, made by pandoc on the author's computer, with the
 //! references behind its citekeys. No AI is involved, and nothing here writes the document.
 
+use queskat_core::said;
+use queskat_core::said::Said;
 use queskat_core::sources::{cited_keys, load, load_bibliography};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -477,12 +479,12 @@ fn typst_root(folder: &str) -> String {
 }
 
 /// Refuses a target that is not a file of the chosen kind, or that is the document itself.
-pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<(), String> {
+pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<(), Said> {
     if !target.to_lowercase().ends_with(&format!(".{}", format.extension())) {
-        return Err(format!("The export needs a file name that ends in .{}.", format.extension()));
+        return Err(said!("export.name-needs-ending", "The export needs a file name that ends in .{ending}.", ending = format.extension().to_string()));
     }
     if Path::new(target) == Path::new(document) {
-        return Err("The export cannot replace the document itself.".into());
+        return Err(said!("export.not-over-document", "The export cannot replace the document itself."));
     }
     Ok(())
 }
@@ -490,11 +492,14 @@ pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<
 /// Makes a Word file or a PDF of a markdown text that is not the document, such as the disclosure of AI
 /// use: no references, and what the text quotes (a prompt, an answer) is read as text, never as LaTeX
 /// or HTML. A PDF is set by the standard engine. `folder` is where pandoc runs.
-pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Result<(), String> {
+pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Result<(), Said> {
     let tools = local_tools();
     let engine = tools.pdf_engines.first().and_then(|name| find_program(name).map(|path| (name.clone(), path.to_string_lossy().into_owned())));
     if format == FileFormat::Pdf && engine.is_none() && tools.has_pandoc {
-        return Err("A PDF needs a program that typesets it, and none is installed: a LaTeX distribution (TeX Live, MacTeX, MiKTeX) or Typst. Word works without.".into());
+        return Err(said!(
+            "export.no-pdf-program",
+            "A PDF needs a program that typesets it, and none is installed: a LaTeX distribution (TeX Live, MacTeX, MiKTeX) or Typst. Word works without."
+        ));
     }
     let mut args = pandoc_args(format, target, folder, &[], engine.as_ref().map(|(name, path)| (name.as_str(), path.as_str())), Paper::A4, None);
     args.retain(|arg| arg != "--citeproc");
@@ -505,8 +510,8 @@ pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Re
 }
 
 /// Runs pandoc. Returns what it remarked; an error says what pandoc said.
-pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<Vec<String>, String> {
-    let pandoc = find_program("pandoc").ok_or("pandoc is not installed. Install it from pandoc.org, then export again.")?;
+pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<Vec<String>, Said> {
+    let pandoc = find_program("pandoc").ok_or_else(|| said!("export.pandoc-missing", "pandoc is not installed. Install it from pandoc.org, then export again."))?;
     let path = std::env::join_paths(program_dirs()).map_err(|e| e.to_string())?;
     let mut command = Command::new(pandoc);
     command.args(args).current_dir(folder).env("PATH", path).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::piped());
@@ -515,17 +520,17 @@ pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
-    let mut child = command.spawn().map_err(|e| format!("pandoc could not be started: {e}"))?;
+    let mut child = command.spawn().map_err(|e| said!("export.pandoc-not-started", "pandoc could not be started: {why}", why = e))?;
     let mut stdin = child.stdin.take().expect("piped");
     let text = document_text.to_string();
     let writer = std::thread::spawn(move || stdin.write_all(text.as_bytes()));
-    let output = child.wait_with_output().map_err(|e| format!("pandoc did not finish: {e}"))?;
+    let output = child.wait_with_output().map_err(|e| said!("export.pandoc-not-finished", "pandoc did not finish: {why}", why = e))?;
     let _ = writer.join();
     let said = String::from_utf8_lossy(&output.stderr);
     let lines: Vec<String> = said.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect();
     if !output.status.success() {
         let shown: Vec<&str> = lines.iter().rev().take(12).rev().map(String::as_str).collect();
-        return Err(format!("pandoc could not make the file:\n{}", shown.join("\n")));
+        return Err(said!("export.pandoc-failed", "pandoc could not make the file:\n{said}", said = (shown.join("\n")).to_string()));
     }
     Ok(lines.into_iter().filter(|line| line.starts_with("[WARNING]")).collect())
 }

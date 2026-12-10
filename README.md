@@ -7,7 +7,7 @@
 
 # QuesKat
 
-A desktop markdown editor with assist-only AI co-writing. **You write; the AI reads along and
+A desktop editor for markdown and LaTeX with assist-only AI co-writing. **You write; the AI reads along and
 comments.** It gives feedback, asks questions and explains, but it has no way to change your text.
 Everything it says is logged, and the log becomes your disclosure of AI use.
 
@@ -26,8 +26,21 @@ every feature, with screenshots.
 - **A log of every exchange**, kept beside your document, and from it a **disclosure of AI use**
   in English or German. AI text that ends up in your document is found and listed; AI use outside
   the editor can be stated, with the chat kept as the record.
-- **Writing tools:** markdown with buttons, a plan with targets and progress, references from
-  Zotero or bibliography files with a check at Crossref, export to PDF and Word.
+- **Writing tools:** markdown and LaTeX with buttons, a plan with targets and progress, references
+  from Zotero or bibliography files with a check at Crossref, export to PDF and Word.
+- **LaTeX as it is:** a `.tex` file, also one of several files, is opened and saved without being
+  reformatted. Its PDF is built by the LaTeX on your computer; the editor brings none along.
+- **A thesis or a book of several files** as one project: the files in their order, experts,
+  sources and background files shared, a title page for the whole, one export and one disclosure
+  of all of it. The AI reads the other files only where you allow it, for the project or for
+  one question.
+- **Commit, pull and push** from the editor, for a document in a git repository, also one shared
+  with Overleaf.
+- **Colours to choose from**, for light and for dark separately: warm, grey and near-black
+  schemes, one for colour blindness and one of high contrast in each, and an accent colour of
+  your own for buttons, ticks and the chosen tab.
+- **In English or German:** the window, the experts and what the editor reports when something
+  goes wrong.
 - **Any AI you choose:** Claude (API key or your own Claude Code), a model on your own computer
   (Ollama, LM Studio) where nothing leaves it, or any OpenAI-compatible provider.
 
@@ -40,9 +53,7 @@ else reads it.
 
 It is not for quick notes, for having text written for you (the AI declines, and what it writes
 anyway ends up in the disclosure), for reviewing other people's manuscripts or for writing together
-(#1). LaTeX documents (`.tex`) are opened and worked on as they are, also when they are made of
-several files; their PDF is built by the LaTeX on your computer, from the editor or in a
-terminal, or in Overleaf. The editor brings no LaTeX along (#2).
+(#1).
 
 ## Getting it
 
