@@ -59,10 +59,10 @@ export const app: typeof pattern = {
   nothingToDisclose: 'Noch nichts offenzulegen: Die KI wurde nicht gefragt, und es ist keine Nutzung anderer KI-Werkzeuge angegeben.',
   settings: 'Einstellungen…',
 
-  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string) => (
+  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string, folder?: string) => (
     <>
-      In diesem Ordner liegt ein KI-Protokoll für {name} ({questions} {questions === 1 ? 'Frage' : 'Fragen'}), und diese Datei gibt es nicht mehr.{' '}
-      {isSameText ? 'Sein zuletzt gespeicherter Text ist genau dieses Dokument.' : 'Sein zuletzt gespeicherter Text weicht von diesem Dokument ab.'} Ist {document} dieses Dokument, nur umbenannt?
+      {folder === undefined ? 'In diesem Ordner' : `Im Ordner ${folder}`} liegt ein KI-Protokoll für {name} ({questions} {questions === 1 ? 'Frage' : 'Fragen'}), und diese Datei gibt es {folder === undefined ? '' : 'dort '}nicht mehr.{' '}
+      {isSameText ? 'Sein zuletzt gespeicherter Text ist genau dieses Dokument.' : 'Sein zuletzt gespeicherter Text weicht von diesem Dokument ab.'} Ist {document} dieses Dokument, {folder === undefined ? 'nur umbenannt' : 'hierher verschoben'}?
     </>
   ),
   storedSetAside: (file: string, keptAs: string) =>

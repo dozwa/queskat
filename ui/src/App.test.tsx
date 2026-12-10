@@ -328,8 +328,8 @@ function standIn(options: { /** The points an expert's first answer is a report 
       calls.files.push(['goal', goal, words])
       book = { ...book!, goal, ...(words === null ? {} : { words }) }
     },
-    adoptLog: async name => {
-      calls.adopted.push(name)
+    adoptLog: async (name, folder) => {
+      calls.adopted.push(folder === undefined ? name : `${folder}/${name}`)
       return { path: '/work/thesis.md', name: 'thesis.md', text: '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
     pickMove: async () => '/work/drafts/chapter-1.md',
@@ -1697,6 +1697,18 @@ test('a renamed document is offered its old log, and takes it only when the auth
   await user.click(screen.getByRole('button', { name: 'Yes, continue its log' }))
   await waitFor(() => expect(calls.adopted).toEqual(['draft.md']))
   await waitFor(() => expect(screen.queryByText(/This folder holds an AI log for/)).toBeNull())
+})
+
+test('a document moved to another folder is offered the log it left behind, with the folder it lies in', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ orphans: [{ name: 'draft.md', isSameText: true, questions: 2, folder: '/work/old' }] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const offer = await screen.findByText(/The folder \/work\/old holds an AI log for/)
+  expect(offer.textContent).toContain('draft.md (2 questions), and that file is gone from there.')
+  expect(offer.textContent).toContain('Is thesis.md that document, moved here?')
+  await user.click(screen.getByRole('button', { name: 'Yes, continue its log' }))
+  await waitFor(() => expect(calls.adopted).toEqual(['/work/old/draft.md']))
 })
 
 test('saying no to the old log leaves it alone, and moving sends the text as it is in the editor', async () => {

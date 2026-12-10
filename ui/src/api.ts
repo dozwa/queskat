@@ -10,7 +10,7 @@ import type { Preferences } from './preferences'
 import type { Said } from './said'
 
 /** An AI log in the document's folder whose document is gone. */
-export type Orphan = { name: string; isSameText: boolean; questions: number }
+export type Orphan = { name: string; isSameText: boolean; questions: number; /** Where the log lies, when that is another folder than the document's. */ folder?: string }
 /** A stored file that could not be read and was set aside, or that a newer version of the editor wrote and this one leaves alone. */
 export type StoredNotice = { what: 'setAside'; file: string; keptAs: string } | { what: 'newer'; file: string } | { what: 'copied'; file: string; of: string }
 /** What the author decided about the editor's own files in a repository. */
@@ -557,7 +557,7 @@ export const api = {
   supportAnswered: (what: 'coffee' | 'feedback' | 'star' | 'later') => invoke<void>('support_answered', { what }),
   /** The author went through the tour or closed it: it does not start by itself again. */
   tourSeen: () => invoke<void>('tour_seen'),
-  adoptLog: (name: string) => invoke<Opened>('adopt_log', { name }),
+  adoptLog: (name: string, folder?: string) => invoke<Opened>('adopt_log', { name, folder: folder ?? null }),
   /** Asks the author where the document should go; null when they cancel. */
   pickMove: (current: string) => save({ filters: /\.tex$/i.test(current) ? latex() : markdown(), defaultPath: current }),
   /** Moves or renames the open document, with its log. */

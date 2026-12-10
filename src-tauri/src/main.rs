@@ -912,11 +912,12 @@ fn write_report_file(app: tauri::AppHandle, target: String, minutes: u64, docume
     Ok(())
 }
 
-/// The author says this document is the renamed one a log in its folder was kept for.
+/// The author says this document is the one a log was kept for: renamed (the log is in its folder), or moved here
+/// without its log (the log is in `folder`).
 #[tauri::command]
-fn adopt_log(app: tauri::AppHandle, editor: State<Editor>, name: String) -> Result<Opened, Said> {
+fn adopt_log(app: tauri::AppHandle, editor: State<Editor>, name: String, folder: Option<String>) -> Result<Opened, Said> {
     let session = editor.session()?;
-    session.adopt(&name)?;
+    session.adopt(&name, folder.as_deref())?;
     let path = session.workspace.sidecar.document.clone();
     open_document(app, editor, path)
 }

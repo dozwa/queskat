@@ -600,9 +600,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const adopt = async (name: string) => {
+  const adopt = async (name: string, folder?: string) => {
     try {
-      await show(await api.adoptLog(name))
+      await show(await api.adoptLog(name, folder))
     } catch (e) {
       fail(e)
     }
@@ -1083,9 +1083,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {doc.orphans.length > 0 && !orphansSeen && (
         <div className="notice" role="note">
           {doc.orphans.slice(0, 3).map(orphan => (
-            <p key={orphan.name}>
-              {m.app.orphan(<strong>{orphan.name}</strong>, orphan.questions, orphan.isSameText, doc.name)}{' '}
-              <button className="link" onClick={() => void adopt(orphan.name)}>{m.app.continueLog}</button>
+            <p key={`${orphan.folder ?? ''}/${orphan.name}`}>
+              {m.app.orphan(<strong>{orphan.name}</strong>, orphan.questions, orphan.isSameText, doc.name, orphan.folder)}{' '}
+              <button className="link" onClick={() => void adopt(orphan.name, orphan.folder)}>{m.app.continueLog}</button>
             </p>
           ))}
           <button className="link" onClick={() => setOrphansSeen(true)}>{m.app.newDocumentHere}</button>

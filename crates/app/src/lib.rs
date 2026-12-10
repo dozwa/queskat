@@ -148,6 +148,9 @@ pub struct Orphan {
     pub is_same_text: bool,
     /// How many questions the log holds.
     pub questions: usize,
+    /// The folder the log lies in, where that is not this document's: the document was moved without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub folder: Option<String>,
 }
 
 /// One logged turn as the Log tab lists it.
@@ -717,7 +720,7 @@ impl Session {
         let mut notices = workspace.sidecar.look_over(workspace.host.as_ref());
         notices.extend(stored::look_at::<VerifyFile>(workspace.host.as_ref(), &workspace.sidecar.verify_json(), &stored::VERIFY));
         notices.extend(copied);
-        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw) };
+        let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw, projects) };
         // the window works with `\n` between lines; a save gives the file its own endings back
         let text = disk::lf(&raw);
         let opened = Opened {
@@ -763,6 +766,9 @@ impl Session {
         let place = format!("{}\n", serde_json::json!({ "document": sidecar.document }));
         if host.read(&place_json(sidecar)).ok().as_deref() != Some(place.as_str()) {
             let _ = host.write(&place_json(sidecar), &place);
+        }
+        if let Some(projects) = &self.projects {
+            remember_folder(host, projects, &sidecar.folder);
         }
     }
 
@@ -1292,10 +1298,19 @@ impl Session {
         Ok(CheckedPart { checked: file, total })
     }
 
-    /// Takes over the AI log of a document that is no longer in this folder: the author says this is that document, renamed.
-    pub fn adopt(&self, name: &str) -> Result<(), Said> {
+    /// Takes over the AI log of a document that is no longer where the log lies: the author says this is that
+    /// document, renamed (the log is in this folder) or moved here without it (the log is in `folder`).
+    pub fn adopt(&self, name: &str, folder: Option<&str>) -> Result<(), Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
-        let (from, _) = sidecar
+        let there = match folder {
+            // only a folder the editor kept a log in itself: nothing else is looked into on the window's word
+            Some(folder) if self.projects.as_deref().is_some_and(|projects| known_folders(host, projects).iter().any(|known| known == folder)) => {
+                queskat_core::sidecar::Sidecar::for_document(&format!("{}/{name}", folder.trim_end_matches(['/', '\\'])))
+            }
+            Some(_) => return Err(said!("log.no-orphan", "This folder has no AI log for {name} without its document.", name = name.to_string())),
+            None => sidecar.clone(),
+        };
+        let (from, _) = there
             .orphans(host)
             .into_iter()
             .find(|(other, _)| other.name == name)
@@ -2261,7 +2276,50 @@ pub async fn export_tools() -> ExportTools {
     ExportTools { has_zotero: queskat_backends::lookup::has_better_bibtex().await, ..export::local_tools_with_fonts() }
 }
 
-fn orphans_of(workspace: &Workspace, text: &str) -> Vec<Orphan> {
+/// Where the editor lists the folders it has kept an AI log in.
+fn folders_json(projects: &str) -> String {
+    format!("{}/folders.json", projects.trim_end_matches(['/', '\\']))
+}
+
+/// The folders the editor has kept an AI log in, the last used first. The list stays on this
+/// computer, in the editor's own folder. It is how a log is found that was left behind when its
+/// document was moved to another folder outside the editor: beside the document nothing says
+/// where it came from.
+fn known_folders(host: &dyn Host, projects: &str) -> Vec<String> {
+    host.read(&folders_json(projects)).ok().and_then(|text| serde_json::from_str::<Vec<String>>(&text).ok()).unwrap_or_default()
+}
+
+/// How many folders are remembered: enough for years of writing, and few enough to look through when a document is opened.
+const MOST_FOLDERS: usize = 200;
+
+fn remember_folder(host: &dyn Host, projects: &str, folder: &str) {
+    let mut folders = known_folders(host, projects);
+    if folders.first().is_some_and(|first| first == folder) {
+        return;
+    }
+    folders.retain(|known| known != folder);
+    folders.insert(0, folder.to_string());
+    folders.truncate(MOST_FOLDERS);
+    let _ = host.write(&folders_json(projects), &format!("{}\n", serde_json::json!(folders)));
+}
+
+/// The logs without a document that lie in another folder the editor knows and may be this
+/// document's: kept for a file of this name, or for exactly this text.
+fn orphans_elsewhere(
+    host: &dyn Host,
+    sidecar: &queskat_core::sidecar::Sidecar,
+    hash: &str,
+    projects: &str,
+) -> Vec<(queskat_core::sidecar::Sidecar, queskat_core::sidecar::DocInfo)> {
+    let mut found = Vec::new();
+    for folder in known_folders(host, projects).into_iter().filter(|folder| *folder != sidecar.folder) {
+        let there = queskat_core::sidecar::Sidecar::for_document(&format!("{}/{}", folder.trim_end_matches(['/', '\\']), sidecar.name));
+        found.extend(there.orphans(host).into_iter().filter(|(other, info)| other.name == sidecar.name || info.last_hash == hash));
+    }
+    found
+}
+
+fn orphans_of(workspace: &Workspace, text: &str, projects: Option<&str>) -> Vec<Orphan> {
     let hash = queskat_core::sidecar::content_hash(text);
     let questions = |other: &queskat_core::sidecar::Sidecar| {
         let log = queskat_core::log::Log::new(workspace.host.clone(), other.log_dir(), other.rewrites_dir());
@@ -2271,8 +2329,17 @@ fn orphans_of(workspace: &Workspace, text: &str) -> Vec<Orphan> {
         .sidecar
         .orphans(workspace.host.as_ref())
         .iter()
-        .map(|(other, info)| Orphan { name: other.name.clone(), is_same_text: info.last_hash == hash, questions: questions(other) })
+        .map(|(other, info)| Orphan { name: other.name.clone(), is_same_text: info.last_hash == hash, questions: questions(other), folder: None })
         .collect();
+    if let Some(projects) = projects {
+        let elsewhere = orphans_elsewhere(workspace.host.as_ref(), &workspace.sidecar, &hash, projects);
+        found.extend(elsewhere.iter().map(|(other, info)| Orphan {
+            name: other.name.clone(),
+            is_same_text: info.last_hash == hash,
+            questions: questions(other),
+            folder: Some(other.folder.clone()),
+        }));
+    }
     // the one with this very text first
     found.sort_by_key(|orphan| !orphan.is_same_text);
     found

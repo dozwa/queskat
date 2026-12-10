@@ -46,6 +46,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **A document moved to another folder without its log is offered the log it left behind.** Moved
+  in the file manager without its `.queskat` folder, a document lost its AI log and its project's
+  settings: the editor took it for a new file. The editor now keeps a list of the folders it has
+  kept a log in (on this computer, in its own settings folder). A document without a log that
+  has the name, or exactly the text, of a log left without its document in one of them is asked
+  whether it is that document, moved; with a yes, the log and the settings come along. As with a
+  renamed document, nothing is taken over unasked. (#26, #66)
 - **A copy of a project is a project of its own.** A project's folder that is duplicated, as a
   start for the next book, shared its experts, linked files, sources and AI settings with the
   original, and a change in one changed the other. The editor now tells the copy apart when it is

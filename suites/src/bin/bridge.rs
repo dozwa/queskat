@@ -300,7 +300,7 @@ impl Bridge {
             }
             "set_scope" => Ok(self.session()?.set_scope(&text("text"), &text("documentText")).map(|_| Value::Null)?),
             "adopt_log" => {
-                self.session()?.adopt(&text("name"))?;
+                self.session()?.adopt(&text("name"), args["folder"].as_str())?;
                 self.open()
             }
             // no dialog here: the place named when the bridge was started, if one was

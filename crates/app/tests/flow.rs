@@ -747,8 +747,8 @@ async fn a_document_that_moves_or_was_renamed_keeps_its_log() {
     let (renamed, opened) = Session::open(Arc::new(DiskHost), &folder.path("drafts/intro.md")).unwrap();
     assert_eq!(serde_json::to_value(&opened.orphans).unwrap(), json!([{ "name": "chapter-1.md", "isSameText": true, "questions": 1 }]));
     assert!(renamed.log_view(&edited).unwrap().turns.is_empty(), "nothing is taken over unasked");
-    assert!(renamed.adopt("nothing.md").is_err());
-    renamed.adopt("chapter-1.md").unwrap();
+    assert!(renamed.adopt("nothing.md", None).is_err());
+    renamed.adopt("chapter-1.md", None).unwrap();
     let (renamed, opened) = Session::open(Arc::new(DiskHost), &folder.path("drafts/intro.md")).unwrap();
     assert!(opened.orphans.is_empty());
     assert_eq!(renamed.log_view(&edited).unwrap().turns.len(), 1);
@@ -870,4 +870,51 @@ async fn hints_ticked_off_as_done_are_kept_beside_the_log_and_are_no_part_of_it(
     // taking every tick off again takes the answer off the list
     session.set_hint_marks(&asked.id, &[]).unwrap();
     assert!(session.hint_marks().is_empty());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_document_moved_to_another_folder_without_its_log_is_offered_the_log_it_left_behind() {
+    let folder = Folder::new("moved-away");
+    let projects = folder.path("app/projects");
+    std::fs::create_dir_all(folder.path("old")).unwrap();
+    std::fs::create_dir_all(folder.path("new")).unwrap();
+    std::fs::write(folder.path("old/thesis.md"), TEXT).unwrap();
+    std::fs::write(folder.path("old/other.md"), "# Another document\n").unwrap();
+    std::fs::write(folder.path("script.json"), json!({ "replies": [{ "text": "Who are the subjects?" }, { "text": "Fine." }] }).to_string()).unwrap();
+    let settings = BackendSettings { backend: format!("fake:{}", folder.path("script.json")), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
+    let backend = make_backend(&settings, None).unwrap();
+    let open = |relative: &str| Session::open_in(Arc::new(DiskHost), &folder.path(relative), Some(&projects)).unwrap();
+    let ask = |text: &str, document: &str| Ask { text: text.into(), document_text: document.into(), model: "scripted".into(), ..Default::default() };
+
+    // two documents of the old folder have a log; the editor notes the folder once it has kept a log there
+    let (thesis, _) = open("old/thesis.md");
+    thesis.ask(backend.as_ref(), ask("Is line 3 clear?", TEXT), &mut |_| {}).await.unwrap();
+    thesis.set_prompt("reviewer-2", "You are the kindest reviewer there is.").unwrap();
+    let (other, _) = open("old/other.md");
+    other.ask(backend.as_ref(), ask("And this?", "# Another document\n"), &mut |_| {}).await.unwrap();
+    drop((thesis, other));
+    open("old/thesis.md");
+
+    // both are moved away in the file manager, and their logs stay behind
+    std::fs::rename(folder.path("old/thesis.md"), folder.path("new/thesis.md")).unwrap();
+    std::fs::rename(folder.path("old/other.md"), folder.path("new/unrelated.md")).unwrap();
+    let (moved, opened) = open("new/thesis.md");
+    // the log kept for a file of this name is offered, with the folder it lies in; the other document's is not this one's
+    assert_eq!(serde_json::to_value(&opened.orphans).unwrap(), json!([{ "name": "thesis.md", "isSameText": true, "questions": 1, "folder": folder.path("old") }]));
+    assert!(moved.log_view(TEXT).unwrap().turns.is_empty(), "nothing is taken over unasked");
+    // a folder the editor never kept a log in is not looked into, whatever the window says
+    assert!(moved.adopt("thesis.md", Some(&folder.path("new/elsewhere"))).is_err());
+    moved.adopt("thesis.md", Some(&folder.path("old"))).unwrap();
+    let (moved, opened) = open("new/thesis.md");
+    assert!(opened.orphans.is_empty());
+    assert_eq!(moved.log_view(TEXT).unwrap().turns.len(), 1, "the log came along");
+    assert!(moved.party_view().experts.iter().any(|expert| expert.persona.prompt.contains("kindest")), "and so did the project's settings");
+    assert!(!Path::new(&folder.path("old/.queskat/thesis.md")).exists());
+    assert!(Path::new(&folder.path("old/.queskat/other.md")).exists(), "the other log is where it was");
+
+    // a file under another name is offered a log from elsewhere only when it is exactly that log's text
+    let (_, opened) = open("new/unrelated.md");
+    assert_eq!(serde_json::to_value(&opened.orphans).unwrap(), json!([{ "name": "other.md", "isSameText": true, "questions": 1, "folder": folder.path("old") }]));
+    std::fs::write(folder.path("new/unrelated.md"), "# Rewritten since\n").unwrap();
+    assert!(open("new/unrelated.md").1.orphans.is_empty());
 }

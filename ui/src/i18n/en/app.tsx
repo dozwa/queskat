@@ -64,10 +64,10 @@ export const app = {
   settings: 'Settings…',
 
   // notices
-  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string) => (
+  orphan: (name: ReactNode, questions: number, isSameText: boolean, document: string, folder?: string) => (
     <>
-      This folder holds an AI log for {name} ({questions} {questions === 1 ? 'question' : 'questions'}), and that file is gone.{' '}
-      {isSameText ? 'Its last saved text is exactly this document.' : 'Its last saved text differs from this document.'} Is {document} that document, renamed?
+      {folder === undefined ? 'This folder' : `The folder ${folder}`} holds an AI log for {name} ({questions} {questions === 1 ? 'question' : 'questions'}), and that file is gone{folder === undefined ? '' : ' from there'}.{' '}
+      {isSameText ? 'Its last saved text is exactly this document.' : 'Its last saved text differs from this document.'} Is {document} that document, {folder === undefined ? 'renamed' : 'moved here'}?
     </>
   ),
   storedSetAside: (file: string, keptAs: string) =>
