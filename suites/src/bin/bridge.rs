@@ -74,7 +74,7 @@ impl Bridge {
         view["repository"] = json!(queskat_app::feedback::REPOSITORY);
         view["showTour"] = json!(false);
         view["notices"] = json!([]);
-        // the bridge keeps general settings only, and sends no usage figures
+        // the AI shown is the general one, never a project's own, and the bridge sends no usage figures
         view["general"] = json!(settings);
         view["isAiOwn"] = json!(false);
         view["usage"] = json!({ "isAvailable": false, "isAsked": false, "installation": null });
@@ -131,13 +131,19 @@ impl Bridge {
             "set_preferences" => {
                 let saved = serde_json::from_value::<Preferences>(args["preferences"].clone()).map_err(|e| e.to_string())?.within_limits();
                 if let Ok(session) = self.session() {
-                    session.set_pace(saved.pace());
-                    session.set_languages(saved.languages());
-                    session.set_report_form(saved.report_form());
-                    session.set_kept_states(saved.states_to_keep());
+                    apply_here(&session, &saved);
                 }
                 *self.preferences.lock().unwrap() = saved.clone();
                 Ok(json!(saved))
+            }
+            // what the open document's project sets for itself, as the app keeps it: without it the settings
+            // dialog could save nothing while a document is open, since it saves the project's part first
+            "set_project" => {
+                let overrides: queskat_core::project::Project = serde_json::from_value(args["overrides"].clone()).map_err(|e| e.to_string())?;
+                let session = self.session()?;
+                session.set_overrides(overrides)?;
+                apply_here(&session, &self.preferences.lock().unwrap());
+                Ok(json!(session.project_view()))
             }
             "test_connection" => {
                 let settings: BackendSettings = serde_json::from_value(args["settings"].clone()).map_err(|e| e.to_string())?;
@@ -450,6 +456,16 @@ fn serve(bridge: &Bridge, mut stream: TcpStream) {
     }
     .to_string();
     let _ = stream.write_all(format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len()).as_bytes());
+}
+
+/// The pace of live review, the languages and the form of reports for the open document: the general ones, with
+/// what its project sets for itself. The app does the same (`apply_here` in `src-tauri/src/main.rs`).
+fn apply_here(session: &Session, general: &Preferences) {
+    let here = session.preferences_here(general);
+    session.set_pace(here.pace());
+    session.set_languages(here.languages());
+    session.set_report_form(here.report_form());
+    session.set_kept_states(general.states_to_keep());
 }
 
 fn main() {

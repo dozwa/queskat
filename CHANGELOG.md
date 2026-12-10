@@ -33,6 +33,9 @@ to a new heading with its version and date; the release workflow does that (see 
   25 to 31 January 2027, because they build on what that week decides.
 - `BACKLOG.md` no longer says that the workflow `Updates` never ran: it has, and what is left of
   the updates is a recorded update between two releases on each of the three systems (#62).
+- The bridge for trying the window in a browser (`suites/src/bin/bridge.rs`) keeps what a project
+  sets for itself. Before, "Save" in the settings failed there whenever a document was open, so
+  no setting could be saved in the browser at all. For developers; the app is unchanged.
 
 ## Releases
 

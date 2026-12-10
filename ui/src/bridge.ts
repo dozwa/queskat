@@ -77,7 +77,7 @@ export const bridgeApi: Api = {
   onFilesDropped: () => () => {},
   linkFile: (path, personas) => call('link_file', { path, personas }),
   unlinkFile: path => call('unlink_file', { path }),
-  setProject: () => Promise.reject('The bridge keeps general settings only.'),
+  setProject: overrides => call('set_project', { overrides }),
   setPrompt: (id, prompt) => call('set_prompt', { id, prompt }),
   supportAnswered: async () => {},
   tourSeen: async () => {},
