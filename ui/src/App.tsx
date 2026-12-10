@@ -618,7 +618,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
-  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part) => {
+  const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part, readsProject?: boolean) => {
     if (editor.current === null || live !== null) return
     setError('')
     setTab('ask')
@@ -633,7 +633,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         return now
       })
     try {
-      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), documentText: editor.current.getText() }, onEvent)
+      const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), ...(readsProject === true ? { readsProject } : {}), documentText: editor.current.getText() }, onEvent)
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
@@ -1181,7 +1181,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
             )}
           </nav>
           {tab === 'ask' ? (
-            <AskPanel thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
+            <AskPanel mayAllowFiles={files !== null && files.files.length > 1 && !files.aiReadsFiles} thread={thread} live={live} turns={log.turns} isReady={settings?.isReady ?? true} notice={notice} party={shownParty} partFor={partFor} selection={selectedLines} loadSections={() => api.sections(editor.current?.getText() ?? '')} onAsk={ask} onAnnotate={annotate} onPoints={(turn, points, use, note) => void sayOfPoints(turn, points, use, note)} marks={marks} onMark={(id, done) => void mark(id, done)} onAnswerQuestion={answerQuestion} onJump={line => editor.current?.jumpToLine(line)} onNew={() => setThread([])} onStop={() => void api.stopAnswer().catch(fail)} onSettings={() => setDialog('settings')} />
           ) : tab === 'experts' && shownParty !== null ? (
             <ExpertsPanel
               party={shownParty}

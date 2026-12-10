@@ -1098,6 +1098,9 @@ struct AskInput {
     /// The part of the document to review, where the author marked one.
     #[serde(default)]
     part: Option<queskat_core::part::Part>,
+    /// The author allows the AI to read the project's other files for this one question.
+    #[serde(default)]
+    reads_project: bool,
 }
 
 #[derive(Serialize)]
@@ -1144,6 +1147,7 @@ async fn ask(app: tauri::AppHandle, editor: State<'_, Editor>, input: AskInput, 
         command,
         form: input.form,
         part: input.part,
+        reads_project: input.reads_project,
     };
     let outcome = session
         .ask(backend.as_ref(), ask, &mut |event| {

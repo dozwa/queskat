@@ -408,6 +408,7 @@ impl Bridge {
                 command: input["persona"].as_str().map(|_| "ask".to_string()).or_else(|| input["command"].as_str().map(String::from)),
                 form: serde_json::from_value(input["form"].clone()).unwrap_or_default(),
                 part: serde_json::from_value(input["part"].clone()).ok(),
+                reads_project: input["readsProject"].as_bool().unwrap_or(false),
             };
             let mut events = stream.try_clone().map_err(|e| e.to_string())?;
             runtime.block_on(session.ask(backend.as_ref(), ask, &mut |event| {

@@ -15,6 +15,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **The AI may read a project's other files for one question.** Where that is switched off for
+  the project (the Project tab), a check box under the question field allows it for the question
+  being asked, and for that one only; what the AI reads goes to the AI provider, and the log says
+  of that question that the other files could be read. (#26, #66)
 - **A project of several files has a title page of its own.** In the Project tab, "Title, authors
   and abstract…" takes the title, a subtitle, the authors, a date and an abstract once for the
   whole project; they are kept in the project's file beside the order of its chapters. An export

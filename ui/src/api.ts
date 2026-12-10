@@ -668,7 +668,7 @@ export const api = {
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),
   /** Ends the answer under way; `ask` then comes back with what was read so far. */
   stopAnswer: () => invoke<void>('stop_answer'),
-  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part }, onEvent: (event: AskEvent) => void) => {
+  ask: (input: { text: string; replyTo: string | null; persona: string | null; command?: string | null; documentText: string; form?: FormChoice; part?: Part; /** For this one question the AI may read the project's other files. */ readsProject?: boolean }, onEvent: (event: AskEvent) => void) => {
     const channel = new Channel<AskEvent>()
     channel.onmessage = onEvent
     return invoke<AskResult>('ask', { input, onEvent: channel })

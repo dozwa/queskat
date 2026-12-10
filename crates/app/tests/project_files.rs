@@ -31,6 +31,14 @@ impl Folder {
         Session::open_in(Arc::new(DiskHost), &self.path(relative), Some(&self.path("app/projects"))).unwrap().0
     }
 
+    /// Every entry of the AI log beside a document, in the order it was written.
+    fn log_of(&self, relative: &str) -> Vec<serde_json::Value> {
+        let logs = format!("{}/ai-log", Sidecar::for_document(&self.path(relative)).dir());
+        let mut files: Vec<_> = std::fs::read_dir(logs).unwrap().flatten().map(|file| file.path()).collect();
+        files.sort();
+        files.iter().flat_map(|file| std::fs::read_to_string(file).unwrap().lines().map(|line| serde_json::from_str(line).unwrap()).collect::<Vec<_>>()).collect()
+    }
+
     fn listed(&self) -> Vec<String> {
         ProjectFile::load(&DiskHost, &self.path("book/book.queskat.json")).unwrap().files
     }
@@ -376,6 +384,25 @@ async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_chang
     assert!(!request.tools.iter().any(|tool| tool.name.contains("project")) && !request.system.contains("# The project"), "nothing of the project without the author's word");
     assert_eq!(outcome.refused, 1, "a call for it all the same is refused and on the record");
     assert!(!intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files);
+
+    // for one question the author can allow it where it is asked: that question is offered the files, the next is not
+    let once = FakeBackend::from_json(
+        &serde_json::json!({ "replies": [call("read_project_file", serde_json::json!({ "name": "chapters/method.md" })), { "text": "48 participants." }, { "text": "Only this file again." }] }).to_string(),
+    )
+    .unwrap();
+    let allowed = Ask { text: "What does the method chapter say?".into(), document_text: INTRO.into(), model: "scripted".into(), reads_project: true, ..Default::default() };
+    let outcome = intro.ask(&once, allowed, &mut |_| {}).await.unwrap();
+    assert_eq!((outcome.tools_used.as_slice(), outcome.refused), (["read_project_file".to_string()].as_slice(), 0));
+    intro.ask(&once, Ask { text: "And now?".into(), document_text: INTRO.into(), model: "scripted".into(), ..Default::default() }, &mut |_| {}).await.unwrap();
+    let requests = once.requests();
+    assert!(requests[0].tools.iter().any(|tool| tool.name == "read_project_file") && requests[0].system.contains("# The project"));
+    assert!(!requests[2].tools.iter().any(|tool| tool.name.contains("project")) && !requests[2].system.contains("# The project"), "allowed for one question, not for the next");
+    assert!(!intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files, "and the project's own setting is as it was");
+    // the log says of that one question that the other files could be read
+    let log = folder.log_of("book/intro.md");
+    let prompts: Vec<&serde_json::Value> = log.iter().filter(|entry| entry["type"] == "prompt").collect();
+    assert_eq!(prompts.iter().map(|prompt| prompt["readsProject"].as_bool()).collect::<Vec<_>>(), [None, Some(true), None]);
+
     intro.set_project_ai_reads_files(true).unwrap();
     assert!(intro.project_overview(INTRO).unwrap().unwrap().ai_reads_files);
 
@@ -409,7 +436,11 @@ async fn the_ai_can_read_the_other_files_of_a_project_and_nothing_else_and_chang
     folder.write("alone.md", "# Alone\n");
     let alone = folder.open("alone.md");
     let backend = FakeBackend::from_json(r#"{"replies":[{"text":"Fine."}]}"#).unwrap();
-    alone.ask(&backend, Ask { text: "Anything?".into(), document_text: "# Alone\n".into(), model: "scripted".into(), ..Default::default() }, &mut |_| {}).await.unwrap();
+    // also where the question allows it: there is no project to read
+    alone
+        .ask(&backend, Ask { text: "Anything?".into(), document_text: "# Alone\n".into(), model: "scripted".into(), reads_project: true, ..Default::default() }, &mut |_| {})
+        .await
+        .unwrap();
     let request = &backend.requests()[0];
     assert!(!request.tools.iter().any(|tool| tool.name.contains("project")) && !request.system.contains("# The project"));
 }

@@ -131,7 +131,7 @@ fn a_key_that_is_only_in_a_comment_is_not_cited_as_it_is_in_no_export() {
 fn the_ai_can_search_the_authors_references_and_change_none_of_them() {
     let host = MemoryHost::default();
     let sidecar = Sidecar::for_document("/work/thesis.md");
-    let context = ToolContext { host: &host, sidecar: &sidecar, document_text: DOCUMENT, model: "scripted", alone: None };
+    let context = ToolContext { host: &host, sidecar: &sidecar, document_text: DOCUMENT, model: "scripted", alone: None, reads_project: false };
     assert!(tool_defs().iter().any(|tool| tool.name == "search_bibliography"));
 
     // the front matter names a file that is not there: the tool says so, it does not fail the turn

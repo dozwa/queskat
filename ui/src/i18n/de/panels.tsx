@@ -91,6 +91,7 @@ export const panels: typeof pattern = {
   setUpFirst: (link: ReactNode) => <>Um die KI zu fragen, muss sie erst eingerichtet werden: mit einem API-Schlüssel oder einem Modell auf dem eigenen Computer. {link}</>,
   openSettings: 'Einstellungen öffnen',
   replyField: 'Antwort',
+  readsFilesOnce: 'Für diese Frage darf die KI die anderen Dateien des Projekts lesen; was sie liest, geht an Ihren KI-Anbieter.',
   askField: 'Die KI fragen',
   replyPlaceholder: name => (name === '' ? 'Antworten…' : `Antwort an ${name}…`),
   askPlaceholder: name => (name === '' ? 'Frage zu Ihrem Text…' : `Frage an ${name}…`),

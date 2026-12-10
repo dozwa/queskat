@@ -14,7 +14,7 @@ use crate::personas::{Party, EXPERT_RULES};
 use crate::said::Said;
 use crate::sidecar::Sidecar;
 use crate::thread::thread_of;
-use crate::tools::{execute, numbered, project_section, tool_defs_for, ToolContext};
+use crate::tools::{execute, numbered, project_section, reads_project, tool_defs_for, ToolContext};
 use crate::types::{AnnotationEntry, GuardEntry, LogEntry, PromptEntry, ResponseEntry};
 use std::io;
 use std::sync::{Arc, RwLock};
@@ -175,6 +175,9 @@ pub struct Ask {
     pub form: crate::report::FormChoice,
     /// The part of the document the author marked for a review; None for the whole document.
     pub part: Option<crate::part::Part>,
+    /// The author allows the AI to read the project's other files for this one question, where the
+    /// project does not allow it for every question. Nothing for a document that is in no project.
+    pub reads_project: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -335,6 +338,14 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
         extra.insert("part".into(), serde_json::json!(part));
     }
 
+    // the other files of the project: allowed for every question in the Project tab, or for this one where it is asked.
+    // What was allowed for one question is on the record, since the answer may rest on files the log does not name else.
+    let reads_for_all = reads_project(host, &workspace.sidecar);
+    let reads_files = reads_for_all || (ask.reads_project && workspace.sidecar.shared.is_some());
+    if reads_files && !reads_for_all {
+        extra.insert("readsProject".into(), serde_json::json!(true));
+    }
+
     // the question is on the record, with the text it was asked about, before anything is sent
     let id = host.new_id();
     workspace.log.append(&LogEntry::Prompt(PromptEntry {
@@ -392,7 +403,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     }
     let alone = part.as_ref().filter(|part| part.alone);
     let format = crate::words::Format::of(&workspace.sidecar.name);
-    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model, alone };
+    let context = ToolContext { host, sidecar: &workspace.sidecar, document_text: &ask.document_text, model: &ask.model, alone, reads_project: reads_files };
     let mut without_tools = !backend.uses_tools();
     if !without_tools {
         // a file of a project: the AI may read the project's other files, and is told that they are there
@@ -406,7 +417,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
             model: ask.model.clone(),
         }
     } else {
-        ModelRequest { system: format!("{contract}{closing}"), messages, tools: tool_defs_for(host, &workspace.sidecar), model: ask.model.clone() }
+        ModelRequest { system: format!("{contract}{closing}"), messages, tools: tool_defs_for(reads_files), model: ask.model.clone() }
     };
 
     let mut answer: Vec<String> = Vec::new();

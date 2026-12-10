@@ -2836,9 +2836,29 @@ test('the AI reads the other files of a project only when the author allows it',
   // off until it is switched on: asked in a file, the AI stays with that file
   expect(allow.checked).toBe(false)
   expect(screen.getByText(/what it reads goes to your AI provider/)).toBeTruthy()
-  await user.click(allow)
+
+  // while it is off for the project, the author can allow it for one question, where the question is asked
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  const once = () => screen.getByLabelText(/^For this question the AI may read the other files of the project; what it reads goes to your AI provider/) as HTMLInputElement
+  expect(once().checked).toBe(false)
+  await user.click(once())
+  await user.type(screen.getByLabelText('Ask the AI'), 'Do the chapters agree?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await waitFor(() => expect(calls.asked[0]).toMatchObject({ text: 'Do the chapters agree?', readsProject: true }))
+  // one question: the box is empty again, and the next question goes without
+  await waitFor(() => expect(once().checked).toBe(false))
+  await user.type(await screen.findByLabelText(/^Reply|^Ask the AI/), 'And this file?')
+  await user.click(screen.getByRole('button', { name: /^(Reply|Ask)$/ }))
+  await waitFor(() => expect(calls.asked.length).toBe(2))
+  expect(calls.asked[1]).not.toHaveProperty('readsProject')
+
+  await user.click(screen.getByRole('tab', { name: 'Project' }))
+  await user.click(await screen.findByLabelText('The AI may read the other files of the project'))
   await waitFor(() => expect(calls.files.at(-1)).toEqual(['aiReads', true]))
   await waitFor(() => expect((screen.getByLabelText('The AI may read the other files of the project') as HTMLInputElement).checked).toBe(true))
+  // allowed for every question, there is nothing left to allow for one
+  await user.click(screen.getByRole('tab', { name: 'Ask' }))
+  expect(screen.queryByLabelText(/^For this question the AI may read/)).toBeNull()
 })
 
 test('an explanation shows one line, and the rest only when it is asked for', async () => {
