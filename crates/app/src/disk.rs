@@ -4,6 +4,7 @@
 //! what someone else put there since the file was last read.
 
 use crate::Session;
+use queskat_core::said::Said;
 use serde::Serialize;
 
 /// A text with `\n` between its lines, whatever stood there: what the window works with.
@@ -85,13 +86,13 @@ pub enum OnDisk {
 
 impl Session {
     /// Whether the document's file is still what the editor last read or wrote.
-    pub fn on_disk(&self) -> Result<OnDisk, String> {
+    pub fn on_disk(&self) -> Result<OnDisk, Said> {
         let disk = self.disk.lock().unwrap();
         match self.workspace.host.read(&self.workspace.sidecar.document) {
             Ok(now) if now == *disk => Ok(OnDisk::Same),
             Ok(now) => Ok(OnDisk::Changed { text: lf(&now) }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(OnDisk::Gone),
-            Err(e) => Err(format!("The document's file was changed outside the editor and can no longer be read: {e}")),
+            Err(e) => Err(format!("The document's file was changed outside the editor and can no longer be read: {e}").into()),
         }
     }
 
@@ -99,7 +100,7 @@ impl Session {
     /// `unsaved` is the window's text where the author had changes that are not saved: it is kept
     /// as a saved state first, whatever the author set, so that taking the file's text can be taken back.
     /// Returns the document's text, with `\n` between the lines.
-    pub fn reload(&self, unsaved: Option<&str>) -> Result<String, String> {
+    pub fn reload(&self, unsaved: Option<&str>) -> Result<String, Said> {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let raw = host.read(&sidecar.document).map_err(|e| unreadable(&sidecar.document, &e))?;
         if let Some(unsaved) = unsaved {
@@ -121,12 +122,12 @@ impl Session {
 
     /// The author keeps the window's text although the file was changed outside: the file as it
     /// is now counts as seen, and the next save writes over it.
-    pub fn keep_mine(&self) -> Result<(), String> {
+    pub fn keep_mine(&self) -> Result<(), Said> {
         let mut disk = self.disk.lock().unwrap();
         match self.workspace.host.read(&self.workspace.sidecar.document) {
             Ok(now) => *disk = now,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("The document's file can no longer be read: {e}")),
+            Err(e) => return Err(format!("The document's file can no longer be read: {e}").into()),
         }
         Ok(())
     }

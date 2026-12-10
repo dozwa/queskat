@@ -8,6 +8,8 @@
 //! everything, changes the branch, passes over a hook, or writes an identity or a token.
 
 use crate::export::find_program;
+use queskat_core::said;
+use queskat_core::said::Said;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -177,13 +179,14 @@ pub fn without_secrets(text: &str) -> String {
     out
 }
 
-fn git() -> Result<PathBuf, String> {
-    find_program("git")
-        .ok_or_else(|| "git is not installed on this computer, so the editor cannot commit or sync. Install it from git-scm.com, then open the document again.".to_string())
+fn git() -> Result<PathBuf, Said> {
+    find_program("git").ok_or_else(|| {
+        said!("git.not-installed", "git is not installed on this computer, so the editor cannot commit or sync. Install it from git-scm.com, then open the document again.")
+    })
 }
 
 /// Runs git in a folder. It never asks at a terminal, and answers in English whatever the computer's language is.
-fn run_in(folder: &Path, args: &[&str], is_stoppable: bool) -> Result<Ran, String> {
+fn run_in(folder: &Path, args: &[&str], is_stoppable: bool) -> Result<Ran, Said> {
     let mut command = Command::new(git()?);
     // a repository's own settings may name programs to run for a status; the editor only looks
     command.args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=false"]).args(args).current_dir(folder);
@@ -206,7 +209,7 @@ fn run_in(folder: &Path, args: &[&str], is_stoppable: bool) -> Result<Ran, Strin
     Ok(Ran { ok: output.status.success(), out: String::from_utf8_lossy(&output.stdout).into_owned(), err: without_secrets(String::from_utf8_lossy(&output.stderr).trim()) })
 }
 
-fn run(root: &str, args: &[&str]) -> Result<Ran, String> {
+fn run(root: &str, args: &[&str]) -> Result<Ran, Said> {
     run_in(Path::new(root), args, false)
 }
 
@@ -358,11 +361,11 @@ fn refusal(root: &str, status: &Status, has_remote: bool) -> Option<String> {
 }
 
 /// The repository of a document; None when it lies in none. `text` is the document as the window has it.
-pub fn state(document: &str, text: &str) -> Result<Option<GitState>, String> {
+pub fn state(document: &str, text: &str) -> Result<Option<GitState>, Said> {
     let Some(root) = root_of(document) else { return Ok(None) };
     let listed = run(&root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"])?;
     if !listed.ok {
-        return Err(format!("git could not say how the repository stands: {}", listed.err));
+        return Err(format!("git could not say how the repository stands: {}", listed.err).into());
     }
     let status = parse_status(&listed.out);
     let has_remote = run(&root, &["remote"])?.out.lines().any(|line| !line.trim().is_empty());
@@ -441,7 +444,7 @@ fn run_utc(root: &str, args: &[&str]) -> Option<String> {
 }
 
 /// Adds lines to an ignore file, each once, and leaves what stands there as it stands.
-fn add_lines(file: &Path, lines: &[&str]) -> Result<(), String> {
+fn add_lines(file: &Path, lines: &[&str]) -> Result<(), Said> {
     let was = std::fs::read_to_string(file).unwrap_or_default();
     let missing: Vec<&str> = lines.iter().copied().filter(|line| !was.lines().any(|known| known.trim() == *line)).collect();
     if missing.is_empty() {
@@ -459,16 +462,16 @@ fn add_lines(file: &Path, lines: &[&str]) -> Result<(), String> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder).map_err(|e| format!("{} could not be made: {e}", folder.display()))?;
     }
-    std::fs::write(file, now).map_err(|e| format!("{} could not be written: {e}", file.display()))
+    Ok(std::fs::write(file, now).map_err(|e| format!("{} could not be written: {e}", file.display()))?)
 }
 
 /// Keeps the author's answer about the editor's own files, and does what it says.
-pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), String> {
+pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), Said> {
     match choice {
         Sidecar::Exclude => {
             let path = run(root, &["rev-parse", "--git-path", "info/exclude"])?;
             if !path.ok {
-                return Err(format!("git did not say where its list of left-out files is: {}", path.err));
+                return Err(format!("git did not say where its list of left-out files is: {}", path.err).into());
             }
             add_lines(&Path::new(root).join(path.out.trim()), SIDECAR_PATTERNS)?;
         }
@@ -477,24 +480,24 @@ pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), String> {
     }
     let kept = run(root, &["config", "--local", SIDECAR_SETTING, choice.name()])?;
     if !kept.ok {
-        return Err(format!("The answer could not be kept in the repository's settings: {}", kept.err));
+        return Err(format!("The answer could not be kept in the repository's settings: {}", kept.err).into());
     }
     Ok(())
 }
 
-fn refused_now(root: &str) -> Result<(), String> {
+fn refused_now(root: &str) -> Result<(), Said> {
     if is_merging(root) {
         return Err(MERGE_FIRST.into());
     }
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     match refusal(root, &parse_status(&listed.out), true) {
-        Some(why) => Err(why),
+        Some(why) => Err(why.into()),
         None => Ok(()),
     }
 }
 
 /// Commits these files and no others: what was staged outside the editor stays staged, and is not in this commit.
-pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), String> {
+pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
     if paths.is_empty() {
         return Err("No file is chosen, so there is nothing to commit.".into());
     }
@@ -505,7 +508,7 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), String>
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=all"])?;
     let status = parse_status(&listed.out);
     if let Some(conflict) = paths.iter().find(|path| status.files.iter().any(|(known, what, _)| known == *path && *what == "conflict")) {
-        return Err(format!("{conflict} holds a conflict that is not solved, so it cannot be committed."));
+        return Err(format!("{conflict} holds a conflict that is not solved, so it cannot be committed.").into());
     }
     // a new file has to be made known first; of the others git takes the state in the folder
     let new: Vec<&str> =
@@ -515,7 +518,7 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), String>
         args.extend(&new);
         let added = run(root, &args)?;
         if !added.ok {
-            return Err(format!("git did not take the new files: {}", added.err));
+            return Err(format!("git did not take the new files: {}", added.err).into());
         }
     }
     let mut args = vec!["commit", "-m", message, "--"];
@@ -525,7 +528,7 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), String>
         return Ok(());
     }
     let said = if made.err.is_empty() { made.out.trim().to_string() } else { made.err };
-    Err(no_identity(&said).unwrap_or_else(|| format!("git did not make the commit: {said}")))
+    Ok(Err(no_identity(&said).unwrap_or_else(|| format!("git did not make the commit: {said}")))?)
 }
 
 /// What to say where git does not know who commits.
@@ -537,7 +540,7 @@ fn no_identity(said: &str) -> Option<String> {
 
 /// Takes build files out of the versioning (they stay on disk), names their kinds in `.gitignore`
 /// and commits that, as a commit of its own. Refused while other changes are staged, which the commit would take along.
-pub fn untrack_build(root: &str, paths: &[String], message: &str) -> Result<(), String> {
+pub fn untrack_build(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
     if paths.is_empty() {
         return Ok(());
     }
@@ -562,15 +565,16 @@ pub fn untrack_build(root: &str, paths: &[String], message: &str) -> Result<(), 
     args.extend(paths.iter().map(String::as_str));
     let removed = run(root, &args)?;
     if !removed.ok {
-        return Err(format!("git did not take the files out: {}", removed.err));
+        return Err(format!("git did not take the files out: {}", removed.err).into());
     }
     add_lines(&Path::new(root).join(".gitignore"), &lines.iter().map(String::as_str).collect::<Vec<_>>())?;
     let added = run(root, &["add", "--", ".gitignore"])?;
     let made = if added.ok { run(root, &["commit", "-m", message])? } else { added };
     if !made.ok {
-        return Err(format!(
-            "The build files are out of the versioning, but the commit was not made: {}. Commit with git, or bring them back with `git reset`.",
-            if made.err.is_empty() { made.out.trim() } else { &made.err }
+        return Err(said!(
+            "git.untracked-without-commit",
+            "The build files are out of the versioning, but the commit was not made: {why}. Commit with git, or bring them back with `git reset`.",
+            why = if made.err.is_empty() { made.out.trim() } else { &made.err }
         ));
     }
     Ok(())
@@ -592,23 +596,23 @@ fn no_sign_in(said: &str) -> bool {
     .any(|sign| lower.contains(sign))
 }
 
-fn branch_state(root: &str) -> Result<Status, String> {
+fn branch_state(root: &str) -> Result<Status, Said> {
     if is_merging(root) {
         return Err(MERGE_FIRST.into());
     }
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     let status = parse_status(&listed.out);
     if let Some(why) = refusal(root, &status, true) {
-        return Err(why);
+        return Err(why.into());
     }
     if run(root, &["remote"])?.out.trim().is_empty() {
         return Err("This repository has no server it is connected to (no \"remote\"), so there is nothing to sync with. Commits stay on this computer.".into());
     }
     if status.upstream.is_none() {
-        return Err(format!(
-            "The branch {} follows no branch on the server yet. Push it once in a terminal with `git push -u origin {}`; after that the editor syncs it.",
-            status.branch.as_deref().unwrap_or(""),
-            status.branch.as_deref().unwrap_or("")
+        return Err(said!(
+            "git.branch-follows-none",
+            "The branch {branch} follows no branch on the server yet. Push it once in a terminal with `git push -u origin {branch}`; after that the editor syncs it.",
+            branch = status.branch.as_deref().unwrap_or("")
         ));
     }
     Ok(status)
@@ -616,11 +620,15 @@ fn branch_state(root: &str) -> Result<Status, String> {
 
 /// Fetches, and moves the branch forward where that is all there is to do. Where both sides
 /// have commits of their own, nothing is changed and the outcome says so.
-pub fn pull(root: &str) -> Result<Synced, String> {
+pub fn pull(root: &str) -> Result<Synced, Said> {
     branch_state(root)?;
     let fetched = run_in(Path::new(root), &["fetch", "--quiet"], true)?;
     if !fetched.ok {
-        return if no_sign_in(&fetched.err) { Ok(Synced::NoSignIn { said: fetched.err }) } else { Err(format!("The server could not be reached: {}", fetched.err)) };
+        return if no_sign_in(&fetched.err) {
+            Ok(Synced::NoSignIn { said: fetched.err })
+        } else {
+            Err(said!("git.server-not-reached", "The server could not be reached: {why}", why = &fetched.err))
+        };
     }
     let status = branch_state(root)?;
     match (status.ahead, status.behind) {
@@ -628,7 +636,7 @@ pub fn pull(root: &str) -> Result<Synced, String> {
         (0, behind) => {
             let merged = run(root, &["merge", "--ff-only", "--quiet", "@{upstream}"])?;
             if !merged.ok {
-                return Err(format!("The changes from the server were fetched but not taken, and nothing was changed: {}", merged.err));
+                return Err(format!("The changes from the server were fetched but not taken, and nothing was changed: {}", merged.err).into());
             }
             Ok(Synced::Done { commits: behind })
         }
@@ -637,7 +645,7 @@ pub fn pull(root: &str) -> Result<Synced, String> {
 }
 
 /// Pushes the branch's commits to the branch it follows, plainly: what the server refuses is not forced.
-pub fn push(root: &str) -> Result<Synced, String> {
+pub fn push(root: &str) -> Result<Synced, Said> {
     let status = branch_state(root)?;
     if status.ahead == 0 {
         return Ok(Synced::UpToDate);
@@ -652,7 +660,7 @@ pub fn push(root: &str) -> Result<Synced, String> {
     if no_sign_in(&pushed.err) {
         return Ok(Synced::NoSignIn { said: pushed.err });
     }
-    Err(format!("The push did not go through: {}", pushed.err))
+    Err(format!("The push did not go through: {}", pushed.err).into())
 }
 
 /// A file's text cut at git's conflict marks.
@@ -710,7 +718,7 @@ pub fn hunks(text: &str) -> Vec<Hunk> {
 }
 
 /// The text with each place solved as the author said, and every other byte as it was.
-pub fn solved(text: &str, takes: &[Take]) -> Result<String, String> {
+pub fn solved(text: &str, takes: &[Take]) -> Result<String, Said> {
     let parts = parts(text).ok_or("The conflict marks in this file do not pair up, so the editor cannot solve it. Solve it with git, or stop the merge.")?;
     let places = parts.iter().filter(|part| matches!(part, Part::Place { .. })).count();
     if places != takes.len() {
@@ -735,7 +743,7 @@ pub fn solved(text: &str, takes: &[Take]) -> Result<String, String> {
 }
 
 /// The files that hold a conflict, each with the two letters git gives its state.
-fn unmerged(root: &str) -> Result<Vec<(String, String)>, String> {
+fn unmerged(root: &str) -> Result<Vec<(String, String)>, Said> {
     let listed = run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?;
     Ok(listed
         .out
@@ -750,7 +758,7 @@ fn unmerged(root: &str) -> Result<Vec<(String, String)>, String> {
 
 /// Merges what the server has (as of the last pull) into the branch. Where git puts both sides
 /// together by itself, that is a commit; where not, the merge waits for the author.
-pub fn merge(root: &str) -> Result<Synced, String> {
+pub fn merge(root: &str) -> Result<Synced, Said> {
     let status = branch_state(root)?;
     if status.behind == 0 {
         return Ok(Synced::UpToDate);
@@ -769,11 +777,11 @@ pub fn merge(root: &str) -> Result<Synced, String> {
         // begun, and stopped by something else (a hook, a missing identity): nothing is left half done
         let _ = run(root, &["merge", "--abort"]);
     }
-    Err(no_identity(&said).unwrap_or_else(|| format!("git did not merge, and nothing was changed: {said}")))
+    Ok(Err(no_identity(&said).unwrap_or_else(|| format!("git did not merge, and nothing was changed: {said}")))?)
 }
 
 /// The conflicts of the merge that is under way. `document` is the open document's file.
-pub fn conflicts(root: &str, document: &str) -> Result<Vec<Conflict>, String> {
+pub fn conflicts(root: &str, document: &str) -> Result<Vec<Conflict>, Said> {
     let document_path = inside(root, document).unwrap_or_default();
     let mut found: Vec<Conflict> = unmerged(root)?
         .into_iter()
@@ -797,12 +805,12 @@ pub fn conflicts(root: &str, document: &str) -> Result<Vec<Conflict>, String> {
 
 /// Solves one file of the merge: a text place by place (one answer for each), any other file
 /// whole (one answer, mine or theirs). The file is then marked as solved; the merge is not finished by it.
-pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), String> {
+pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), Said> {
     if !is_merging(root) {
         return Err("No merge is under way in this repository.".into());
     }
     let Some((state, _)) = unmerged(root)?.into_iter().find(|(_, known)| known == path) else {
-        return Err(format!("{path} holds no conflict (any more)."));
+        return Err(format!("{path} holds no conflict (any more).").into());
     };
     let file = Path::new(root).join(path);
     let text = if matches!(state.as_str(), "UU" | "AA") { std::fs::read_to_string(&file).ok().filter(|text| !hunks(text).is_empty()) } else { None };
@@ -814,7 +822,7 @@ pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), String> {
         None => {
             let take = match takes {
                 [take @ (Take::Mine | Take::Theirs)] => *take,
-                _ => return Err(format!("{path} is taken whole: say whether yours or theirs.")),
+                _ => return Err(format!("{path} is taken whole: say whether yours or theirs.").into()),
             };
             // the index holds my version as its second, theirs as its third; a side that deleted the file has none
             let (stage, side) = if take == Take::Mine { ("2", "--ours") } else { ("3", "--theirs") };
@@ -822,7 +830,7 @@ pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), String> {
             if has_side {
                 let taken = run(root, &["checkout", side, "--", path])?;
                 if !taken.ok {
-                    return Err(format!("git did not take that version of {path}: {}", taken.err));
+                    return Err(format!("git did not take that version of {path}: {}", taken.err).into());
                 }
                 run(root, &["add", "--", path])?
             } else {
@@ -831,49 +839,49 @@ pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), String> {
         }
     };
     if !done.ok {
-        return Err(format!("git did not mark {path} as solved: {}", done.err));
+        return Err(format!("git did not mark {path} as solved: {}", done.err).into());
     }
     Ok(())
 }
 
 /// Stops the merge: the folder is again as it was before it.
-pub fn abort_merge(root: &str) -> Result<(), String> {
+pub fn abort_merge(root: &str) -> Result<(), Said> {
     if !is_merging(root) {
         return Ok(());
     }
     let stopped = run(root, &["merge", "--abort"])?;
     if !stopped.ok {
-        return Err(format!("git did not stop the merge: {}", stopped.err));
+        return Err(format!("git did not stop the merge: {}", stopped.err).into());
     }
     Ok(())
 }
 
 /// Finishes the merge with its commit, once every conflict is solved.
-pub fn finish_merge(root: &str) -> Result<(), String> {
+pub fn finish_merge(root: &str) -> Result<(), Said> {
     if !is_merging(root) {
         return Err("No merge is under way in this repository.".into());
     }
     let open = unmerged(root)?;
     if let Some((_, path)) = open.first() {
-        return Err(format!("{} file(s) still hold a conflict, the first is {path}. Solve them first, or stop the merge.", open.len()));
+        return Err(format!("{} file(s) still hold a conflict, the first is {path}. Solve them first, or stop the merge.", open.len()).into());
     }
     let made = run(root, &["commit", "--no-edit"])?;
     if !made.ok {
         let said = if made.err.is_empty() { made.out.trim().to_string() } else { made.err };
-        return Err(no_identity(&said).unwrap_or_else(|| format!("git did not finish the merge: {said}")));
+        return Err(no_identity(&said).unwrap_or_else(|| format!("git did not finish the merge: {said}")).into());
     }
     Ok(())
 }
 
 impl crate::Session {
     /// The conflicts of the merge under way in the open document's repository.
-    pub fn git_conflicts(&self) -> Result<Vec<Conflict>, String> {
+    pub fn git_conflicts(&self) -> Result<Vec<Conflict>, Said> {
         conflicts(&self.git_root()?, &self.workspace.sidecar.document)
     }
 
     /// The repository the open document lies in, with how often the AI was asked since the
     /// document's last commit; None for a document in no repository.
-    pub fn git_state(&self, document_text: &str) -> Result<Option<GitState>, String> {
+    pub fn git_state(&self, document_text: &str) -> Result<Option<GitState>, Said> {
         let Some(mut found) = state(&self.workspace.sidecar.document, document_text)? else { return Ok(None) };
         let entries = self.workspace.log.read().map_err(|e| e.to_string())?;
         // the log's times are UTC, to the second as the commit's is
@@ -884,9 +892,9 @@ impl crate::Session {
     }
 
     /// The folder of the open document's repository, or why there is nothing to do.
-    pub fn git_root(&self) -> Result<String, String> {
+    pub fn git_root(&self) -> Result<String, Said> {
         git()?;
-        root_of(&self.workspace.sidecar.document).ok_or_else(|| "This document does not lie in a git repository.".to_string())
+        Ok(root_of(&self.workspace.sidecar.document).ok_or_else(|| "This document does not lie in a git repository.".to_string())?)
     }
 }
 

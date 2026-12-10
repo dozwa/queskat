@@ -2,6 +2,7 @@
 //! the document, and a copy of it beside the document when the author wants one. The picture
 //! itself is only read, never moved or changed.
 
+use queskat_core::said::Said;
 use queskat_core::words::Format;
 use serde::Serialize;
 use std::path::Path;
@@ -16,7 +17,7 @@ const NOT_FOR_LATEX: &str = "LaTeX sets PNG, JPEG and PDF. Save the picture as o
 pub const FOLDER: &str = "images";
 
 /// A name the author gives the pictures' folder: one folder beside the document, by a plain name.
-pub fn folder_name(wanted: &str) -> Result<String, String> {
+pub fn folder_name(wanted: &str) -> Result<String, Said> {
     let name = wanted.trim();
     let is_plain = !name.is_empty()
         && name.chars().count() <= 60
@@ -27,7 +28,7 @@ pub fn folder_name(wanted: &str) -> Result<String, String> {
     if is_plain {
         Ok(name.to_string())
     } else {
-        Err(format!("“{wanted}” cannot be the pictures' folder: it needs a plain name, such as images or figures, without slashes and not starting with a dot."))
+        Err(format!("“{wanted}” cannot be the pictures' folder: it needs a plain name, such as images or figures, without slashes and not starting with a dot.").into())
     }
 }
 
@@ -90,44 +91,44 @@ pub fn seen_from(folder: &str, file: &str) -> Picture {
 impl Picture {
     /// The same picture as LaTeX names it: the way as it is, in no brackets. LaTeX reads some
     /// characters of a name as its own, and such a file is refused in words.
-    pub fn for_latex(mut self) -> Result<Picture, String> {
+    pub fn for_latex(mut self) -> Result<Picture, Said> {
         if let Some(inner) = self.path.strip_prefix('<').and_then(|path| path.strip_suffix('>')) {
             self.path = inner.replace("%3C", "<").replace("%3E", ">");
         }
         match self.path.chars().find(|c| ['%', '#', '{', '}', '\\', '~', '$', '&', '^'].contains(c)) {
-            Some(c) => Err(format!("{} has a “{c}” in its name or its folder's, which LaTeX reads as a command. Give it a plain name, then place it.", self.path)),
+            Some(c) => Err(format!("{} has a “{c}” in its name or its folder's, which LaTeX reads as a command. Give it a plain name, then place it.", self.path).into()),
             None => Ok(self),
         }
     }
 }
 
 /// Whether the file is a picture LaTeX can set, going by its name.
-pub fn check_for_latex(file: &str) -> Result<(), String> {
+pub fn check_for_latex(file: &str) -> Result<(), Said> {
     let kind = Path::new(file).extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
     if !LATEX_KINDS.contains(&kind.as_str()) {
-        return Err(format!("{file} cannot be placed in a LaTeX document: {NOT_FOR_LATEX}"));
+        return Err(format!("{file} cannot be placed in a LaTeX document: {NOT_FOR_LATEX}").into());
     }
     check(file)
 }
 
 /// Whether a picture that came without a file, of the kind `kind`, is one LaTeX can set.
-pub fn check_kind_for_latex(kind: &str) -> Result<(), String> {
+pub fn check_kind_for_latex(kind: &str) -> Result<(), Said> {
     let kind = kind.trim_start_matches('.').to_ascii_lowercase();
     if LATEX_KINDS.contains(&kind.as_str()) {
         Ok(())
     } else {
-        Err(format!("A picture of the kind “{kind}” cannot be placed in a LaTeX document: {NOT_FOR_LATEX}"))
+        Err(format!("A picture of the kind “{kind}” cannot be placed in a LaTeX document: {NOT_FOR_LATEX}").into())
     }
 }
 
 /// Whether the file is a picture the export can use, going by its name.
-pub fn check(file: &str) -> Result<(), String> {
+pub fn check(file: &str) -> Result<(), Said> {
     let kind = Path::new(file).extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
     if !KINDS.contains(&kind.as_str()) {
-        return Err(format!("{file} is not a picture the export can use. It takes PNG, JPEG, GIF, SVG, WebP and PDF."));
+        return Err(format!("{file} is not a picture the export can use. It takes PNG, JPEG, GIF, SVG, WebP and PDF.").into());
     }
     if !Path::new(file).is_file() {
-        return Err(format!("{file} is not there."));
+        return Err(format!("{file} is not there.").into());
     }
     Ok(())
 }
@@ -163,7 +164,7 @@ pub fn shown(folder: &str, way: &str) -> Option<String> {
 /// Copies the picture into the folder `into` beside the document (`images`, unless the project names another)
 /// and returns it as the document names it then. A file of that name with other content is kept: the copy
 /// gets a number. The same picture is not copied twice.
-pub fn copy_beside(folder: &str, into: &str, file: &str) -> Result<Picture, String> {
+pub fn copy_beside(folder: &str, into: &str, file: &str) -> Result<Picture, Said> {
     check(file)?;
     let content = std::fs::read(file).map_err(|e| format!("{file} could not be read: {e}"))?;
     let source = Path::new(file);
@@ -173,10 +174,10 @@ pub fn copy_beside(folder: &str, into: &str, file: &str) -> Result<Picture, Stri
 
 /// Saves a picture that came without a file, from the clipboard or dropped into a browser, into the
 /// folder `into` beside the document, under a name made of the day: `picture-2026-11-27.png`, then `-2`, `-3`.
-pub fn save_beside(folder: &str, into: &str, kind: &str, content: &[u8], day: &str) -> Result<Picture, String> {
+pub fn save_beside(folder: &str, into: &str, kind: &str, content: &[u8], day: &str) -> Result<Picture, Said> {
     let kind = kind.trim_start_matches('.').to_ascii_lowercase();
     if !KINDS.contains(&kind.as_str()) {
-        return Err(format!("A picture of the kind “{kind}” cannot be used by the export. It takes PNG, JPEG, GIF, SVG, WebP and PDF."));
+        return Err(format!("A picture of the kind “{kind}” cannot be used by the export. It takes PNG, JPEG, GIF, SVG, WebP and PDF.").into());
     }
     if content.is_empty() {
         return Err("The picture is empty.".into());
@@ -184,7 +185,7 @@ pub fn save_beside(folder: &str, into: &str, kind: &str, content: &[u8], day: &s
     put_beside(folder, into, &format!("picture-{day}"), &kind, content)
 }
 
-fn put_beside(folder: &str, into: &str, stem: &str, kind: &str, content: &[u8]) -> Result<Picture, String> {
+fn put_beside(folder: &str, into: &str, stem: &str, kind: &str, content: &[u8]) -> Result<Picture, Said> {
     let into = folder_name(into)?;
     let target_folder = Path::new(folder).join(&into);
     std::fs::create_dir_all(&target_folder).map_err(|e| format!("The folder {into} could not be made beside the document: {e}"))?;
@@ -198,7 +199,7 @@ fn put_beside(folder: &str, into: &str, stem: &str, kind: &str, content: &[u8]) 
         }
         return Ok(Picture { path: written(&format!("{into}/{name}")), name, is_inside: true });
     }
-    Err(format!("There are too many pictures named {stem} in {into}."))
+    Err(format!("There are too many pictures named {stem} in {into}.").into())
 }
 
 // ------------------------------------------------------------ when the document moves
@@ -385,7 +386,7 @@ pub fn carried(text: &str, format: Format, from: &str, to: &str, along: Along) -
 }
 
 /// Makes the copies `carried` named. The pictures themselves stay where they are.
-pub fn copy_all(copies: &[(String, String)]) -> Result<(), String> {
+pub fn copy_all(copies: &[(String, String)]) -> Result<(), Said> {
     for (from, to) in copies {
         if Path::new(to).is_file() {
             continue;

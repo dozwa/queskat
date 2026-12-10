@@ -128,3 +128,29 @@ macro_rules! text_parts {
     )*};
 }
 text_parts!(String, &String, &str, std::borrow::Cow<'_, str>, char, u8, u16, u32, u64, usize, i32, i64, std::io::Error, &std::io::Error);
+
+/// A report reads as its English sentence wherever a text is asked for: in a test, in a log, in a search for a word.
+impl std::ops::Deref for Said {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.english
+    }
+}
+
+impl PartialEq<str> for Said {
+    fn eq(&self, other: &str) -> bool {
+        self.english == other
+    }
+}
+
+impl PartialEq<&str> for Said {
+    fn eq(&self, other: &&str) -> bool {
+        self.english == *other
+    }
+}
+
+impl PartialEq<String> for Said {
+    fn eq(&self, other: &String) -> bool {
+        &self.english == other
+    }
+}

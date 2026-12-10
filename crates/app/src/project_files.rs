@@ -9,6 +9,7 @@ use crate::picture::{carried, joined, relative, same_file, Along};
 use queskat_core::host::Host;
 use queskat_core::project_file::{is_project_file, ProjectFile, ENDING};
 use queskat_core::review::CheckFile;
+use queskat_core::said::Said;
 use queskat_core::scope::{is_empty_plan, parse_scope, scope_progress, PointStatus};
 use queskat_core::sidecar::Sidecar;
 use queskat_core::stored;
@@ -56,16 +57,17 @@ fn member(project: &str, entry: &str) -> String {
 }
 
 /// The way the project's file names a document by.
-fn entry_for(project: &str, document: &str) -> Result<String, String> {
-    relative(&folder_of(project), document).ok_or_else(|| format!("{document} is on another drive than the project. A project's files are named by their way from its folder."))
+fn entry_for(project: &str, document: &str) -> Result<String, Said> {
+    Ok(relative(&folder_of(project), document)
+        .ok_or_else(|| format!("{document} is on another drive than the project. A project's files are named by their way from its folder."))?)
 }
 
-fn load(host: &dyn Host, project: &str) -> Result<ProjectFile, String> {
-    ProjectFile::load(host, project).ok_or_else(|| format!("{project} could not be read as a project."))
+fn load(host: &dyn Host, project: &str) -> Result<ProjectFile, Said> {
+    Ok(ProjectFile::load(host, project).ok_or_else(|| format!("{project} could not be read as a project."))?)
 }
 
-fn save(host: &dyn Host, project: &str, file: &ProjectFile) -> Result<(), String> {
-    file.save(host, project).map_err(|e| format!("{project} could not be written: {e}"))
+fn save(host: &dyn Host, project: &str, file: &ProjectFile) -> Result<(), Said> {
+    Ok(file.save(host, project).map_err(|e| format!("{project} could not be written: {e}"))?)
 }
 
 /// The project that lists this document: looked for in the document's folder and a few above it.
@@ -110,32 +112,32 @@ fn sidecar(projects: Option<&str>, document: &str) -> Sidecar {
 }
 
 /// What "Open" opens for this path: the document itself, or the first file of a project that is still there.
-pub fn document_to_open(host: &dyn Host, path: &str) -> Result<String, String> {
+pub fn document_to_open(host: &dyn Host, path: &str) -> Result<String, Said> {
     if !is_project_file(path) {
         // the open dialog lets .json through for the projects' files; no other one is a document
         return if path.to_lowercase().ends_with(".json") {
-            Err(format!("{path} is not a project of the editor's (its name would end in {ENDING})."))
+            Err(format!("{path} is not a project of the editor's (its name would end in {ENDING}).").into())
         } else {
             Ok(path.to_string())
         };
     }
     let file = load(host, path)?;
-    file.files.iter().map(|entry| member(path, entry)).find(|document| host.exists(document)).ok_or_else(|| format!("None of the files {path} lists is there any more."))
+    Ok(file.files.iter().map(|entry| member(path, entry)).find(|document| host.exists(document)).ok_or_else(|| format!("None of the files {path} lists is there any more."))?)
 }
 
 /// Makes a project at `path` with one document as its first file. That document's experts, linked
 /// files, sources and other settings become the project's; its plan, log and notes stay its own.
 /// Returns the project's file as it was named.
-pub fn create(host: &dyn Host, projects: Option<&str>, path: &str, first: &str) -> Result<String, String> {
+pub fn create(host: &dyn Host, projects: Option<&str>, path: &str, first: &str) -> Result<String, Said> {
     let path = if is_project_file(path) { path.to_string() } else { format!("{}{ENDING}", path.trim_end_matches(".json")) };
     if ProjectFile::name_of(&path).trim().is_empty() {
         return Err("The project needs a name.".into());
     }
     if host.exists(&path) {
-        return Err(format!("{path} is there already. Choose another name, or add the document to that project."));
+        return Err(format!("{path} is there already. Choose another name, or add the document to that project.").into());
     }
     if let Some((other, _)) = find(host, first) {
-        return Err(format!("This document is a file of the project {} already.", ProjectFile::name_of(&other)));
+        return Err(format!("This document is a file of the project {} already.", ProjectFile::name_of(&other)).into());
     }
     let file = ProjectFile { id: host.new_id(), files: vec![entry_for(&path, first)?], ..Default::default() };
     save(host, &path, &file)?;
@@ -150,7 +152,7 @@ pub fn create(host: &dyn Host, projects: Option<&str>, path: &str, first: &str) 
 }
 
 /// Adds a document (markdown or LaTeX) to the end of the project. A name that is not there yet becomes an empty file.
-pub fn add(host: &dyn Host, project: &str, document: &str) -> Result<(), String> {
+pub fn add(host: &dyn Host, project: &str, document: &str) -> Result<(), Said> {
     let mut file = load(host, project)?;
     if !is_document(document) {
         return Err("A project's files are markdown or LaTeX files: the name ends in .md or .tex.".into());
@@ -159,7 +161,7 @@ pub fn add(host: &dyn Host, project: &str, document: &str) -> Result<(), String>
         return Err("That file is in the project already.".into());
     }
     if let Some((other, _)) = find(host, document) {
-        return Err(format!("That file belongs to the project {}. Remove it there first.", ProjectFile::name_of(&other)));
+        return Err(format!("That file belongs to the project {}. Remove it there first.", ProjectFile::name_of(&other)).into());
     }
     let entry = entry_for(project, document)?;
     if !host.exists(document) {
@@ -170,7 +172,7 @@ pub fn add(host: &dyn Host, project: &str, document: &str) -> Result<(), String>
 }
 
 /// Takes a file out of the project. The file, its log and its plan stay where they are.
-pub fn remove(host: &dyn Host, project: &str, document: &str) -> Result<(), String> {
+pub fn remove(host: &dyn Host, project: &str, document: &str) -> Result<(), Said> {
     let mut file = load(host, project)?;
     let before = file.files.len();
     file.files.retain(|entry| !same_file(&member(project, entry), document));
@@ -184,7 +186,7 @@ pub fn remove(host: &dyn Host, project: &str, document: &str) -> Result<(), Stri
 }
 
 /// Puts the project's files into this order. It must name every file once.
-pub fn order(host: &dyn Host, project: &str, documents: &[String]) -> Result<(), String> {
+pub fn order(host: &dyn Host, project: &str, documents: &[String]) -> Result<(), Said> {
     let mut file = load(host, project)?;
     let mut left = file.files.clone();
     let mut ordered = Vec::new();
@@ -200,7 +202,7 @@ pub fn order(host: &dyn Host, project: &str, documents: &[String]) -> Result<(),
 }
 
 /// The project names a file by its new place, after the file was moved there.
-pub fn replace(host: &dyn Host, project: &str, from: &str, to: &str) -> Result<(), String> {
+pub fn replace(host: &dyn Host, project: &str, from: &str, to: &str) -> Result<(), Said> {
     let mut file = load(host, project)?;
     let new = entry_for(project, to)?;
     for entry in file.files.iter_mut().filter(|entry| same_file(&member(project, entry), from)) {
@@ -211,7 +213,7 @@ pub fn replace(host: &dyn Host, project: &str, from: &str, to: &str) -> Result<(
 
 /// Gives a file of the project another name in its folder; its log, notes and plan go with it.
 /// Not for the document that is open: that one is moved with the text as it is in the window.
-pub fn rename(host: &dyn Host, projects: Option<&str>, project: &str, document: &str, name: &str) -> Result<String, String> {
+pub fn rename(host: &dyn Host, projects: Option<&str>, project: &str, document: &str, name: &str) -> Result<String, Said> {
     let file = load(host, project)?;
     if !file.files.iter().any(|entry| same_file(&member(project, entry), document)) {
         return Err("That file is not in the project.".into());
@@ -230,13 +232,13 @@ pub fn rename(host: &dyn Host, projects: Option<&str>, project: &str, document: 
     let target = native(&format!("{}/{name}", folder_of(document).trim_end_matches(['/', '\\'])));
     let (from, to) = (sidecar(projects, document), sidecar(projects, &target));
     if host.exists(&target) {
-        return Err(format!("{name} is there already."));
+        return Err(format!("{name} is there already.").into());
     }
     if host.exists(&to.dir()) {
-        return Err(format!("{name} has an AI log of its own there. Choose another name, so that neither log is lost."));
+        return Err(format!("{name} has an AI log of its own there. Choose another name, so that neither log is lost.").into());
     }
     if !host.exists(document) {
-        return Err(format!("{document} is not there any more."));
+        return Err(format!("{document} is not there any more.").into());
     }
     host.rename(document, &target).map_err(|e| format!("The file could not be renamed: {e}"))?;
     if host.exists(&from.dir()) {
@@ -248,7 +250,7 @@ pub fn rename(host: &dyn Host, projects: Option<&str>, project: &str, document: 
 }
 
 /// Sets what the whole project is to reach: its goal in the author's words, and its words.
-pub fn set_goal(host: &dyn Host, project: &str, goal: &str, words: Option<u32>) -> Result<(), String> {
+pub fn set_goal(host: &dyn Host, project: &str, goal: &str, words: Option<u32>) -> Result<(), Said> {
     let mut file = load(host, project)?;
     file.goal = goal.trim().to_string();
     file.words = words.filter(|words| *words > 0);
@@ -256,7 +258,7 @@ pub fn set_goal(host: &dyn Host, project: &str, goal: &str, words: Option<u32>) 
 }
 
 /// Whether the AI, asked in one file, may read the project's other files.
-pub fn set_ai_reads_files(host: &dyn Host, project: &str, may: bool) -> Result<(), String> {
+pub fn set_ai_reads_files(host: &dyn Host, project: &str, may: bool) -> Result<(), Said> {
     let mut file = load(host, project)?;
     file.ai_reads_files = may;
     save(host, project, &file)
@@ -303,7 +305,7 @@ pub struct Overview {
 
 /// The overview of a project. `open` is the document in the window with its text as it is there,
 /// saved or not; the other files are read from disk.
-pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Option<(&str, &str)>) -> Result<Overview, String> {
+pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Option<(&str, &str)>) -> Result<Overview, Said> {
     let file = load(host, project)?;
     let today = host.now();
     let (mut words, mut chars) = (0, 0);
@@ -356,7 +358,7 @@ pub struct Whole {
 }
 
 /// The project's documents with their paths, in the project's order.
-pub fn members(host: &dyn Host, project: &str) -> Result<Vec<(String, String)>, String> {
+pub fn members(host: &dyn Host, project: &str) -> Result<Vec<(String, String)>, Said> {
     Ok(load(host, project)?.files.iter().map(|entry| (entry.clone(), member(project, entry))).collect())
 }
 
@@ -416,7 +418,7 @@ fn with_own_footnotes(text: &str, number: usize) -> String {
 /// whole (title, author, language); that of the others is left out, since pandoc would let the
 /// last one win. Pictures a file names from a folder of its own are named from the project's
 /// folder. A file that is not there stops it: a book is not exported without one of its chapters.
-pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Result<Whole, String> {
+pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Result<Whole, Said> {
     let file = load(host, project)?;
     let folder = folder_of(project);
     let mut parts = Vec::new();

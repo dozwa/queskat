@@ -8,6 +8,7 @@ use crate::BackendSettings;
 use queskat_core::disclosure::Lang;
 use queskat_core::host::DiskHost;
 use queskat_core::report::{word, Form};
+use queskat_core::said::Said;
 use queskat_core::stored;
 use queskat_core::turn::Languages;
 use queskat_core::watch::Pace;
@@ -240,8 +241,8 @@ pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
 
 /// Writes one of the editor's own files. One that a newer editor wrote is left as it is, and one
 /// that cannot be read is set aside first (see `queskat_core::stored`).
-pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), String> {
-    stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))
+pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), Said> {
+    Ok(stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))?)
 }
 
 /// Looks at the editor's own files before they are used: one that cannot be read is set aside,
@@ -260,7 +261,7 @@ impl SettingsFile {
         SettingsFile { backend: serde_json::from_value(json).ok(), preferences }
     }
 
-    pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), String> {
+    pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), Said> {
         let mut json = read_json(file, &stored::SETTINGS);
         for (key, value) in json!(backend).as_object().expect("a struct") {
             json[key] = value.clone();
@@ -269,7 +270,7 @@ impl SettingsFile {
     }
 
     /// Saves the preferences, within their limits, and returns them as saved.
-    pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, String> {
+    pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, Said> {
         let preferences = preferences.within_limits();
         let mut json = read_json(file, &stored::SETTINGS);
         // what a newer version keeps among the preferences and this one does not know stays

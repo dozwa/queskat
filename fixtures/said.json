@@ -1,4 +1,14 @@
 {
+  "build.file-missing": "The document takes in {file}, and that file is not there. LaTeX looks for files from the folder of the main file ({main}).",
+  "build.files-missing": "The document takes in {files}, and those files are not there. LaTeX looks for files from the folder of the main file ({main}).",
+  "git.branch-follows-none": "The branch {branch} follows no branch on the server yet. Push it once in a terminal with `git push -u origin {branch}`; after that the editor syncs it.",
+  "git.not-installed": "git is not installed on this computer, so the editor cannot commit or sync. Install it from git-scm.com, then open the document again.",
+  "git.server-not-reached": "The server could not be reached: {why}",
+  "git.untracked-without-commit": "The build files are out of the versioning, but the commit was not made: {why}. Commit with git, or bring them back with `git reset`.",
   "keys.not-stored": "The key could not be put into the system's key store: {why}",
+  "linked.pdf-without-text": "{file} has no text in it: it may be a scan. Linked files need text the editor can read.",
+  "linked.without-text": "{file} has no text in it.",
+  "outside.too-many-files": "A statement holds {most} files at most.",
+  "states.not-kept": "The document is saved, but its state could not be kept to go back to: {why}",
   "window.no-document": "No document is open."
 }

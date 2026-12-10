@@ -9,6 +9,8 @@
 
 use crate::Session;
 use queskat_core::host::Host;
+use queskat_core::said;
+use queskat_core::said::Said;
 use queskat_core::types::{LogEntry, RestoreEntry};
 use queskat_core::words::count_text_words;
 use serde::Serialize;
@@ -104,13 +106,13 @@ impl Session {
     }
 
     /// What a save does for the states: nothing where the author keeps none.
-    pub(crate) fn keep_state(&self, text: &str) -> Result<(), String> {
+    pub(crate) fn keep_state(&self, text: &str) -> Result<(), Said> {
         let number = self.kept_states.load(Ordering::Relaxed) as usize;
         if number == 0 {
             return Ok(());
         }
         keep(self.workspace.host.as_ref(), &self.states_folder(), text, Some(number), false)
-            .map_err(|e| format!("The document is saved, but its state could not be kept to go back to: {e}"))
+            .map_err(|e| said!("states.not-kept", "The document is saved, but its state could not be kept to go back to: {why}", why = e))
     }
 
     /// Keeps a text the author is about to give up as one more state, whatever the author set.
@@ -132,19 +134,19 @@ impl Session {
     }
 
     /// The text of one saved state, to compare with the present one.
-    pub fn saved_state(&self, id: &str) -> Result<String, String> {
+    pub fn saved_state(&self, id: &str) -> Result<String, Said> {
         // only a name from the list is read: what the window sends is never a path
         let folder = self.states_folder();
         if !kept(self.workspace.host.as_ref(), &folder).iter().any(|(known, _)| known == id) {
             return Err("That saved state is no longer there.".into());
         }
-        self.workspace.host.read(&format!("{folder}/{id}.md")).map_err(|e| format!("The saved state could not be read: {e}"))
+        Ok(self.workspace.host.read(&format!("{folder}/{id}.md")).map_err(|e| format!("The saved state could not be read: {e}"))?)
     }
 
     /// Sets the document back to a saved state. `present` is the text in the window, saved or not:
     /// it is kept as one more state first, whatever the author set, so that going back can be
     /// taken back. The log gets one line that says so and loses none.
-    pub fn restore_state(&self, id: &str, present: &str) -> Result<Restored, String> {
+    pub fn restore_state(&self, id: &str, present: &str) -> Result<Restored, Said> {
         let host = self.workspace.host.as_ref();
         let text = self.saved_state(id)?;
         let to = ts_of(id).ok_or("That is no saved state.")?;

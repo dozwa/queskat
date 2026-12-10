@@ -51,7 +51,7 @@ impl Copy {
         serde_json::from_str(&std::fs::read_to_string(self.path(relative)).unwrap()).unwrap()
     }
 
-    fn open(&self) -> Result<(Session, queskat_app::Opened), String> {
+    fn open(&self) -> Result<(Session, queskat_app::Opened), queskat_core::said::Said> {
         Session::open_in(Arc::new(DiskHost), &self.path("paper/thesis.md"), Some(&self.path("config/projects")))
     }
 }

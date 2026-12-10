@@ -6,6 +6,7 @@
 
 use queskat_core::chats::{self, Chat};
 use queskat_core::disclosure::Kept;
+use queskat_core::said::Said;
 use queskat_core::types::Attachment;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -64,16 +65,16 @@ fn name_of(path: &str) -> String {
     Path::new(path).file_name().and_then(|name| name.to_str()).unwrap_or("file").to_string()
 }
 
-fn read_export(path: &str) -> Result<Vec<u8>, String> {
+fn read_export(path: &str) -> Result<Vec<u8>, Said> {
     let size = std::fs::metadata(path).map_err(|e| format!("{path} could not be read: {e}"))?.len();
     if size > LARGEST_EXPORT {
-        return Err(format!("{} is larger than the editor reads ({} MB at most).", name_of(path), LARGEST_EXPORT / 1024 / 1024));
+        return Err(format!("{} is larger than the editor reads ({} MB at most).", name_of(path), LARGEST_EXPORT / 1024 / 1024).into());
     }
-    std::fs::read(path).map_err(|e| format!("{path} could not be read: {e}"))
+    Ok(std::fs::read(path).map_err(|e| format!("{path} could not be read: {e}"))?)
 }
 
 /// The conversations a file holds. A file that is no chat the editor knows has none; it can still be kept as a file.
-pub fn conversations(path: &str) -> Result<Conversations, String> {
+pub fn conversations(path: &str) -> Result<Conversations, Said> {
     let content = read_export(path)?;
     let read = std::str::from_utf8(&content).ok().and_then(chats::read);
     let (form, list) = read.map_or((String::new(), Vec::new()), |(form, chats)| {
@@ -88,11 +89,11 @@ pub fn conversations(path: &str) -> Result<Conversations, String> {
 }
 
 /// Writes a new file into `folder` and says how the log names it.
-fn put(folder: &str, file: &str, content: &[u8], kind: &str, turns: usize, title: &str, from: &str) -> Result<Attachment, String> {
+fn put(folder: &str, file: &str, content: &[u8], kind: &str, turns: usize, title: &str, from: &str) -> Result<Attachment, Said> {
     std::fs::create_dir_all(folder).map_err(|e| format!("The folder for what is kept with a statement could not be made: {e}"))?;
     let target = Path::new(folder).join(file);
     if target.exists() {
-        return Err(format!("{file} is already kept."));
+        return Err(format!("{file} is already kept.").into());
     }
     std::fs::write(&target, content).map_err(|e| format!("{file} could not be kept: {e}"))?;
     Ok(Attachment {
@@ -119,12 +120,12 @@ fn plain(name: &str) -> String {
 }
 
 /// Keeps what the author adds, in `folder`. `new_id` gives each file a name of its own.
-pub fn keep(folder: &str, new: &NewAttachment, new_id: &dyn Fn() -> String) -> Result<Vec<Attachment>, String> {
+pub fn keep(folder: &str, new: &NewAttachment, new_id: &dyn Fn() -> String) -> Result<Vec<Attachment>, Said> {
     match new {
         NewAttachment::File { path } => {
             let size = std::fs::metadata(path).map_err(|e| format!("{path} could not be read: {e}"))?.len();
             if size > LARGEST_FILE {
-                return Err(format!("{} is larger than what is kept as a file ({} MB at most).", name_of(path), LARGEST_FILE / 1024 / 1024));
+                return Err(format!("{} is larger than what is kept as a file ({} MB at most).", name_of(path), LARGEST_FILE / 1024 / 1024).into());
             }
             let content = std::fs::read(path).map_err(|e| format!("{path} could not be read: {e}"))?;
             let name = name_of(path);

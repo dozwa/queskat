@@ -7,6 +7,7 @@
 //! While the terms or the privacy statement still have a part to fill in (`[[…]]`) they are
 //! drafts, and nobody is asked to agree to a draft.
 
+use queskat_core::said::Said;
 use serde::Serialize;
 use serde_json::json;
 use std::path::Path;
@@ -59,7 +60,7 @@ pub fn asking(state: &Path) -> Asking {
 }
 
 /// The author agreed to this version, on this day (`YYYY-MM-DD`). Kept beside the settings, on this computer only.
-pub fn agreed(state: &Path, day: &str) -> Result<(), String> {
+pub fn agreed(state: &Path, day: &str) -> Result<(), Said> {
     let mut json = crate::preferences::read_json(state, &queskat_core::stored::STATE);
     json["terms"] = json!({ "agreed": VERSION, "on": day });
     crate::preferences::write_json(state, &queskat_core::stored::STATE, &json)

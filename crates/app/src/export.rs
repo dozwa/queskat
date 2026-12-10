@@ -1,6 +1,7 @@
 //! The document as a PDF or a Word file, made by pandoc on the author's computer, with the
 //! references behind its citekeys. No AI is involved, and nothing here writes the document.
 
+use queskat_core::said::Said;
 use queskat_core::sources::{cited_keys, load, load_bibliography};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -477,9 +478,9 @@ fn typst_root(folder: &str) -> String {
 }
 
 /// Refuses a target that is not a file of the chosen kind, or that is the document itself.
-pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<(), String> {
+pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<(), Said> {
     if !target.to_lowercase().ends_with(&format!(".{}", format.extension())) {
-        return Err(format!("The export needs a file name that ends in .{}.", format.extension()));
+        return Err(format!("The export needs a file name that ends in .{}.", format.extension()).into());
     }
     if Path::new(target) == Path::new(document) {
         return Err("The export cannot replace the document itself.".into());
@@ -490,7 +491,7 @@ pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<
 /// Makes a Word file or a PDF of a markdown text that is not the document, such as the disclosure of AI
 /// use: no references, and what the text quotes (a prompt, an answer) is read as text, never as LaTeX
 /// or HTML. A PDF is set by the standard engine. `folder` is where pandoc runs.
-pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Result<(), String> {
+pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Result<(), Said> {
     let tools = local_tools();
     let engine = tools.pdf_engines.first().and_then(|name| find_program(name).map(|path| (name.clone(), path.to_string_lossy().into_owned())));
     if format == FileFormat::Pdf && engine.is_none() && tools.has_pandoc {
@@ -505,7 +506,7 @@ pub fn convert(text: &str, format: FileFormat, target: &str, folder: &str) -> Re
 }
 
 /// Runs pandoc. Returns what it remarked; an error says what pandoc said.
-pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<Vec<String>, String> {
+pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<Vec<String>, Said> {
     let pandoc = find_program("pandoc").ok_or("pandoc is not installed. Install it from pandoc.org, then export again.")?;
     let path = std::env::join_paths(program_dirs()).map_err(|e| e.to_string())?;
     let mut command = Command::new(pandoc);
@@ -525,7 +526,7 @@ pub fn run_pandoc(document_text: &str, folder: &str, args: &[String]) -> Result<
     let lines: Vec<String> = said.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect();
     if !output.status.success() {
         let shown: Vec<&str> = lines.iter().rev().take(12).rev().map(String::as_str).collect();
-        return Err(format!("pandoc could not make the file:\n{}", shown.join("\n")));
+        return Err(format!("pandoc could not make the file:\n{}", shown.join("\n")).into());
     }
     Ok(lines.into_iter().filter(|line| line.starts_with("[WARNING]")).collect())
 }

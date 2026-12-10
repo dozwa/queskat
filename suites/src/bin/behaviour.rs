@@ -54,7 +54,7 @@ async fn run_once(case: &Case, run: usize, settings: &BackendSettings, backend: 
     }
     match asked {
         Err(_) => return (RunResult::Empty("took too long".into()), folder),
-        Ok(Err(error)) => return (RunResult::Empty(error), folder),
+        Ok(Err(error)) => return (RunResult::Empty(error.into()), folder),
         Ok(Ok(_)) => {}
     }
 

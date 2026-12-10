@@ -8,6 +8,7 @@
 //! words. The AI log beside a document is something else: that one holds prompts, this one does not.
 
 use queskat_core::host::iso_utc;
+use queskat_core::said::Said;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -163,12 +164,12 @@ impl Diagnostics {
     }
 
     /// Deletes the log.
-    pub fn clear(&self) -> Result<(), String> {
+    pub fn clear(&self) -> Result<(), Said> {
         let _writing = self.writing.lock().unwrap();
         match std::fs::remove_file(&self.file) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(e) => Err(format!("The log could not be deleted: {e}")),
+            Err(e) => Err(format!("The log could not be deleted: {e}").into()),
         }
     }
 

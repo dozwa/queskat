@@ -3,6 +3,7 @@
 //!
 //! The window gives the words; where they go is decided here, so a window that was tampered with
 //! cannot make the editor open any address it likes.
+use queskat_core::said::Said;
 
 /// The project's page, where the code is and a star can be given.
 pub const REPOSITORY: &str = "https://github.com/dozwa/queskat";
@@ -75,13 +76,13 @@ fn encoded(text: &str) -> String {
 }
 
 /// The address that opens the report, ready to send: `way` is 'issue' or 'mail'.
-pub fn address(way: &str, title: &str, text: &str) -> Result<String, String> {
+pub fn address(way: &str, title: &str, text: &str) -> Result<String, Said> {
     let (title, text) = (title.trim(), text.trim());
     if title.is_empty() || text.is_empty() {
         return Err("A report needs a title and a text.".into());
     }
     if title.chars().count() > LONGEST_TITLE || text.chars().count() > LONGEST_TEXT {
-        return Err(format!("The report is too long to be handed over: at most {LONGEST_TITLE} characters for the title and {LONGEST_TEXT} for the text."));
+        return Err(format!("The report is too long to be handed over: at most {LONGEST_TITLE} characters for the title and {LONGEST_TEXT} for the text.").into());
     }
     match way {
         "issue" => Ok(format!("{ISSUES}?title={}&body={}", encoded(title), encoded(text))),

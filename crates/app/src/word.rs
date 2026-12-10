@@ -5,6 +5,7 @@
 //! writes the author's document.
 
 use crate::export::{find_program, Layout, PageNumbers, Paper};
+use queskat_core::said::Said;
 use std::io::{Cursor, Read, Write};
 use std::process::{Command, Stdio};
 
@@ -12,7 +13,7 @@ const MAIN: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// The Word file pandoc takes its styles from when it is shown no other.
-fn pandocs_own() -> Result<Vec<u8>, String> {
+fn pandocs_own() -> Result<Vec<u8>, Said> {
     let pandoc = find_program("pandoc").ok_or("pandoc is not installed. Install it from pandoc.org, then export again.")?;
     let mut command = Command::new(pandoc);
     command.args(["--print-default-data-file", "reference.docx"]).stdin(Stdio::null()).stderr(Stdio::null());
@@ -29,7 +30,7 @@ fn pandocs_own() -> Result<Vec<u8>, String> {
 }
 
 /// A Word file whose styles and page are this layout's, for pandoc to take them from.
-pub fn reference_doc(layout: &Layout, paper: Paper) -> Result<Vec<u8>, String> {
+pub fn reference_doc(layout: &Layout, paper: Paper) -> Result<Vec<u8>, Said> {
     styled(&pandocs_own()?, layout, paper)
 }
 
@@ -108,7 +109,7 @@ fn numbered_part(tag: &str, align: &str) -> String {
 }
 
 /// pandoc's reference file with the layout written into it.
-pub fn styled(reference: &[u8], layout: &Layout, paper: Paper) -> Result<Vec<u8>, String> {
+pub fn styled(reference: &[u8], layout: &Layout, paper: Paper) -> Result<Vec<u8>, Said> {
     let layout = layout.within_limits();
     let broken = |e: zip::result::ZipError| format!("pandoc's Word styles could not be read: {e}");
     let mut archive = zip::ZipArchive::new(Cursor::new(reference)).map_err(broken)?;

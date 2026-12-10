@@ -8,6 +8,7 @@
 //! Biber), else the engine itself with BibTeX or Biber between its runs, or Tectonic.
 
 use crate::export::{find_program, program_dirs};
+use queskat_core::said::Said;
 use regex::Regex;
 use serde::Serialize;
 use std::io::Read;
@@ -92,7 +93,7 @@ struct Ran {
 }
 
 /// Runs a program in `folder` until it ends, the author stops it, or it takes too long.
-fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result<Ran, String> {
+fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result<Ran, Said> {
     let name = program.file_stem().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
     let mut command = Command::new(program);
     // the programs LaTeX calls itself (bibtex, kpsewhich, makeindex) are found where it is
@@ -136,10 +137,10 @@ fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result
             }
             Ok(None) if started.elapsed() > LONGEST => {
                 kill(&mut child);
-                return Err(format!("{name} did not finish within {} minutes and was stopped.", LONGEST.as_secs() / 60));
+                return Err(format!("{name} did not finish within {} minutes and was stopped.", LONGEST.as_secs() / 60).into());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(40)),
-            Err(e) => return Err(format!("{name} did not finish: {e}")),
+            Err(e) => return Err(format!("{name} did not finish: {e}").into()),
         }
     };
     let said = format!("{}{}", out.join().unwrap_or_default(), err.join().unwrap_or_default());
@@ -241,21 +242,21 @@ fn has_own_rules(folder: &str) -> bool {
 /// Builds the PDF of the document whose main file is `main`. `engine` is the one to set it with;
 /// `is_chosen` when the author chose it and the document's own rules for latexmk are passed over.
 /// The files are read from disk: the open document has to be saved.
-pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, String> {
+pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, Said> {
     build_with(main, engine, is_chosen, true, stop)
 }
 
 /// `build`, with latexmk passed over when `may_use_latexmk` is not set: the engine is then run by the editor.
-pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bool, stop: &AtomicBool) -> Result<Built, String> {
+pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bool, stop: &AtomicBool) -> Result<Built, Said> {
     stop.store(false, Ordering::SeqCst);
     let path = Path::new(main);
     let (Some(folder), Some(name), Some(job)) =
         (path.parent().map(|folder| folder.to_string_lossy().into_owned()), path.file_name().and_then(|name| name.to_str()), path.file_stem().and_then(|job| job.to_str()))
     else {
-        return Err(format!("{main} is not a file LaTeX can build."));
+        return Err(format!("{main} is not a file LaTeX can build.").into());
     };
     if !path.is_file() {
-        return Err(format!("{main} is not there: LaTeX builds from the file on disk."));
+        return Err(format!("{main} is not there: LaTeX builds from the file on disk.").into());
     }
     let program = find_program(engine).ok_or_else(|| format!("{engine} is not installed on this computer."))?;
     let (log, pdf) = (Path::new(&folder).join(format!("{job}.log")), Path::new(&folder).join(format!("{job}.pdf")));
@@ -292,10 +293,10 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
     };
     let record = read_lossy(&log);
     if !done.is_ok {
-        return Err(failure(ran_name, &record, &done.said));
+        return Err(failure(ran_name, &record, &done.said).into());
     }
     if !pdf.is_file() {
-        return Err(format!("{ran_name} ended without an error, but there is no {job}.pdf beside {name}. If the folder has a latexmkrc that builds elsewhere or builds no PDF, choose the engine here."));
+        return Err(format!("{ran_name} ended without an error, but there is no {job}.pdf beside {name}. If the folder has a latexmkrc that builds elsewhere or builds no PDF, choose the engine here.").into());
     }
     let (pages, undefined_citations, undefined_references) = remarks(&record);
     Ok(Built {
@@ -310,7 +311,7 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
 }
 
 /// The engine run as often as the document needs, with BibTeX or Biber after its first run: what latexmk would do.
-fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], stop: &AtomicBool) -> Result<Ran, String> {
+fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], stop: &AtomicBool) -> Result<Ran, Said> {
     let mut args: Vec<&str> = quiet.to_vec();
     args.push(name);
     let mut done = run(engine, &args, folder, stop)?;
@@ -332,7 +333,7 @@ fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], s
         let made = run(&program, &[job], folder, stop)?;
         if !made.is_ok {
             let lines: Vec<&str> = made.said.lines().filter(|line| !line.trim().is_empty()).collect();
-            return Err(format!("{tool} could not read the references:\n{}", lines[lines.len().saturating_sub(10)..].join("\n")));
+            return Err(format!("{tool} could not read the references:\n{}", lines[lines.len().saturating_sub(10)..].join("\n")).into());
         }
     }
     // again until the numbers stand: twice after new references, once for a table of contents

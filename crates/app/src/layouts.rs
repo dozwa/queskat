@@ -5,6 +5,7 @@
 
 use crate::export::{Layout, Paper, PdfChoice};
 use crate::Session;
+use queskat_core::said::Said;
 use queskat_core::stored;
 use serde::{Deserialize, Serialize};
 
@@ -34,7 +35,7 @@ fn file_name(name: &str) -> String {
     kept.trim().trim_start_matches('.').trim().to_string()
 }
 
-fn checked(name: &str) -> Result<String, String> {
+fn checked(name: &str) -> Result<String, Said> {
     let kept = file_name(name);
     if kept.is_empty() || kept != name.trim() {
         return Err("A layout's name is made of letters, digits, spaces and - _ . , ( ) + &, and is at most 60 characters long.".into());
@@ -44,7 +45,7 @@ fn checked(name: &str) -> Result<String, String> {
 
 impl Session {
     /// Where the kept layouts are: beside the projects' folder, in the editor's own.
-    fn layouts_dir(&self) -> Result<String, String> {
+    fn layouts_dir(&self) -> Result<String, Said> {
         let projects = self.projects.as_deref().ok_or("This editor has no folder of its own to keep layouts in.")?;
         let own = std::path::Path::new(projects).parent().ok_or("This editor has no folder of its own to keep layouts in.")?;
         Ok(own.join("layouts").to_string_lossy().into_owned())
@@ -65,30 +66,30 @@ impl Session {
     }
 
     /// Keeps the paper and the layout of a choice under a name; a layout of that name is replaced.
-    pub fn keep_layout(&self, name: &str, choice: &PdfChoice) -> Result<String, String> {
+    pub fn keep_layout(&self, name: &str, choice: &PdfChoice) -> Result<String, Said> {
         let (name, dir) = (checked(name)?, self.layouts_dir()?);
         let kept = Kept { paper: choice.paper, layout: choice.layout.within_limits() };
         stored::write(self.workspace.host.as_ref(), &format!("{dir}/{name}.json"), &stored::LAYOUT, &kept).map_err(|e| format!("The layout could not be kept: {e}"))?;
         Ok(name)
     }
 
-    pub fn remove_layout(&self, name: &str) -> Result<(), String> {
+    pub fn remove_layout(&self, name: &str) -> Result<(), Said> {
         let (name, dir) = (checked(name)?, self.layouts_dir()?);
-        self.workspace.host.remove(&format!("{dir}/{name}.json")).map_err(|e| format!("The layout could not be removed: {e}"))
+        Ok(self.workspace.host.remove(&format!("{dir}/{name}.json")).map_err(|e| format!("The layout could not be removed: {e}"))?)
     }
 
     /// Takes a layout from a file somebody passed on. It is kept under the file's name; a layout
     /// of that name which is another one stays, and this one gets a number.
-    pub fn import_layout(&self, path: &str) -> Result<String, String> {
+    pub fn import_layout(&self, path: &str) -> Result<String, Said> {
         let file = std::path::Path::new(path);
         if std::fs::metadata(file).map_err(|e| format!("{path} could not be read: {e}"))?.len() > LONGEST {
-            return Err(format!("{path} is not a layout of this editor: it is far too long for one."));
+            return Err(format!("{path} is not a layout of this editor: it is far too long for one.").into());
         }
         let text = std::fs::read_to_string(file).map_err(|e| format!("{path} could not be read: {e}"))?;
         let not_one = || format!("{path} is not a layout of this editor.");
         let json: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(|_| not_one())?;
         if !json.get("layout").is_some_and(serde_json::Value::is_object) {
-            return Err(not_one());
+            return Err(not_one().into());
         }
         let kept: Kept = serde_json::from_value(json).map_err(|_| not_one())?;
         let kept = Kept { paper: kept.paper, layout: kept.layout.within_limits() };
@@ -101,12 +102,12 @@ impl Session {
     }
 
     /// Writes a kept layout to a file of the author's choice, to pass it on.
-    pub fn export_layout(&self, name: &str, target: &str) -> Result<(), String> {
+    pub fn export_layout(&self, name: &str, target: &str) -> Result<(), Said> {
         let (name, dir) = (checked(name)?, self.layouts_dir()?);
         if !target.to_lowercase().ends_with(".json") {
             return Err("A layout is saved as a file whose name ends in .json.".into());
         }
         let text = self.workspace.host.read(&format!("{dir}/{name}.json")).map_err(|e| format!("The layout {name} could not be read: {e}"))?;
-        std::fs::write(target, text).map_err(|e| format!("{target} could not be written: {e}"))
+        Ok(std::fs::write(target, text).map_err(|e| format!("{target} could not be written: {e}"))?)
     }
 }

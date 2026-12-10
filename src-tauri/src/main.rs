@@ -696,7 +696,7 @@ fn sections(editor: State<Editor>, text: String) -> Vec<queskat_core::part::Sect
 /// How the open document would name a picture the author chose.
 #[tauri::command]
 fn picture(editor: State<Editor>, path: String) -> Result<queskat_app::picture::Picture, Said> {
-    Ok(editor.session()?.picture(&path)?)
+    editor.session()?.picture(&path)
 }
 
 /// A picture the text names, as the view draws it; null when it cannot be drawn.
@@ -713,13 +713,13 @@ fn copy_picture(editor: State<Editor>, path: String, into: Option<String>) -> Re
     if let Some(into) = into.filter(|into| *into != session.pictures_folder()) {
         session.set_pictures_folder(&into)?;
     }
-    Ok(session.copy_picture(&path)?)
+    session.copy_picture(&path)
 }
 
 /// Saves a picture from the clipboard into the project's pictures folder. `kind` is its file ending.
 #[tauri::command]
 fn paste_picture(editor: State<Editor>, kind: String, content: Vec<u8>) -> Result<queskat_app::picture::Picture, Said> {
-    Ok(editor.session()?.paste_picture(&kind, &content)?)
+    editor.session()?.paste_picture(&kind, &content)
 }
 
 /// The folder beside the document that this project's pictures are copied into.
@@ -746,7 +746,7 @@ fn set_project(app: tauri::AppHandle, editor: State<Editor>, overrides: queskat_
 
 #[tauri::command]
 fn set_prompt(editor: State<Editor>, id: String, prompt: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_prompt(&id, &prompt)?)
+    editor.session()?.set_prompt(&id, &prompt)
 }
 
 /// The author answered the editor's asking for support ('coffee', 'feedback', 'star', or 'later'): it is quiet for a while.
@@ -874,7 +874,7 @@ fn recent_diagnostics(minutes: u64) -> String {
 
 #[tauri::command]
 fn clear_diagnostics() -> Result<(), Said> {
-    Ok(DIAGNOSTICS.get().map_or(Ok(()), Diagnostics::clear)?)
+    DIAGNOSTICS.get().map_or(Ok(()), Diagnostics::clear)
 }
 
 /// Writes a file for the author to attach to a report, where they chose: the log's last minutes
@@ -927,76 +927,76 @@ fn save_document(editor: State<Editor>, text: String) -> Result<queskat_app::Sav
 /// Whether the document's file is still what the editor last read or wrote: a pull or another program may have written it.
 #[tauri::command]
 fn document_on_disk(editor: State<Editor>) -> Result<queskat_app::disk::OnDisk, Said> {
-    Ok(editor.session()?.on_disk()?)
+    editor.session()?.on_disk()
 }
 
 /// The repository the open document lies in; null for a document in none.
 #[tauri::command]
 async fn git_state(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::git::GitState>, Said> {
     let session = editor.session()?;
-    Ok(tauri::async_runtime::spawn_blocking(move || session.git_state(&document_text)).await.map_err(|e| e.to_string())??)
+    tauri::async_runtime::spawn_blocking(move || session.git_state(&document_text)).await.map_err(|e| e.to_string())?
 }
 
 /// What the author answered about the editor's own files in this repository.
 #[tauri::command]
 fn git_set_sidecar(editor: State<Editor>, choice: queskat_app::git::Sidecar) -> Result<(), Said> {
-    Ok(queskat_app::git::set_sidecar(&editor.session()?.git_root()?, choice)?)
+    queskat_app::git::set_sidecar(&editor.session()?.git_root()?, choice)
 }
 
 /// Commits the files the author chose, and no others.
 #[tauri::command]
 fn git_commit(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), Said> {
-    Ok(queskat_app::git::commit(&editor.session()?.git_root()?, &paths, &message)?)
+    queskat_app::git::commit(&editor.session()?.git_root()?, &paths, &message)
 }
 
 /// Takes build files out of the versioning, in a commit of its own; they stay on disk.
 #[tauri::command]
 fn git_untrack_build(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), Said> {
-    Ok(queskat_app::git::untrack_build(&editor.session()?.git_root()?, &paths, &message)?)
+    queskat_app::git::untrack_build(&editor.session()?.git_root()?, &paths, &message)
 }
 
 /// Fetches from the server and takes what is there, where the branch only moves forward. The window reloads the document after it.
 #[tauri::command]
 async fn git_pull(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, Said> {
     let root = editor.session()?.git_root()?;
-    Ok(tauri::async_runtime::spawn_blocking(move || queskat_app::git::pull(&root)).await.map_err(|e| e.to_string())??)
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::pull(&root)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 async fn git_push(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, Said> {
     let root = editor.session()?.git_root()?;
-    Ok(tauri::async_runtime::spawn_blocking(move || queskat_app::git::push(&root)).await.map_err(|e| e.to_string())??)
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::push(&root)).await.map_err(|e| e.to_string())?
 }
 
 /// Merges what the last pull fetched into the branch; where both sides changed the same lines, the merge waits for the author.
 #[tauri::command]
 async fn git_merge(editor: State<'_, Editor>) -> Result<queskat_app::git::Synced, Said> {
     let root = editor.session()?.git_root()?;
-    Ok(tauri::async_runtime::spawn_blocking(move || queskat_app::git::merge(&root)).await.map_err(|e| e.to_string())??)
+    tauri::async_runtime::spawn_blocking(move || queskat_app::git::merge(&root)).await.map_err(|e| e.to_string())?
 }
 
 /// The conflicts of the merge that is under way.
 #[tauri::command]
 fn git_conflicts(editor: State<Editor>) -> Result<Vec<queskat_app::git::Conflict>, Said> {
-    Ok(editor.session()?.git_conflicts()?)
+    editor.session()?.git_conflicts()
 }
 
 /// Solves one file of the merge as the author said: a text place by place, another file whole.
 #[tauri::command]
 fn git_resolve(editor: State<Editor>, path: String, takes: Vec<queskat_app::git::Take>) -> Result<(), Said> {
-    Ok(queskat_app::git::resolve(&editor.session()?.git_root()?, &path, &takes)?)
+    queskat_app::git::resolve(&editor.session()?.git_root()?, &path, &takes)
 }
 
 /// Stops the merge: the folder is as it was before it.
 #[tauri::command]
 fn git_abort_merge(editor: State<Editor>) -> Result<(), Said> {
-    Ok(queskat_app::git::abort_merge(&editor.session()?.git_root()?)?)
+    queskat_app::git::abort_merge(&editor.session()?.git_root()?)
 }
 
 /// Finishes the merge with its commit, once every conflict is solved.
 #[tauri::command]
 fn git_finish_merge(editor: State<Editor>) -> Result<(), Said> {
-    Ok(queskat_app::git::finish_merge(&editor.session()?.git_root()?)?)
+    queskat_app::git::finish_merge(&editor.session()?.git_root()?)
 }
 
 /// Stops the pull or push that is talking to the server.
@@ -1018,34 +1018,34 @@ fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<Str
 /// The author keeps the window's text although the file was changed outside; the next save writes over the file.
 #[tauri::command]
 fn keep_document(editor: State<Editor>) -> Result<(), Said> {
-    Ok(editor.session()?.keep_mine()?)
+    editor.session()?.keep_mine()
 }
 
 #[tauri::command]
 fn report_paste(editor: State<Editor>, pasted: String, line: usize, document_text: String) -> Result<Vec<AiTextRow>, Said> {
-    Ok(editor.session()?.report_paste(&pasted, line, &document_text)?)
+    editor.session()?.report_paste(&pasted, line, &document_text)
 }
 
 #[tauri::command]
 fn comment_ai_text(editor: State<Editor>, id: String, note: String) -> Result<(), Said> {
-    Ok(editor.session()?.comment_ai_text(&id, &note)?)
+    editor.session()?.comment_ai_text(&id, &note)
 }
 
 /// The author states AI use outside the editor, or corrects a statement.
 #[tauri::command]
 fn state_external(editor: State<Editor>, stated: queskat_app::ExternalUse) -> Result<(), Said> {
-    Ok(editor.session()?.state_external(&stated)?)
+    editor.session()?.state_external(&stated)
 }
 
 /// The conversations a file of another AI tool holds, for the author to choose from. The file is only read.
 #[tauri::command]
 fn read_chats(path: String) -> Result<queskat_app::outside::Conversations, Said> {
-    Ok(queskat_app::outside::conversations(&path)?)
+    queskat_app::outside::conversations(&path)
 }
 
 #[tauri::command]
 fn withdraw_external(editor: State<Editor>, id: String) -> Result<(), Said> {
-    Ok(editor.session()?.withdraw_external(&id)?)
+    editor.session()?.withdraw_external(&id)
 }
 
 /// What the window hears while an answer arrives.
@@ -1162,7 +1162,7 @@ fn live(editor: State<Editor>) -> Result<LiveView, Said> {
 
 #[tauri::command]
 fn set_live(editor: State<Editor>, is_on: bool, personas: Vec<String>, document_text: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_live(is_on, &personas, &document_text)?)
+    editor.session()?.set_live(is_on, &personas, &document_text)
 }
 
 #[tauri::command]
@@ -1181,44 +1181,44 @@ async fn live_review(app: tauri::AppHandle, editor: State<'_, Editor>, document_
 /// The project of several files the open document is one of, with all its files; null for a document on its own.
 #[tauri::command]
 fn project_files(editor: State<Editor>, document_text: String) -> Result<Option<queskat_app::project_files::Overview>, Said> {
-    Ok(editor.session()?.project_overview(&document_text)?)
+    editor.session()?.project_overview(&document_text)
 }
 
 /// Makes a project of several files with the open document as its first. The window opens the document again afterwards.
 #[tauri::command]
 fn make_project(editor: State<Editor>, path: String) -> Result<String, Said> {
-    Ok(editor.session()?.make_project(&path)?)
+    editor.session()?.make_project(&path)
 }
 
 #[tauri::command]
 fn add_project_file(editor: State<Editor>, path: String) -> Result<(), Said> {
-    Ok(editor.session()?.add_project_file(&path)?)
+    editor.session()?.add_project_file(&path)
 }
 
 #[tauri::command]
 fn remove_project_file(editor: State<Editor>, path: String) -> Result<(), Said> {
-    Ok(editor.session()?.remove_project_file(&path)?)
+    editor.session()?.remove_project_file(&path)
 }
 
 #[tauri::command]
 fn order_project_files(editor: State<Editor>, paths: Vec<String>) -> Result<(), Said> {
-    Ok(editor.session()?.order_project_files(&paths)?)
+    editor.session()?.order_project_files(&paths)
 }
 
 #[tauri::command]
 fn rename_project_file(editor: State<Editor>, path: String, name: String) -> Result<String, Said> {
-    Ok(editor.session()?.rename_project_file(&path, &name)?)
+    editor.session()?.rename_project_file(&path, &name)
 }
 
 #[tauri::command]
 fn set_project_goal(editor: State<Editor>, goal: String, words: Option<u32>) -> Result<(), Said> {
-    Ok(editor.session()?.set_project_goal(&goal, words)?)
+    editor.session()?.set_project_goal(&goal, words)
 }
 
 /// Whether the AI may read the project's other files when it is asked in one of them.
 #[tauri::command]
 fn set_project_ai_reads_files(editor: State<Editor>, may: bool) -> Result<(), Said> {
-    Ok(editor.session()?.set_project_ai_reads_files(may)?)
+    editor.session()?.set_project_ai_reads_files(may)
 }
 
 #[tauri::command]
@@ -1228,12 +1228,12 @@ fn scope(editor: State<Editor>, document_text: String) -> Result<ScopeView, Said
 
 #[tauri::command]
 fn set_scope(editor: State<Editor>, text: String, document_text: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_scope(&text, &document_text)?)
+    editor.session()?.set_scope(&text, &document_text)
 }
 
 #[tauri::command]
 fn set_scope_plan(editor: State<Editor>, plan: queskat_core::scope::ScopePlan, is_german: bool, document_text: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_scope_plan(&plan, is_german, &document_text)?)
+    editor.session()?.set_scope_plan(&plan, is_german, &document_text)
 }
 
 #[tauri::command]
@@ -1242,7 +1242,7 @@ async fn check_points(app: tauri::AppHandle, editor: State<'_, Editor>, document
     let settings = settings_here(&app, Some(&session));
     let backend = make_backend(&settings, api_key(&settings.backend).as_deref())?;
     editor.counted.lock().unwrap().request(&settings.backend, &settings.model);
-    Ok(noting_failure("check-points", &document_text, session.check_points(backend.as_ref(), &settings.model, &document_text).await)?)
+    noting_failure("check-points", &document_text, session.check_points(backend.as_ref(), &settings.model, &document_text).await)
 }
 
 #[tauri::command]
@@ -1252,23 +1252,23 @@ fn sources(editor: State<Editor>, document_text: String) -> Result<SourcesView, 
 
 #[tauri::command]
 fn add_bibliography(editor: State<Editor>, path: String, document_text: String) -> Result<(), Said> {
-    Ok(editor.session()?.add_bibliography(&path, &document_text)?)
+    editor.session()?.add_bibliography(&path, &document_text)
 }
 
 #[tauri::command]
 fn remove_bibliography(editor: State<Editor>, path: String) -> Result<(), Said> {
-    Ok(editor.session()?.remove_bibliography(&path)?)
+    editor.session()?.remove_bibliography(&path)
 }
 
 /// The reference style of this document's exports: a CSL file of the author's.
 #[tauri::command]
 fn set_style(editor: State<Editor>, path: String, document_text: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_style(&path, &document_text)?)
+    editor.session()?.set_style(&path, &document_text)
 }
 
 #[tauri::command]
 fn remove_style(editor: State<Editor>) -> Result<(), Said> {
-    Ok(editor.session()?.remove_style()?)
+    editor.session()?.remove_style()
 }
 
 #[tauri::command]
@@ -1281,7 +1281,7 @@ async fn search_sources(editor: State<'_, Editor>, query: String, document_text:
 #[tauri::command]
 async fn check_references_part(editor: State<'_, Editor>, document_text: String, from: usize, cited_only: bool) -> Result<queskat_app::CheckedPart, Said> {
     let session = editor.session()?;
-    Ok(session.check_references_part_online(&document_text, from, cited_only).await?)
+    session.check_references_part_online(&document_text, from, cited_only).await
 }
 
 /// The tools, where a PDF and a Word file would go, the project's kept choice, and for a file of a project the export of the whole.
@@ -1339,7 +1339,7 @@ fn export_layout(editor: State<Editor>, name: String, target: String) -> Result<
 /// Keeps how the open project's exports are set.
 #[tauri::command]
 fn keep_export_choice(editor: State<Editor>, pdf: PdfChoice) -> Result<(), Said> {
-    Ok(editor.session()?.keep_export_choice(&pdf)?)
+    editor.session()?.keep_export_choice(&pdf)
 }
 
 #[tauri::command]
@@ -1361,7 +1361,7 @@ async fn latex_view(editor: State<'_, Editor>, document_text: String) -> Result<
 #[tauri::command]
 async fn build_setup(editor: State<'_, Editor>, document_text: String) -> Result<queskat_app::BuildSetup, Said> {
     let session = editor.session()?;
-    Ok(tauri::async_runtime::spawn_blocking(move || session.build_setup(&document_text)).await.map_err(|e| e.to_string())??)
+    tauri::async_runtime::spawn_blocking(move || session.build_setup(&document_text)).await.map_err(|e| e.to_string())?
 }
 
 /// Builds the PDF of the open LaTeX document with the LaTeX on this computer, beside its main file.
@@ -1402,23 +1402,23 @@ fn show_written(editor: State<Editor>, path: String, how: queskat_app::shown::Ho
 
 #[tauri::command]
 fn log_view(editor: State<Editor>, document_text: String) -> Result<LogView, Said> {
-    Ok(editor.session()?.log_view(&document_text)?)
+    editor.session()?.log_view(&document_text)
 }
 
 #[tauri::command]
 fn thread(editor: State<Editor>, id: String) -> Result<Vec<ThreadMessage>, Said> {
-    Ok(editor.session()?.thread(&id)?)
+    editor.session()?.thread(&id)
 }
 
 #[tauri::command]
 fn annotate(editor: State<Editor>, reference: String, r#use: String, note: String) -> Result<(), Said> {
-    Ok(editor.session()?.annotate(&reference, &r#use, &note)?)
+    editor.session()?.annotate(&reference, &r#use, &note)
 }
 
 /// What became of points of a report, as the author says it.
 #[tauri::command]
 fn set_points(editor: State<Editor>, turn: String, points: Vec<String>, r#use: String, note: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_points(&turn, &points, &r#use, &note)?)
+    editor.session()?.set_points(&turn, &points, &r#use, &note)
 }
 
 /// The document as it was at earlier saves, newest first.
@@ -1430,13 +1430,13 @@ fn saved_states(editor: State<Editor>) -> Result<Vec<queskat_app::states::SavedS
 /// The text of one of them, to compare with the present one.
 #[tauri::command]
 fn saved_state(editor: State<Editor>, id: String) -> Result<String, Said> {
-    Ok(editor.session()?.saved_state(&id)?)
+    editor.session()?.saved_state(&id)
 }
 
 /// Sets the document back to one of them; the log gets a line for it and loses none.
 #[tauri::command]
 fn restore_state(editor: State<Editor>, id: String, text: String) -> Result<queskat_app::states::Restored, Said> {
-    Ok(noting_failure("restore", &text, editor.session()?.restore_state(&id, &text))?)
+    noting_failure("restore", &text, editor.session()?.restore_state(&id, &text))
 }
 
 /// The hints the author marked as done, by answer.
@@ -1447,7 +1447,7 @@ fn hint_marks(editor: State<Editor>) -> Result<std::collections::BTreeMap<String
 
 #[tauri::command]
 fn set_hint_marks(editor: State<Editor>, turn: String, done: Vec<usize>) -> Result<(), Said> {
-    Ok(editor.session()?.set_hint_marks(&turn, &done)?)
+    editor.session()?.set_hint_marks(&turn, &done)
 }
 
 #[tauri::command]
@@ -1457,23 +1457,23 @@ fn party(editor: State<Editor>) -> Result<PartyView, Said> {
 
 #[tauri::command]
 fn set_brief(editor: State<Editor>, key: String, body: String) -> Result<(), Said> {
-    Ok(editor.session()?.set_brief(&key, &body)?)
+    editor.session()?.set_brief(&key, &body)
 }
 
 #[tauri::command]
 fn set_member(editor: State<Editor>, id: String, is_member: bool) -> Result<(), Said> {
-    Ok(editor.session()?.set_member(&id, is_member)?)
+    editor.session()?.set_member(&id, is_member)
 }
 
 #[tauri::command]
 fn add_expert(editor: State<Editor>, name: String, role: String, looks_at: String) -> Result<String, Said> {
-    Ok(editor.session()?.add_expert(&name, &role, &looks_at)?)
+    editor.session()?.add_expert(&name, &role, &looks_at)
 }
 
 /// Those of the disclosure's files that are there already, to ask before they are replaced.
 #[tauri::command]
 fn disclosure_existing(editor: State<Editor>, options: ExportOptions) -> Result<Vec<String>, Said> {
-    Ok(editor.session()?.disclosure_existing(&options)?)
+    editor.session()?.disclosure_existing(&options)
 }
 
 #[tauri::command]

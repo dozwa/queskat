@@ -114,7 +114,7 @@ impl Bridge {
                     }
                     Ok(None) => Ok(json!({ "state": "newest" })),
                     Err(_) if at_start => Ok(Value::Null),
-                    Err(e) => Err(e.into()),
+                    Err(e) => Err(e),
                 }
             }
             "skip_update" => {
@@ -176,11 +176,10 @@ impl Bridge {
             "make_project" => Ok(self.session()?.make_project(&text("path")).map(|path| json!(path))?),
             "add_project_file" => Ok(self.session()?.add_project_file(&text("path")).map(|_| Value::Null)?),
             "remove_project_file" => Ok(self.session()?.remove_project_file(&text("path")).map(|_| Value::Null)?),
-            "order_project_files" => serde_json::from_value::<Vec<String>>(args["paths"].clone())
-                .map_err(|e| e.to_string())
-                .and_then(|paths| self.session()?.order_project_files(&paths))
-                .map(|_| Value::Null)
-                .map_err(Said::from),
+            "order_project_files" => {
+                let paths: Vec<String> = serde_json::from_value(args["paths"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.order_project_files(&paths).map(|_| Value::Null)
+            }
             "rename_project_file" => Ok(self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path))?),
             "set_project_ai_reads_files" => Ok(self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null)?),
             "set_project_goal" => Ok(self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null)?),
@@ -198,7 +197,6 @@ impl Bridge {
                 let root = self.session()?.git_root()?;
                 if name == "git_commit" { queskat_app::git::commit(&root, &paths, &text("message")) } else { queskat_app::git::untrack_build(&root, &paths, &text("message")) }
                     .map(|_| Value::Null)
-                    .map_err(Said::from)
             }
             "git_pull" => Ok(queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done))?),
             "git_push" => Ok(queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done))?),
@@ -216,7 +214,8 @@ impl Bridge {
             }
             "report_paste" => Ok(self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found))?),
             "state_external" => {
-                Ok(serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)?)
+                let stated = serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string())?;
+                self.session()?.state_external(&stated).map(|_| Value::Null)
             }
             "read_chats" => Ok(queskat_app::outside::conversations(&text("path")).map(|found| json!(found))?),
             // no dialog here: an export beside the document, if there is one
@@ -330,8 +329,7 @@ impl Bridge {
                     args["from"].as_u64().unwrap_or(0) as usize,
                     args["citedOnly"].as_bool().unwrap_or(false),
                 ))
-                .map(|found| json!(found))
-                .map_err(Said::from),
+                .map(|found| json!(found)),
             "export_setup" => {
                 let session = self.session()?;
                 Ok(json!([
