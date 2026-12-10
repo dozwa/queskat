@@ -28,6 +28,8 @@ pub struct Preferences {
     pub light_scheme: String,
     /// The colours while the window is dark, chosen apart from the light ones.
     pub dark_scheme: String,
+    /// A colour of the author's own for what the window draws with emphasis, as '#rrggbb'; empty for the scheme's ink.
+    pub accent: String,
     /// The text's typeface: 'literata', 'sans', 'system-serif', 'mono' or 'other' (then `text_font_name`).
     pub text_font: String,
     /// A typeface installed on this computer, by name.
@@ -100,6 +102,7 @@ impl Default for Preferences {
             theme: "system".into(),
             light_scheme: "standard".into(),
             dark_scheme: "standard".into(),
+            accent: String::new(),
             text_font: "literata".into(),
             text_font_name: String::new(),
             text_size: 18,
@@ -159,6 +162,9 @@ impl Preferences {
         self.theme = one_of(&self.theme, &["system", "light", "dark"], &standard.theme);
         self.light_scheme = one_of(&self.light_scheme, LIGHT_SCHEMES, &standard.light_scheme);
         self.dark_scheme = one_of(&self.dark_scheme, DARK_SCHEMES, &standard.dark_scheme);
+        // a colour is a colour: it is put into a style rule, so nothing but '#' and six hex digits
+        let is_colour = self.accent.len() == 7 && self.accent.starts_with('#') && self.accent[1..].chars().all(|c| c.is_ascii_hexdigit());
+        self.accent = if is_colour { self.accent.to_ascii_lowercase() } else { String::new() };
         self.text_font = one_of(&self.text_font, &["literata", "sans", "system-serif", "mono", "other"], &standard.text_font);
         // a name is a name: nothing that could end the style rule it is put into
         self.text_font_name = self.text_font_name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.')).take(80).collect::<String>().trim().to_string();

@@ -80,6 +80,10 @@ export const settings = {
   // text and look
   themeLabel: 'Light or dark',
   themes: { system: 'As the system', light: 'Light', dark: 'Dark' },
+  accent: 'Accent colour',
+  accentHint: 'Colours the main button of a dialog, ticks, the line under the chosen tab and the frame around what the keyboard is on. Blue, red, green and yellow keep what they stand for.',
+  accentNone: 'Back to the scheme\'s own colour',
+  accentChanged: 'Drawn a little darker or lighter than chosen here, so that it stands apart from this scheme\'s page.',
   lightScheme: 'Colours when light',
   darkScheme: 'Colours when dark',
   schemes: { standard: 'Standard', chalk: 'Chalk', mist: 'Mist', sepia: 'Sepia', sand: 'Sand', slate: 'Slate', midnight: 'Midnight', olive: 'Olive', lagoon: 'Lagoon', distinct: 'For colour blindness', contrast: 'High contrast' },

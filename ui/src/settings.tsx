@@ -3,11 +3,12 @@ import Markdown from 'react-markdown'
 import type { Api, ModelChoice, ProjectOverrides, ProjectView, Settings, SettingsView } from './api'
 import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
 import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
-import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
+import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMITS, type Preferences, STANDARD, groundOf, schemeNow, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
 import { Confirmed, Working } from './parts'
 import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
+import { accentOn } from './colour'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -183,6 +184,33 @@ function SchemePreview({ scheme }: { scheme: string }) {
       <i className="waits" />
       <i className="done" />
     </span>
+  )
+}
+
+/**
+ * The accent colour: any colour, for what is drawn with emphasis. The field shows the scheme's ink while none is
+ * chosen. The hidden mark wears the scheme the window has now, so the page the accent is drawn on can be asked
+ * for even before the window itself has changed; where the colour is not drawn as chosen, the field says so.
+ */
+function AccentField({ accent, scheme, onChange }: { accent: string; scheme: string; onChange(accent: string): void }) {
+  const mark = useRef<HTMLSpanElement>(null)
+  const [ground, setGround] = useState<[string, string]>(['#ffffff', '#17191e'])
+  useEffect(() => {
+    if (mark.current !== null) setGround(groundOf(mark.current, scheme.startsWith('dark-')))
+  }, [scheme])
+  return (
+    <>
+      <div className="with-preview accent">
+        <label>
+          {m.settings.accent}
+          <input type="color" value={accent !== '' ? accent : ground[1]} onChange={e => onChange(e.target.value)} />
+          <small>{m.settings.accentHint}</small>
+        </label>
+        {accent !== '' && <button type="button" className="link" onClick={() => onChange('')}>{m.settings.accentNone}</button>}
+        <span ref={mark} data-scheme={scheme} hidden />
+      </div>
+      {accent !== '' && accentOn(accent, ...ground).isChanged && <p className="muted stays">{m.settings.accentChanged}</p>}
+    </>
   )
 }
 
@@ -438,6 +466,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 </label>
                 <SchemePreview scheme={`dark-${draft.darkScheme}`} />
               </div>
+              <AccentField accent={draft.accent} scheme={schemeNow(draft)} onChange={accent => set('accent', accent)} />
               <label>
                 {m.settings.textFont}
                 <select value={draft.textFont} onChange={e => set('textFont', e.target.value as Preferences['textFont'])}>

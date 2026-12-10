@@ -15,6 +15,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **An accent colour of your own.** In Settings under "Text and look", below the colour schemes:
+  any colour, chosen with the system's colour field. It colours what is drawn in ink for emphasis
+  (the main button of a dialog, ticks, the line under the chosen tab, the frame around what the
+  keyboard is on) and holds for the light and the dark mode and every scheme. Blue, red, green
+  and yellow keep what they stand for. Where the colour would not stand apart from the page, the
+  editor draws it darker or lighter and says so at the field; the text on it is always one that
+  can be read. A link takes it back to the scheme's own colour. (#85)
 - **Colour schemes to choose from, one for light and one for dark.** In Settings under "Text and
   look", below "Light or dark": seven for each mode, with a small preview beside the choice. For
   light: Standard, Chalk, Mist, Sepia, Sand; for dark: Standard, Slate, Midnight, Olive, Lagoon;

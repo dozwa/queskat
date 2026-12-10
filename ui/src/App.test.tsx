@@ -1,7 +1,7 @@
 // The window with the app behind it replaced by a stand-in that keeps a log the way the real
 // one does. What is checked is what the author sees and what the window asks the app to do.
 import type { Finding } from './exportcheck'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { Part, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
@@ -1889,6 +1889,18 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   expect(root.dataset.scheme).toBe('dark-distinct')
   await user.click(dialog.getByRole('radio', { name: 'Light' }))
   expect(root.dataset.scheme).toBe('light-sepia')
+  // an accent colour of the author's own: drawn at once, with a colour for the text on it, and taken back by the link
+  expect(root.style.getPropertyValue('--accent')).toBe('')
+  expect(dialog.queryByRole('button', { name: "Back to the scheme's own colour" })).toBeNull()
+  fireEvent.change(dialog.getByLabelText(/^Accent colour/), { target: { value: '#d6336c' } })
+  expect(root.style.getPropertyValue('--accent')).toBe('#d6336c')
+  expect(root.style.getPropertyValue('--on-accent')).toBe('#ffffff')
+  await user.click(dialog.getByRole('button', { name: "Back to the scheme's own colour" }))
+  expect(root.style.getPropertyValue('--accent')).toBe('')
+  // a colour that would not be seen on the page is drawn darker, and the field says so
+  fireEvent.change(dialog.getByLabelText(/^Accent colour/), { target: { value: '#fff1b8' } })
+  expect(root.style.getPropertyValue('--accent')).not.toBe('#fff1b8')
+  expect(dialog.getByText(/^Drawn a little darker or lighter than chosen here/)).toBeTruthy()
   await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   await user.clear(dialog.getByLabelText(/^Size of your text/))
   await user.type(dialog.getByLabelText(/^Size of your text/), '400{Enter}')
@@ -1896,6 +1908,7 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   await user.click(dialog.getByRole('button', { name: 'Cancel' }))
   expect(root.dataset.theme).toBeUndefined()
   expect(root.dataset.scheme).toBeUndefined()
+  expect(root.style.getPropertyValue('--accent')).toBe('')
   expect(root.style.getPropertyValue('--text-size')).toBe('18px')
   expect(calls.preferences).toEqual([])
 
