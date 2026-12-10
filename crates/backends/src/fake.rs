@@ -73,7 +73,7 @@ impl Backend for FakeBackend {
             on_text(piece);
         }
         if let Some(message) = reply.error {
-            return Err(BackendError { message });
+            return Err(BackendError::from(message));
         }
         let mut blocks = Vec::new();
         if !reply.text.is_empty() {

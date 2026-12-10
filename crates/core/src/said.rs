@@ -127,7 +127,7 @@ macro_rules! text_parts {
         }
     )*};
 }
-text_parts!(String, &String, &str, std::borrow::Cow<'_, str>, char, u8, u16, u32, u64, usize, i32, i64, std::io::Error, &std::io::Error);
+text_parts!(String, &String, &str, &&str, std::borrow::Cow<'_, str>, char, u8, u16, u32, u64, usize, i32, i64, std::io::Error, &std::io::Error);
 
 /// A report reads as its English sentence wherever a text is asked for: in a test, in a log, in a search for a word.
 impl std::ops::Deref for Said {

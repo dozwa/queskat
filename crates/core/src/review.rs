@@ -281,9 +281,11 @@ pub struct CheckSummary {
 
 /// Asks which of the planned points the document makes. Logged; the result is kept in `check.json`.
 pub async fn check_points(workspace: &Workspace, backend: &dyn Backend, model: &str, document: &str) -> Result<CheckSummary, TurnError> {
-    let plan = read_plan(workspace).filter(|plan| !plan.points.is_empty()).ok_or_else(|| TurnError::Invalid("Your plan has no points yet: add them under “## Points”.".into()))?;
+    let plan = read_plan(workspace)
+        .filter(|plan| !plan.points.is_empty())
+        .ok_or_else(|| TurnError::Invalid(crate::said!("plan.no-points", "Your plan has no points yet: add them under “## Points”.")))?;
     if document.trim().is_empty() {
-        return Err(TurnError::Invalid("The document is still empty: nothing to check yet.".into()));
+        return Err(TurnError::Invalid(crate::said!("plan.document-empty", "The document is still empty: nothing to check yet.")));
     }
     let list = plan.points.iter().enumerate().map(|(i, p)| format!("{}. {}{}", i + 1, p.text, p.section.as_ref().map(|s| format!(" (planned for: {s})")).unwrap_or_default()));
     let goal = if plan.goal.is_empty() { "(not given)" } else { &plan.goal };

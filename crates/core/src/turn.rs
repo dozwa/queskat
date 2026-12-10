@@ -11,6 +11,7 @@ use crate::disclosure::Lang;
 use crate::host::Host;
 use crate::log::{category_for, Log, AI_TEXT_MARKER};
 use crate::personas::{Party, EXPERT_RULES};
+use crate::said::Said;
 use crate::sidecar::Sidecar;
 use crate::thread::thread_of;
 use crate::tools::{execute, numbered, project_section, tool_defs_for, ToolContext};
@@ -212,9 +213,9 @@ pub enum TurnError {
     /// The log or the sidecar could not be written: nothing was sent to the model.
     Io(io::Error),
     /// The model gave no answer at all. The question is in the log; there is no turn.
-    Backend(String),
+    Backend(Said),
     /// The question cannot be asked as it is; nothing was logged or sent.
-    Invalid(String),
+    Invalid(Said),
 }
 
 impl std::fmt::Display for TurnError {
@@ -222,6 +223,16 @@ impl std::fmt::Display for TurnError {
         match self {
             TurnError::Io(error) => write!(f, "The AI log could not be written, so nothing was sent: {error}"),
             TurnError::Backend(message) | TurnError::Invalid(message) => f.write_str(message),
+        }
+    }
+}
+
+/// What the window is told of a turn that did not come about.
+impl From<TurnError> for Said {
+    fn from(error: TurnError) -> Said {
+        match error {
+            TurnError::Io(error) => crate::said!("ask.log-not-written", "The AI log could not be written, so nothing was sent: {why}", why = error),
+            TurnError::Backend(message) | TurnError::Invalid(message) => message,
         }
     }
 }
@@ -275,7 +286,9 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     let host = workspace.host.as_ref();
     let party = workspace.party();
     let expert = match ask.persona.as_deref() {
-        Some(id) => Some(party.by_id(id).cloned().ok_or_else(|| TurnError::Invalid(format!("This document's party has no expert “{id}”.")))?),
+        Some(id) => {
+            Some(party.by_id(id).cloned().ok_or_else(|| TurnError::Invalid(crate::said!("experts.unknown", "This document's party has no expert “{expert}”.", expert = id)))?)
+        }
         None => None,
     };
     let earlier = workspace.log.read()?;
@@ -304,8 +317,8 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     if ask.text.trim().is_empty() {
         match action.filter(|_| ask.reply_to.is_none()) {
             Some(action) if !action.request.is_empty() => ask.text = action.request.to_string(),
-            Some(action) => return Err(TurnError::Invalid(format!("{}: say what you mean first.", action.label))),
-            None => return Err(TurnError::Invalid("There is no question to ask.".into())),
+            Some(action) => return Err(TurnError::Invalid(crate::said!("ask.say-what-you-mean", "{action}: say what you mean first.", action = &action.label))),
+            None => return Err(TurnError::Invalid(crate::said!("ask.no-question", "There is no question to ask."))),
         }
     }
     workspace.sidecar.ensure(host, &ask.document_text)?;
@@ -471,7 +484,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
                     if !streamed.trim().is_empty() {
                         answer.push(streamed);
                     }
-                    cut_off = Some(error.message);
+                    cut_off = Some(error.message.to_string());
                     break;
                 }
             };
@@ -531,7 +544,7 @@ pub async fn run_turn(workspace: &Workspace, backend: &dyn Backend, ask: Ask, on
     }
 
     if answer.is_empty() {
-        return Err(TurnError::Backend(cut_off.unwrap_or_else(|| "The model gave no answer.".into())));
+        return Err(TurnError::Backend(cut_off.map_or_else(|| crate::said!("ask.no-answer", "The model gave no answer."), Said::plain)));
     }
     let mut text = answer.join("\n\n");
     if let Some(reason) = &cut_off {

@@ -358,7 +358,9 @@ impl Default for BackendSettings {
     }
 }
 
-const NO_KEY: &str = "No API key is set yet. Add one in the settings to ask the AI.";
+fn no_key() -> Said {
+    said!("ai.no-key", "No API key is set yet. Add one in the settings to ask the AI.")
+}
 
 /// The backend the settings name. `api_key` is what the key store holds for it, if anything.
 pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result<Box<dyn Backend>, Said> {
@@ -370,21 +372,21 @@ pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result
     match settings.backend.as_str() {
         "anthropic" => match api_key.map(str::trim).filter(|k| !k.is_empty()) {
             Some(key) => Ok(Box::new(AnthropicBackend::new(key, Some(&settings.base_url)).with_max_tokens(settings.max_tokens))),
-            None => Err(NO_KEY.into()),
+            None => Err(no_key()),
         },
         "openai-compatible" => {
             let key = api_key.map(str::trim).filter(|k| !k.is_empty());
             let base_url = settings.base_url.trim();
             // OpenAI itself always wants a key; a local server or a gateway may not
             if key.is_none() && (base_url.is_empty() || base_url.trim_end_matches('/') == OPENAI_BASE_URL) {
-                return Err(NO_KEY.into());
+                return Err(no_key());
             }
             Ok(Box::new(OpenAiBackend::new(base_url, key).with_max_tokens(settings.max_tokens)))
         }
         // the author's own Claude Code, with its own sign-in: no key of ours
         "claude-code" => queskat_backends::claude_code::find_claude()
             .map(|program| Box::new(queskat_backends::claude_code::ClaudeCodeBackend::new(program)) as Box<dyn Backend>)
-            .ok_or_else(|| queskat_backends::claude_code::NOT_INSTALLED.into()),
+            .ok_or_else(queskat_backends::claude_code::not_installed),
         other => Err(said!("ai.backend-unknown", "This version cannot use the backend “{backend}” yet.", backend = other.to_string())),
     }
 }
@@ -394,15 +396,15 @@ pub async fn list_models(settings: &BackendSettings, api_key: Option<&str>) -> R
     let key = api_key.map(str::trim).filter(|k| !k.is_empty());
     if settings.backend == "claude-code" {
         // found, not asked: whether it is signed in shows with the first question
-        queskat_backends::claude_code::find_claude().ok_or(queskat_backends::claude_code::NOT_INSTALLED)?;
+        queskat_backends::claude_code::find_claude().ok_or_else(queskat_backends::claude_code::not_installed)?;
         return Ok(queskat_backends::claude_code::MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect());
     }
     let models = match settings.backend.as_str() {
-        "anthropic" => AnthropicBackend::new(key.ok_or(NO_KEY)?, Some(&settings.base_url)).models().await,
+        "anthropic" => AnthropicBackend::new(key.ok_or_else(no_key)?, Some(&settings.base_url)).models().await,
         "openai-compatible" => OpenAiBackend::new(&settings.base_url, key).models().await,
         _ => return Ok(Vec::new()),
     };
-    Ok(models.map_err(error)?)
+    models.map_err(|e| e.message)
 }
 
 /// A model the behaviour suite (`suites/`) was run on, and what came of it.
@@ -927,7 +929,7 @@ impl Session {
             *live = state;
         }
         self.is_reviewing.store(false, Ordering::SeqCst);
-        Ok(outcome.map_err(error)?)
+        Ok(outcome?)
     }
 
     pub fn scope_view(&self, document_text: &str) -> ScopeView {
@@ -959,7 +961,7 @@ impl Session {
 
     /// Asks the model which of the planned points the document makes. Logged.
     pub async fn check_points(&self, backend: &dyn Backend, model: &str, document_text: &str) -> Result<CheckSummary, Said> {
-        Ok(check_points(&self.workspace, backend, model, document_text).await.map_err(error)?)
+        Ok(check_points(&self.workspace, backend, model, document_text).await?)
     }
 
     pub fn sources_view(&self, document_text: &str) -> SourcesView {
@@ -1865,7 +1867,7 @@ impl Session {
     }
 
     pub async fn ask(&self, backend: &dyn Backend, ask: Ask, on_event: &mut (dyn FnMut(TurnEvent) + Send)) -> Result<TurnOutcome, Said> {
-        Ok(run_turn(&self.workspace, backend, ask, on_event).await.map_err(error)?)
+        Ok(run_turn(&self.workspace, backend, ask, on_event).await?)
     }
 
     /// The document's experts, who is in its party, and what the author told them.
