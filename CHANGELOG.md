@@ -13,7 +13,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-### Added
+Nothing yet.
+
+## Releases
+
+### 0.2.4, alpha (2026-12-10)
+
+#### Added
 
 - **The AI may read a project's other files for one question.** Where that is switched off for
   the project (the Project tab), a check box under the question field allows it for the question
@@ -44,7 +50,7 @@ to a new heading with its version and date; the release workflow does that (see 
 - The logo as vector graphics: illustration, sign, lettering, the logos and the app icons are in
   `branding/svg/` as SVG, for print and large sizes.
 
-### Changed
+#### Changed
 
 - **The README names projects of several files and the German reports** in its list of what the editor does.
 - **A document moved to another folder without its log is offered the log it left behind.** Moved
@@ -75,8 +81,6 @@ to a new heading with its version and date; the release workflow does that (see 
 - The bridge for trying the window in a browser (`suites/src/bin/bridge.rs`) keeps what a project
   sets for itself. Before, "Save" in the settings failed there whenever a document was open, so
   no setting could be saved in the browser at all. For developers; the app is unchanged.
-
-## Releases
 
 ### 0.2.3, alpha (2026-12-06)
 
