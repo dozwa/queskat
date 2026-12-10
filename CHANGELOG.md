@@ -22,6 +22,8 @@ to a new heading with its version and date; the release workflow does that (see 
 
 - `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
   25 to 31 January 2027, because they build on what that week decides.
+- `BACKLOG.md` no longer says that the workflow `Updates` never ran: it has, and what is left of
+  the updates is a recorded update between two releases on each of the three systems (#62).
 
 ## Releases
 

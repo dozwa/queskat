@@ -8,9 +8,10 @@ Asked for, not built, in no order. What is planned for which week is in `ROADMAP
   whatever the window was set to. The menu at the top of the screen (File, Edit, View) is the
   system's standard one and English as well.
 - **Updates, what is left.** The key for updates is set from 0.2.2 on, and an update was
-  fetched and installed in a dress rehearsal on a Mac (`scripts/update-rehearsal.sh`). Never yet
-  between two published releases, never on Windows or Linux, and the workflow `Updates` that
-  writes the file editors ask at has not run on GitHub (#33, #62). "Check for Updates…" is in the
+  fetched and installed in a dress rehearsal on a Mac (`scripts/update-rehearsal.sh`). The workflow
+  `Updates` has run: the file editors ask at names 0.2.3 with signed files for the three systems.
+  No one has recorded an installed release updating itself to the next, on any of the three
+  systems (#62). "Check for Updates…" is in the
   menu at the top of the screen on macOS only; elsewhere it is in Settings under About.
 - **More languages.** A language is a folder in `ui/src/i18n` and one line in its `index.ts`; the
   writing language, the AI's language and the disclosure know English and German only.
