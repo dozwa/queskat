@@ -13,7 +13,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+### Changed
+
+- `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
+  25 to 31 January 2027, because they build on what that week decides.
 
 ## Releases
 

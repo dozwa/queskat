@@ -15,6 +15,7 @@ what it is. Laid out on 2026-11-29.
 | 4 – 10 Jan 2027 | #66 Projects of several files, finished | P1 | M | #26 |
 | 11 – 17 Jan 2027 | #67 German throughout | P2 | M | none besides the epic |
 | 18 – 24 Jan 2027 | #68 A second brain, first step | P2 | L | #49 |
+| 25 – 31 Jan 2027 | #82 Thesauri and glossaries as context, first step (an issue, not an epic) | P2 | M | none besides the issue |
 
 Relevance: P0 is what testers wait for now, P1 is what the editor's purpose needs, P2 is what
 makes it better. Effort: XS to XL, where M is about a week for one person with the AI.
@@ -30,6 +31,9 @@ makes it better. Effort: XS to XL, where M is about a week for one person with t
 - **The small epic in the short week.** Colour schemes are of lower relevance than the two
   after them, but small, and the two after them need testers who answer.
 - **Then the two half-built parts of the editor's purpose**: outside AI use, and projects.
+- **Glossaries after the second brain** (#82, added on 2026-12-10): a glossary is a small second
+  brain with a form. How notes are found by their words and how the author lets the AI read
+  them is decided in #68, and #82 builds on that instead of deciding it a second time.
 
 ## Not in a week yet
 
