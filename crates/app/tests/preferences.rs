@@ -73,7 +73,7 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
         &file,
         json!({
             "backend": "anthropic", "model": "m", "somethingNewer": true,
-            "preferences": { "theme": "neon", "textSize": 400, "uiSize": "huge", "livePauseSeconds": 0, "liveGapSeconds": 1, "livePerHour": 100000, "autosaveSeconds": 1,
+            "preferences": { "theme": "neon", "lightScheme": "slate", "darkScheme": "lagoon", "textSize": 400, "uiSize": "huge", "livePauseSeconds": 0, "liveGapSeconds": 1, "livePerHour": 100000, "autosaveSeconds": 1,
                              "textFont": "other", "textFontName": "Iowan Old Style\"; } body { display: none" }
         })
         .to_string(),
@@ -82,6 +82,7 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
     let read = SettingsFile::read(&file).preferences;
     assert_eq!((read.theme.as_str(), read.text_size, read.autosave_seconds), ("system", 28, 2));
     assert_eq!(read.ui_size, "standard");
+    assert_eq!((read.light_scheme.as_str(), read.dark_scheme.as_str()), ("standard", "lagoon"), "a scheme of the other mode is none of this mode's");
     assert_eq!((read.live_pause_seconds, read.live_gap_seconds, read.live_per_hour), (5, 15, 120));
     assert_eq!(read.text_font_name, "Iowan Old Style  body  display none", "a font's name cannot carry style rules");
     SettingsFile::save_preferences(&file, read).unwrap();

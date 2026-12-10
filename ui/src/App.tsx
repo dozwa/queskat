@@ -149,7 +149,15 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [api])
   const preferencesRef = useRef(preferences)
   preferencesRef.current = preferences
-  useEffect(() => applyLook(preview ?? preferences), [preview, preferences])
+  useEffect(() => {
+    const look = preview ?? preferences
+    applyLook(look)
+    // "as the system": when the system turns dark or light, the scheme chosen for that mode takes over
+    const system = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null
+    const again = () => applyLook(look)
+    system?.addEventListener('change', again)
+    return () => system?.removeEventListener('change', again)
+  }, [preview, preferences])
   // the editor's own words, in the language set (or being tried in the settings); everything drawn below reads them
   setLanguage(languageFor((preview ?? preferences).interfaceLanguage))
   // the experts that come with the editor, named in the language shown; an author's own experts stay as written

@@ -3,7 +3,7 @@ import Markdown from 'react-markdown'
 import type { Api, ModelChoice, ProjectOverrides, ProjectView, Settings, SettingsView } from './api'
 import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
 import { LANGUAGES, type LanguageId, language, languageFor, m } from './i18n'
-import { ACTIONS, type Action, HIDEABLE_TABS, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
+import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMITS, type Preferences, STANDARD, keysOf, showKeys, shortcutsOf, whyNot } from './preferences'
 import { More } from './more'
 import { Confirmed, Working } from './parts'
 import sign from './assets/queskat-sign.png'
@@ -166,6 +166,22 @@ function NumberField({ label, value, limits, unit, onChange, children }: { label
       </span>
       <small>{children} {m.settings.range(limits[0], limits[1])}</small>
     </label>
+  )
+}
+
+/**
+ * A colour scheme in small: its page with a word of text, a marked word, and the inks for the AI, for what waits
+ * and for what is done. It wears the scheme by its name alone (see the head of `styles.css`), so it also shows the
+ * scheme of the mode the window is not in. It says nothing the name in the field does not say.
+ */
+function SchemePreview({ scheme }: { scheme: string }) {
+  return (
+    <span className="scheme-preview" data-scheme={scheme} aria-hidden="true">
+      Aa <mark>Aa</mark>
+      <i />
+      <i className="waits" />
+      <i className="done" />
+    </span>
   )
 }
 
@@ -398,6 +414,28 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                     <input type="radio" name="theme" checked={draft.theme === value} onChange={() => set('theme', value)} /> {m.settings.themes[value]}
                   </label>
                 ))}
+              </div>
+              <div className="with-preview">
+                <label>
+                  {m.settings.lightScheme}
+                  <select value={draft.lightScheme} onChange={e => set('lightScheme', e.target.value as Preferences['lightScheme'])}>
+                    {LIGHT_SCHEMES.map(value => (
+                      <option key={value} value={value}>{m.settings.schemes[value]}</option>
+                    ))}
+                  </select>
+                </label>
+                <SchemePreview scheme={`light-${draft.lightScheme}`} />
+              </div>
+              <div className="with-preview">
+                <label>
+                  {m.settings.darkScheme}
+                  <select value={draft.darkScheme} onChange={e => set('darkScheme', e.target.value as Preferences['darkScheme'])}>
+                    {DARK_SCHEMES.map(value => (
+                      <option key={value} value={value}>{m.settings.schemes[value]}</option>
+                    ))}
+                  </select>
+                </label>
+                <SchemePreview scheme={`dark-${draft.darkScheme}`} />
               </div>
               <label>
                 {m.settings.textFont}

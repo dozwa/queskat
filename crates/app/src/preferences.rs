@@ -22,6 +22,10 @@ use std::path::Path;
 pub struct Preferences {
     /// 'system', 'light' or 'dark'.
     pub theme: String,
+    /// The colours while the window is light: 'standard' or one of the schemes in the window's stylesheet.
+    pub light_scheme: String,
+    /// The colours while the window is dark, chosen apart from the light ones.
+    pub dark_scheme: String,
     /// The text's typeface: 'literata', 'sans', 'system-serif', 'mono' or 'other' (then `text_font_name`).
     pub text_font: String,
     /// A typeface installed on this computer, by name.
@@ -92,6 +96,8 @@ impl Default for Preferences {
         let pace = Pace::default();
         Preferences {
             theme: "system".into(),
+            light_scheme: "standard".into(),
+            dark_scheme: "standard".into(),
             text_font: "literata".into(),
             text_font_name: String::new(),
             text_size: 18,
@@ -134,6 +140,10 @@ pub const REPORT_EXTENTS: &[&str] = &["few", "several", "all"];
 pub const REPORT_THRESHOLDS: &[&str] = &["major", "medium", "all"];
 pub const REPORT_DETAILS: &[&str] = &["finding", "why", "hint"];
 
+/// The colour schemes the window can draw, as `ui/src/preferences.ts` lists them.
+pub const LIGHT_SCHEMES: &[&str] = &["standard", "chalk", "mist", "sepia", "sand", "distinct", "contrast"];
+pub const DARK_SCHEMES: &[&str] = &["standard", "slate", "midnight", "olive", "lagoon", "distinct", "contrast"];
+
 /// One of the allowed words, or the standard.
 fn one_of(value: &str, allowed: &[&str], standard: &str) -> String {
     if allowed.contains(&value) { value } else { standard }.to_string()
@@ -145,6 +155,8 @@ impl Preferences {
     pub fn within_limits(mut self) -> Preferences {
         let standard = Preferences::default();
         self.theme = one_of(&self.theme, &["system", "light", "dark"], &standard.theme);
+        self.light_scheme = one_of(&self.light_scheme, LIGHT_SCHEMES, &standard.light_scheme);
+        self.dark_scheme = one_of(&self.dark_scheme, DARK_SCHEMES, &standard.dark_scheme);
         self.text_font = one_of(&self.text_font, &["literata", "sans", "system-serif", "mono", "other"], &standard.text_font);
         // a name is a name: nothing that could end the style rule it is put into
         self.text_font_name = self.text_font_name.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.')).take(80).collect::<String>().trim().to_string();

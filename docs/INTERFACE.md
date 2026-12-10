@@ -84,7 +84,8 @@ the same in every one of them:
   place opens with) and titles in the serif of the text; corners have three radii (a mark inside
   a line, a control or box, a dialog). Colours, sizes and radii are named values in one place,
   the head of `ui/src/styles.css`, for the light and the dark look; no rule below it writes a
-  value of its own, so a colour scheme (#40) changes that one place.
+  value of its own. A colour scheme (#40) is one more block of the same colours in that place,
+  and what a colour means stays the same in every scheme; a test holds each to its contrast.
 - **Fields.** The label above in the weight of a name; a hint on form small and grey under it; a
   wrong entry with a red edge and its reason in red under the field.
 

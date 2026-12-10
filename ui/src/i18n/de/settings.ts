@@ -81,6 +81,9 @@ export const settings: typeof pattern = {
   // text and look
   themeLabel: 'Hell oder dunkel',
   themes: { system: 'Wie das System', light: 'Hell', dark: 'Dunkel' },
+  lightScheme: 'Farben bei Hell',
+  darkScheme: 'Farben bei Dunkel',
+  schemes: { standard: 'Standard', chalk: 'Kreide', mist: 'Nebel', sepia: 'Sepia', sand: 'Sand', slate: 'Schiefer', midnight: 'Mitternacht', olive: 'Olive', lagoon: 'Lagune', distinct: 'Für Farbenblindheit', contrast: 'Hoher Kontrast' },
   textFont: 'Schrift des Textes',
   textFonts: {
     literata: 'Literata (eine Buchschrift mit Serifen, im Editor enthalten)',

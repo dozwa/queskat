@@ -15,6 +15,15 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Added
 
+- **Colour schemes to choose from, one for light and one for dark.** In Settings under "Text and
+  look", below "Light or dark": seven for each mode, with a small preview beside the choice. For
+  light: Standard, Chalk, Mist, Sepia, Sand; for dark: Standard, Slate, Midnight, Olive, Lagoon;
+  and in each mode one for colour blindness (what waits or went wrong is orange and what is done
+  blue-green, so nothing is told apart by red against green) and one of high contrast (every text
+  at 7:1 or more, lines drawn strong). With "As the system" the editor wears the light one by day
+  and the dark one by night. Today's colours are the standard; nothing changes for anyone who
+  chooses nothing. Every scheme's text reaches the contrast of WCAG AA, and a test holds it
+  there. The system's own setting for more contrast does not choose a scheme by itself. (#40)
 - The logo as vector graphics: illustration, sign, lettering, the logos and the app icons are in
   `branding/svg/` as SVG, for print and large sizes.
 

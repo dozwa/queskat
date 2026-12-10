@@ -32,6 +32,8 @@ every feature, with screenshots.
   reformatted. Its PDF is built by the LaTeX on your computer; the editor brings none along.
 - **Commit, pull and push** from the editor, for a document in a git repository, also one shared
   with Overleaf.
+- **Colours to choose from**, for light and for dark separately: warm, grey and near-black
+  schemes, one for colour blindness and one of high contrast in each.
 - **Any AI you choose:** Claude (API key or your own Claude Code), a model on your own computer
   (Ollama, LM Studio) where nothing leaves it, or any OpenAI-compatible provider.
 

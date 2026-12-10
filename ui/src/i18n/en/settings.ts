@@ -80,6 +80,9 @@ export const settings = {
   // text and look
   themeLabel: 'Light or dark',
   themes: { system: 'As the system', light: 'Light', dark: 'Dark' },
+  lightScheme: 'Colours when light',
+  darkScheme: 'Colours when dark',
+  schemes: { standard: 'Standard', chalk: 'Chalk', mist: 'Mist', sepia: 'Sepia', sand: 'Sand', slate: 'Slate', midnight: 'Midnight', olive: 'Olive', lagoon: 'Lagoon', distinct: 'For colour blindness', contrast: 'High contrast' },
   textFont: 'Typeface of your text',
   textFonts: {
     literata: 'Literata (a book serif, comes with the editor)',

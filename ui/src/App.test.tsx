@@ -1881,11 +1881,21 @@ test('the settings change how the editor looks at once, keep it on Save, and put
   let dialog = await openSection('Text and look')
   await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   expect(root.dataset.theme).toBe('dark')
+  // a scheme is chosen for each mode; the window wears the one of the mode it is in
+  expect(root.dataset.scheme).toBeUndefined()
+  await user.selectOptions(dialog.getByLabelText('Colours when light'), 'Sepia')
+  expect(root.dataset.scheme).toBeUndefined()
+  await user.selectOptions(dialog.getByLabelText('Colours when dark'), 'For colour blindness')
+  expect(root.dataset.scheme).toBe('dark-distinct')
+  await user.click(dialog.getByRole('radio', { name: 'Light' }))
+  expect(root.dataset.scheme).toBe('light-sepia')
+  await user.click(dialog.getByRole('radio', { name: 'Dark' }))
   await user.clear(dialog.getByLabelText(/^Size of your text/))
   await user.type(dialog.getByLabelText(/^Size of your text/), '400{Enter}')
   expect(root.style.getPropertyValue('--text-size')).toBe('28px') // held to what can be read
   await user.click(dialog.getByRole('button', { name: 'Cancel' }))
   expect(root.dataset.theme).toBeUndefined()
+  expect(root.dataset.scheme).toBeUndefined()
   expect(root.style.getPropertyValue('--text-size')).toBe('18px')
   expect(calls.preferences).toEqual([])
 

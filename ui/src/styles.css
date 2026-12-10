@@ -18,8 +18,7 @@
  * which they set, and what is set within it (headings, code) is a share of that. All of it is in this
  * one place: below, only the first page's large title and sizes relative to the text name a value.
  */
-:root {
-  color-scheme: light dark;
+:root, [data-scheme='light-standard'] {
   --page: #ffffff;
   --desk: #f3f4f6;
   --rule: #dde0e6;
@@ -34,6 +33,9 @@
   --ok: #23694a;
   --highlight: #c99700;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235c6370' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+:root {
+  color-scheme: light dark;
   --radius: 7px;
   --radius-small: 3px;
   --size-mark: 11.5px;
@@ -72,7 +74,7 @@
   }
 }
 :root[data-theme='light'] { color-scheme: light; }
-:root[data-theme='dark'] {
+:root[data-theme='dark'], [data-scheme='dark-standard'] {
   color-scheme: dark;
   --page: #1d2025;
   --desk: #16181c;
@@ -88,6 +90,228 @@
   --ok: #7fcba4;
   --highlight: #f3d98a;
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23959ca8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/*
+ * Colour schemes (#40). The author chooses one for light and one for dark in the settings; `applyLook` puts the
+ * one that holds now on the root as data-scheme, and nothing for the standard, which is the blocks above. A scheme
+ * is one block of the same named values and nothing else. Any element that carries data-scheme wears the scheme
+ * within itself: the previews in the settings do. `styles.test.ts` reads these blocks and checks each one's contrast.
+ */
+/* plain white and black, the blue and red of a code editor's light look */
+:root[data-scheme='light-chalk'], [data-scheme='light-chalk'] {
+  color-scheme: light;
+  --page: #ffffff;
+  --desk: #f2f2f2;
+  --rule: #d6d6d6;
+  --ink: #111111;
+  --soft: #5e5e5e;
+  --pencil: #0451a5;
+  --pencil-wash: #e6f0fa;
+  --red: #a31515;
+  --red-wash: #fbe8e8;
+  --marker: #6a4b00;
+  --marker-wash: #fff2b3;
+  --ok: #16683a;
+  --highlight: #b88600;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235e5e5e' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* a quiet grey page, nothing pure white */
+:root[data-scheme='light-mist'], [data-scheme='light-mist'] {
+  color-scheme: light;
+  --page: #f5f5f5;
+  --desk: #e9e9ee;
+  --rule: #d3d3dc;
+  --ink: #2b2b33;
+  --soft: #585864;
+  --pencil: #3b4fa8;
+  --pencil-wash: #e3e6f7;
+  --red: #a3303f;
+  --red-wash: #f6e3e5;
+  --marker: #6b4a0a;
+  --marker-wash: #f7ecc0;
+  --ok: #2a6436;
+  --highlight: #b58900;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23585864' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* warm paper */
+:root[data-scheme='light-sepia'], [data-scheme='light-sepia'] {
+  color-scheme: light;
+  --page: #f8f1e3;
+  --desk: #efe6d3;
+  --rule: #dccfb6;
+  --ink: #2e2618;
+  --soft: #64573f;
+  --pencil: #1f5a96;
+  --pencil-wash: #dfe7ee;
+  --red: #a5371f;
+  --red-wash: #f5dfd3;
+  --marker: #664700;
+  --marker-wash: #f6e4a6;
+  --ok: #2b6335;
+  --highlight: #b07f00;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364573f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* the yellowish page and blue-green ink of Solarized, darkened until its text reaches AA */
+:root[data-scheme='light-sand'], [data-scheme='light-sand'] {
+  color-scheme: light;
+  --page: #fdf6e3;
+  --desk: #eee8d5;
+  --rule: #d9d2bc;
+  --ink: #073642;
+  --soft: #4f646b;
+  --pencil: #1a62a0;
+  --pencil-wash: #e1ecf0;
+  --red: #a82824;
+  --red-wash: #f8e1d8;
+  --marker: #694e00;
+  --marker-wash: #f5e6a8;
+  --ok: #4a6400;
+  --highlight: #b58900;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%234f646b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* for colour blindness: what waits or went wrong is orange, what is done is blue-green, the AI's blue leans to violet. No pair is told apart by red against green */
+:root[data-scheme='light-distinct'], [data-scheme='light-distinct'] {
+  color-scheme: light;
+  --page: #ffffff;
+  --desk: #f3f4f6;
+  --rule: #d5d9e0;
+  --ink: #17191e;
+  --soft: #5c6370;
+  --pencil: #3f48b5;
+  --pencil-wash: #e9ebfb;
+  --red: #a84300;
+  --red-wash: #fbebdd;
+  --marker: #6b4e00;
+  --marker-wash: #fff1b8;
+  --ok: #00697a;
+  --highlight: #c99700;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%235c6370' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* high contrast: every text at 7:1 or more, and lines drawn strong instead of faint */
+:root[data-scheme='light-contrast'], [data-scheme='light-contrast'] {
+  color-scheme: light;
+  --page: #ffffff;
+  --desk: #f2f2f2;
+  --rule: #6b6b6b;
+  --ink: #000000;
+  --soft: #3d3d3d;
+  --pencil: #003c8f;
+  --pencil-wash: #e8f1ff;
+  --red: #8a0000;
+  --red-wash: #ffecec;
+  --marker: #4d3800;
+  --marker-wash: #fff4c2;
+  --ok: #0b4f2a;
+  --highlight: #8a6100;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233d3d3d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* neutral grey, no blue in the ground */
+:root[data-scheme='dark-slate'], [data-scheme='dark-slate'] {
+  color-scheme: dark;
+  --page: #1f1f1f;
+  --desk: #181818;
+  --rule: #3a3a3a;
+  --ink: #d6d6d6;
+  --soft: #9d9d9d;
+  --pencil: #7fb8f0;
+  --pencil-wash: #1b2c3f;
+  --red: #f29a8e;
+  --red-wash: #3d201c;
+  --marker: #e8cf80;
+  --marker-wash: #3a3212;
+  --ok: #7fc99b;
+  --highlight: #e8cf80;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%239d9d9d' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* near black */
+:root[data-scheme='dark-midnight'], [data-scheme='dark-midnight'] {
+  color-scheme: dark;
+  --page: #0f1115;
+  --desk: #090a0d;
+  --rule: #262a33;
+  --ink: #dfe3ea;
+  --soft: #8e96a3;
+  --pencil: #8fbdf0;
+  --pencil-wash: #14233a;
+  --red: #f2a093;
+  --red-wash: #35191a;
+  --marker: #f3d98a;
+  --marker-wash: #332b10;
+  --ok: #7fcba4;
+  --highlight: #f3d98a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238e96a3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* the olive ground and bright inks of Monokai */
+:root[data-scheme='dark-olive'], [data-scheme='dark-olive'] {
+  color-scheme: dark;
+  --page: #272822;
+  --desk: #1e1f1a;
+  --rule: #3e3d32;
+  --ink: #f8f8f2;
+  --soft: #a6a28c;
+  --pencil: #78c8e6;
+  --pencil-wash: #1f3540;
+  --red: #ff8fab;
+  --red-wash: #45202b;
+  --marker: #e6db74;
+  --marker-wash: #3f3a17;
+  --ok: #a6e22e;
+  --highlight: #e6db74;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a6a28c' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* the deep blue-green of Solarized Dark, with lighter text than the original */
+:root[data-scheme='dark-lagoon'], [data-scheme='dark-lagoon'] {
+  color-scheme: dark;
+  --page: #002b36;
+  --desk: #00212b;
+  --rule: #0f4452;
+  --ink: #e4e9e2;
+  --soft: #93a1a1;
+  --pencil: #7cc0f0;
+  --pencil-wash: #0b3d56;
+  --red: #f79a8c;
+  --red-wash: #3a2a2d;
+  --marker: #e3c46b;
+  --marker-wash: #33380f;
+  --ok: #a9c44a;
+  --highlight: #d9b13a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2393a1a1' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* for colour blindness, as in light */
+:root[data-scheme='dark-distinct'], [data-scheme='dark-distinct'] {
+  color-scheme: dark;
+  --page: #1d2025;
+  --desk: #16181c;
+  --rule: #30353e;
+  --ink: #e6e8ec;
+  --soft: #959ca8;
+  --pencil: #a9b4ff;
+  --pencil-wash: #232a47;
+  --red: #ffa35c;
+  --red-wash: #3d2614;
+  --marker: #f3d98a;
+  --marker-wash: #3d3414;
+  --ok: #5ccfe0;
+  --highlight: #f3d98a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23959ca8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+/* high contrast on black */
+:root[data-scheme='dark-contrast'], [data-scheme='dark-contrast'] {
+  color-scheme: dark;
+  --page: #000000;
+  --desk: #0a0a0a;
+  --rule: #8c8c8c;
+  --ink: #ffffff;
+  --soft: #d0d0d0;
+  --pencil: #9ccaff;
+  --pencil-wash: #0a2440;
+  --red: #ffb3a8;
+  --red-wash: #3a0f0a;
+  --marker: #ffe27a;
+  --marker-wash: #332a00;
+  --ok: #8ff0b8;
+  --highlight: #ffe27a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23d0d0d0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -584,6 +808,13 @@ dialog.done .again { margin-top: 12px; font-size: var(--size-aside); color: var(
 }
 .choice { display: grid; gap: 6px; margin: 14px 0; }
 .choice.across { grid-auto-flow: column; grid-auto-columns: 1fr; }
+.with-preview { display: flex; gap: 10px; align-items: flex-end; margin: 14px 0; }
+.with-preview label { flex: 1; min-width: 0; margin: 0; }
+.scheme-preview { display: inline-flex; gap: 7px; align-items: center; padding: 4px 11px; border: 1px solid var(--rule); border-radius: var(--radius); background: var(--page); color: var(--ink); font: 400 var(--size-ui) var(--serif); }
+.scheme-preview mark { background: var(--marker-wash); color: inherit; border-radius: var(--radius-small); padding: 0 3px; }
+.scheme-preview i { width: 9px; height: 9px; border-radius: 50%; background: var(--pencil); }
+.scheme-preview i.waits { background: var(--red); }
+.scheme-preview i.done { background: var(--ok); }
 
 /* settings: the sections on the left, one of them on the right, always the same size */
 dialog:has(.settings) { width: min(54rem, calc(94vw / var(--ui-zoom, 1))); }
