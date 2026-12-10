@@ -135,7 +135,7 @@ async fn the_request_is_a_plain_get_that_says_nothing_about_the_editor_or_the_au
 #[tokio::test]
 async fn a_server_that_fails_or_cannot_be_reached_gives_a_reason_without_its_address() {
     let (address, got) = server(503, String::new());
-    assert_eq!(update_check::check(&address, "0.1.1-alpha").await, Err("The server answered 503.".into()));
+    assert_eq!(update_check::check(&address, "0.1.1-alpha").await.unwrap_err(), "The server answered 503.");
     got.join().unwrap();
     // nobody listens there
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();

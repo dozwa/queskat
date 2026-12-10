@@ -4,6 +4,7 @@
 //! what someone else put there since the file was last read.
 
 use crate::Session;
+use queskat_core::said;
 use queskat_core::said::Said;
 use serde::Serialize;
 
@@ -92,7 +93,7 @@ impl Session {
             Ok(now) if now == *disk => Ok(OnDisk::Same),
             Ok(now) => Ok(OnDisk::Changed { text: lf(&now) }),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(OnDisk::Gone),
-            Err(e) => Err(format!("The document's file was changed outside the editor and can no longer be read: {e}").into()),
+            Err(e) => Err(said!("document.changed-and-unreadable", "The document's file was changed outside the editor and can no longer be read: {why}", why = e)),
         }
     }
 
@@ -104,7 +105,7 @@ impl Session {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let raw = host.read(&sidecar.document).map_err(|e| unreadable(&sidecar.document, &e))?;
         if let Some(unsaved) = unsaved {
-            self.keep_aside(unsaved).map_err(|e| format!("Your text could not be kept as a saved state, so nothing was changed: {e}"))?;
+            self.keep_aside(unsaved).map_err(|e| said!("document.text-not-kept", "Your text could not be kept as a saved state, so nothing was changed: {why}", why = e))?;
         }
         let text = lf(&raw);
         *self.disk.lock().unwrap() = raw.clone();
@@ -127,7 +128,7 @@ impl Session {
         match self.workspace.host.read(&self.workspace.sidecar.document) {
             Ok(now) => *disk = now,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(e) => return Err(format!("The document's file can no longer be read: {e}").into()),
+            Err(e) => return Err(said!("document.unreadable", "The document's file can no longer be read: {why}", why = e)),
         }
         Ok(())
     }

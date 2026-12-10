@@ -1042,7 +1042,7 @@ impl Session {
         let tools = export::local_tools();
         let engine = pdf.engine.as_ref().or(tools.pdf_engines.first());
         if let Some(chosen) = engine.filter(|chosen| !tools.pdf_engines.contains(chosen)) {
-            return Err(format!("{chosen} is not installed on this computer.").into());
+            return Err(said!("programs.not-installed", "{program} is not installed on this computer.", program = chosen.to_string()));
         }
         let engine = engine.and_then(|name| export::find_program(name).map(|path| (name.as_str(), path.to_string_lossy().into_owned())));
         if format == FileFormat::Pdf && engine.is_none() && tools.has_pandoc {
@@ -1082,7 +1082,8 @@ impl Session {
             let template = pdf.word_template.trim();
             let styles = if template.is_empty() {
                 let made = temporary("docx");
-                std::fs::write(&made, word::reference_doc(&pdf.layout, pdf.paper)?).map_err(|e| format!("The Word styles could not be written: {e}"))?;
+                std::fs::write(&made, word::reference_doc(&pdf.layout, pdf.paper)?)
+                    .map_err(|e| said!("word.styles-not-written", "The Word styles could not be written: {why}", why = e))?;
                 styles_made.insert(made).to_string_lossy().into_owned()
             } else if std::path::Path::new(template).is_file() {
                 template.to_string()
@@ -1429,7 +1430,9 @@ impl Session {
             });
         }
         let chosen = match engine {
-            Some(engine) if !setup.tools.engines.iter().any(|here| here == engine) => return Err(format!("{engine} is not installed on this computer.").into()),
+            Some(engine) if !setup.tools.engines.iter().any(|here| here == engine) => {
+                return Err(said!("programs.not-installed", "{program} is not installed on this computer.", program = engine.to_string()))
+            }
             Some(engine) => engine.to_string(),
             None => setup.engine.clone().ok_or(build::NO_LATEX)?,
         };
@@ -1659,7 +1662,7 @@ impl Session {
         // the new file first, then the log, the old file last: whatever fails, nothing is lost
         // the file keeps its line endings at the new place too
         let document_text = &disk::with_endings(&self.disk.lock().unwrap(), document_text);
-        host.write(target, document_text).map_err(|e| format!("{target} could not be written: {e}"))?;
+        host.write(target, document_text).map_err(|e| said!("files.not-written", "{file} could not be written: {why}", file = target.to_string(), why = e))?;
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
         if host.exists(&sidecar.dir()) {

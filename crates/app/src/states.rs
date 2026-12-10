@@ -138,9 +138,9 @@ impl Session {
         // only a name from the list is read: what the window sends is never a path
         let folder = self.states_folder();
         if !kept(self.workspace.host.as_ref(), &folder).iter().any(|(known, _)| known == id) {
-            return Err("That saved state is no longer there.".into());
+            return Err(said!("states.gone", "That saved state is no longer there."));
         }
-        Ok(self.workspace.host.read(&format!("{folder}/{id}.md")).map_err(|e| format!("The saved state could not be read: {e}"))?)
+        self.workspace.host.read(&format!("{folder}/{id}.md")).map_err(|e| said!("states.not-read", "The saved state could not be read: {why}", why = e))
     }
 
     /// Sets the document back to a saved state. `present` is the text in the window, saved or not:
@@ -149,14 +149,15 @@ impl Session {
     pub fn restore_state(&self, id: &str, present: &str) -> Result<Restored, Said> {
         let host = self.workspace.host.as_ref();
         let text = self.saved_state(id)?;
-        let to = ts_of(id).ok_or("That is no saved state.")?;
+        let to = ts_of(id).ok_or_else(|| said!("states.none", "That is no saved state."))?;
         // going back is for a text that went wrong: with nothing to bring back it would only take questions out of the count
         if text == present {
-            return Err("That saved state is the text as it is now: there is nothing to go back to.".into());
+            return Err(said!("states.is-present", "That saved state is the text as it is now: there is nothing to go back to."));
         }
         // kept even where it is the newest state's text already: its moment is what taking this back sets the log to
         let limit = Some(self.kept_states.load(Ordering::Relaxed) as usize).filter(|number| *number > 0);
-        keep(host, &self.states_folder(), present, limit, true).map_err(|e| format!("The present text could not be kept, so nothing was changed: {e}"))?;
+        keep(host, &self.states_folder(), present, limit, true)
+            .map_err(|e| said!("states.present-not-kept", "The present text could not be kept, so nothing was changed: {why}", why = e))?;
         let questions = |entries: &[LogEntry]| entries.iter().filter(|e| matches!(e, LogEntry::Prompt(_))).count();
         let all = self.workspace.log.read_all().map_err(|e| e.to_string())?;
         let before = questions(&self.workspace.log.read().map_err(|e| e.to_string())?);
@@ -164,11 +165,14 @@ impl Session {
         if !all.is_empty() {
             let entry =
                 RestoreEntry { id: host.new_id(), ts: host.now(), session: self.workspace.session.clone(), paper: self.workspace.sidecar.name.clone(), to, ..Default::default() };
-            self.workspace.log.append(&LogEntry::Restore(entry)).map_err(|e| format!("The AI log could not be written, so nothing was changed: {e}"))?;
+            self.workspace
+                .log
+                .append(&LogEntry::Restore(entry))
+                .map_err(|e| said!("log.not-written-nothing-changed", "The AI log could not be written, so nothing was changed: {why}", why = e))?;
         }
         // the file keeps its line endings, as with a save
         let written = crate::disk::with_endings(&self.disk.lock().unwrap(), &text);
-        host.write(&self.workspace.sidecar.document, &written).map_err(|e| format!("The document could not be written: {e}"))?;
+        host.write(&self.workspace.sidecar.document, &written).map_err(|e| said!("document.not-written", "The document could not be written: {why}", why = e))?;
         *self.disk.lock().unwrap() = written.clone();
         *self.saved.lock().unwrap() = text.clone();
         if self.workspace.sidecar.info(host).is_some() {

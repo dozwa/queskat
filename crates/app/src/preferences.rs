@@ -8,6 +8,7 @@ use crate::BackendSettings;
 use queskat_core::disclosure::Lang;
 use queskat_core::host::DiskHost;
 use queskat_core::report::{word, Form};
+use queskat_core::said;
 use queskat_core::said::Said;
 use queskat_core::stored;
 use queskat_core::turn::Languages;
@@ -242,7 +243,7 @@ pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
 /// Writes one of the editor's own files. One that a newer editor wrote is left as it is, and one
 /// that cannot be read is set aside first (see `queskat_core::stored`).
 pub(crate) fn write_json(file: &Path, kind: &stored::Kind, value: &Value) -> Result<(), Said> {
-    Ok(stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| format!("The settings could not be saved: {e}"))?)
+    stored::write(&DiskHost, &file.to_string_lossy(), kind, value).map_err(|e| said!("settings.not-saved", "The settings could not be saved: {why}", why = e))
 }
 
 /// Looks at the editor's own files before they are used: one that cannot be read is set aside,

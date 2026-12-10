@@ -6,6 +6,7 @@
 
 use queskat_core::chats::{self, Chat};
 use queskat_core::disclosure::Kept;
+use queskat_core::said;
 use queskat_core::said::Said;
 use queskat_core::types::Attachment;
 use serde::{Deserialize, Serialize};
@@ -66,11 +67,16 @@ fn name_of(path: &str) -> String {
 }
 
 fn read_export(path: &str) -> Result<Vec<u8>, Said> {
-    let size = std::fs::metadata(path).map_err(|e| format!("{path} could not be read: {e}"))?.len();
+    let size = std::fs::metadata(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = path.to_string(), why = e))?.len();
     if size > LARGEST_EXPORT {
-        return Err(format!("{} is larger than the editor reads ({} MB at most).", name_of(path), LARGEST_EXPORT / 1024 / 1024).into());
+        return Err(said!(
+            "outside.export-too-large",
+            "{file} is larger than the editor reads ({most} MB at most).",
+            file = name_of(path).to_string(),
+            most = (LARGEST_EXPORT / 1024 / 1024).to_string()
+        ));
     }
-    Ok(std::fs::read(path).map_err(|e| format!("{path} could not be read: {e}"))?)
+    std::fs::read(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = path.to_string(), why = e))
 }
 
 /// The conversations a file holds. A file that is no chat the editor knows has none; it can still be kept as a file.
@@ -90,12 +96,12 @@ pub fn conversations(path: &str) -> Result<Conversations, Said> {
 
 /// Writes a new file into `folder` and says how the log names it.
 fn put(folder: &str, file: &str, content: &[u8], kind: &str, turns: usize, title: &str, from: &str) -> Result<Attachment, Said> {
-    std::fs::create_dir_all(folder).map_err(|e| format!("The folder for what is kept with a statement could not be made: {e}"))?;
+    std::fs::create_dir_all(folder).map_err(|e| said!("outside.folder-not-made", "The folder for what is kept with a statement could not be made: {why}", why = e))?;
     let target = Path::new(folder).join(file);
     if target.exists() {
-        return Err(format!("{file} is already kept.").into());
+        return Err(said!("outside.already-kept", "{file} is already kept.", file = file.to_string()));
     }
-    std::fs::write(&target, content).map_err(|e| format!("{file} could not be kept: {e}"))?;
+    std::fs::write(&target, content).map_err(|e| said!("outside.not-kept", "{file} could not be kept: {why}", file = file.to_string(), why = e))?;
     Ok(Attachment {
         file: file.to_string(),
         kind: kind.to_string(),
@@ -123,21 +129,32 @@ fn plain(name: &str) -> String {
 pub fn keep(folder: &str, new: &NewAttachment, new_id: &dyn Fn() -> String) -> Result<Vec<Attachment>, Said> {
     match new {
         NewAttachment::File { path } => {
-            let size = std::fs::metadata(path).map_err(|e| format!("{path} could not be read: {e}"))?.len();
+            let size = std::fs::metadata(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = path.to_string(), why = e))?.len();
             if size > LARGEST_FILE {
-                return Err(format!("{} is larger than what is kept as a file ({} MB at most).", name_of(path), LARGEST_FILE / 1024 / 1024).into());
+                return Err(said!(
+                    "outside.file-too-large",
+                    "{file} is larger than what is kept as a file ({most} MB at most).",
+                    file = name_of(path).to_string(),
+                    most = (LARGEST_FILE / 1024 / 1024).to_string()
+                ));
             }
-            let content = std::fs::read(path).map_err(|e| format!("{path} could not be read: {e}"))?;
+            let content = std::fs::read(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = path.to_string(), why = e))?;
             let name = name_of(path);
             Ok(vec![put(folder, &format!("{}-{}", new_id(), plain(&name)), &content, "file", 0, &name, "")?])
         }
         NewAttachment::Chats { path, conversations } => {
             let content = read_export(path)?;
-            let (form, chats) = std::str::from_utf8(&content).ok().and_then(chats::read).ok_or_else(|| format!("{} is not a chat the editor can read.", name_of(path)))?;
+            let (form, chats) = std::str::from_utf8(&content)
+                .ok()
+                .and_then(chats::read)
+                .ok_or_else(|| said!("outside.not-a-chat", "{file} is not a chat the editor can read.", file = name_of(path).to_string()))?;
             let whole = sha256(&content);
             let mut kept = Vec::new();
             for index in conversations {
-                let mut chat = chats.get(*index).cloned().ok_or_else(|| format!("{} has no conversation {}.", name_of(path), index + 1))?;
+                let mut chat = chats
+                    .get(*index)
+                    .cloned()
+                    .ok_or_else(|| said!("outside.no-conversation", "{file} has no conversation {number}.", file = name_of(path).to_string(), number = (index + 1).to_string()))?;
                 (chat.from, chat.from_sha256) = (name_of(path), whole.clone());
                 kept.push(put(folder, &format!("chat-{}.json", new_id()), chat.to_file().as_bytes(), "chat", chat.turns.len(), &chat.title, form)?);
             }
@@ -146,7 +163,7 @@ pub fn keep(folder: &str, new: &NewAttachment, new_id: &dyn Fn() -> String) -> R
         NewAttachment::Text { text } => {
             let text = text.replace("\r\n", "\n");
             if text.trim().is_empty() {
-                return Err("There is no text to keep.".into());
+                return Err(said!("outside.no-text", "There is no text to keep."));
             }
             Ok(vec![match chats::from_text(&text) {
                 Some(chat) => put(folder, &format!("chat-{}.json", new_id()), chat.to_file().as_bytes(), "chat", chat.turns.len(), "", chats::PASTED)?,

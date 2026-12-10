@@ -2,6 +2,7 @@
 //! the document, and a copy of it beside the document when the author wants one. The picture
 //! itself is only read, never moved or changed.
 
+use queskat_core::said;
 use queskat_core::said::Said;
 use queskat_core::words::Format;
 use serde::Serialize;
@@ -12,7 +13,6 @@ pub const KINDS: [&str; 7] = ["png", "jpg", "jpeg", "gif", "svg", "webp", "pdf"]
 /// What LaTeX sets with `\includegraphics`, whichever engine builds the PDF.
 pub const LATEX_KINDS: [&str; 4] = ["png", "jpg", "jpeg", "pdf"];
 /// Why another kind is refused in a LaTeX document.
-const NOT_FOR_LATEX: &str = "LaTeX sets PNG, JPEG and PDF. Save the picture as one of those first (a drawing as PDF), then place it.";
 /// The folder beside the document that copies go into, unless the project names another.
 pub const FOLDER: &str = "images";
 
@@ -28,7 +28,11 @@ pub fn folder_name(wanted: &str) -> Result<String, Said> {
     if is_plain {
         Ok(name.to_string())
     } else {
-        Err(format!("“{wanted}” cannot be the pictures' folder: it needs a plain name, such as images or figures, without slashes and not starting with a dot.").into())
+        Err(said!(
+            "pictures.folder-name",
+            "“{name}” cannot be the pictures' folder: it needs a plain name, such as images or figures, without slashes and not starting with a dot.",
+            name = wanted.to_string()
+        ))
     }
 }
 
@@ -96,7 +100,12 @@ impl Picture {
             self.path = inner.replace("%3C", "<").replace("%3E", ">");
         }
         match self.path.chars().find(|c| ['%', '#', '{', '}', '\\', '~', '$', '&', '^'].contains(c)) {
-            Some(c) => Err(format!("{} has a “{c}” in its name or its folder's, which LaTeX reads as a command. Give it a plain name, then place it.", self.path).into()),
+            Some(c) => Err(said!(
+                "pictures.latex-character",
+                "{file} has a “{character}” in its name or its folder's, which LaTeX reads as a command. Give it a plain name, then place it.",
+                file = self.path.to_string(),
+                character = c.to_string()
+            )),
             None => Ok(self),
         }
     }
@@ -106,7 +115,11 @@ impl Picture {
 pub fn check_for_latex(file: &str) -> Result<(), Said> {
     let kind = Path::new(file).extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
     if !LATEX_KINDS.contains(&kind.as_str()) {
-        return Err(format!("{file} cannot be placed in a LaTeX document: {NOT_FOR_LATEX}").into());
+        return Err(said!(
+            "pictures.not-for-latex",
+            "{file} cannot be placed in a LaTeX document: LaTeX sets PNG, JPEG and PDF. Save the picture as one of those first (a drawing as PDF), then place it.",
+            file = file
+        ));
     }
     check(file)
 }
@@ -117,7 +130,7 @@ pub fn check_kind_for_latex(kind: &str) -> Result<(), Said> {
     if LATEX_KINDS.contains(&kind.as_str()) {
         Ok(())
     } else {
-        Err(format!("A picture of the kind “{kind}” cannot be placed in a LaTeX document: {NOT_FOR_LATEX}").into())
+        Err(said!("pictures.kind-not-for-latex", "A picture of the kind “{kind}” cannot be placed in a LaTeX document: LaTeX sets PNG, JPEG and PDF. Save the picture as one of those first (a drawing as PDF), then place it.", kind = kind))
     }
 }
 
@@ -125,10 +138,10 @@ pub fn check_kind_for_latex(kind: &str) -> Result<(), Said> {
 pub fn check(file: &str) -> Result<(), Said> {
     let kind = Path::new(file).extension().and_then(|kind| kind.to_str()).unwrap_or("").to_ascii_lowercase();
     if !KINDS.contains(&kind.as_str()) {
-        return Err(format!("{file} is not a picture the export can use. It takes PNG, JPEG, GIF, SVG, WebP and PDF.").into());
+        return Err(said!("pictures.not-for-export", "{file} is not a picture the export can use. It takes PNG, JPEG, GIF, SVG, WebP and PDF.", file = file.to_string()));
     }
     if !Path::new(file).is_file() {
-        return Err(format!("{file} is not there.").into());
+        return Err(said!("files.not-there", "{file} is not there.", file = file.to_string()));
     }
     Ok(())
 }
@@ -166,7 +179,7 @@ pub fn shown(folder: &str, way: &str) -> Option<String> {
 /// gets a number. The same picture is not copied twice.
 pub fn copy_beside(folder: &str, into: &str, file: &str) -> Result<Picture, Said> {
     check(file)?;
-    let content = std::fs::read(file).map_err(|e| format!("{file} could not be read: {e}"))?;
+    let content = std::fs::read(file).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = file.to_string(), why = e))?;
     let source = Path::new(file);
     let (stem, kind) = (source.file_stem().and_then(|s| s.to_str()).unwrap_or("picture"), source.extension().and_then(|s| s.to_str()).unwrap_or("png"));
     put_beside(folder, into, stem, kind, &content)
@@ -177,10 +190,14 @@ pub fn copy_beside(folder: &str, into: &str, file: &str) -> Result<Picture, Said
 pub fn save_beside(folder: &str, into: &str, kind: &str, content: &[u8], day: &str) -> Result<Picture, Said> {
     let kind = kind.trim_start_matches('.').to_ascii_lowercase();
     if !KINDS.contains(&kind.as_str()) {
-        return Err(format!("A picture of the kind “{kind}” cannot be used by the export. It takes PNG, JPEG, GIF, SVG, WebP and PDF.").into());
+        return Err(said!(
+            "pictures.kind-not-for-export",
+            "A picture of the kind “{kind}” cannot be used by the export. It takes PNG, JPEG, GIF, SVG, WebP and PDF.",
+            kind = kind.to_string()
+        ));
     }
     if content.is_empty() {
-        return Err("The picture is empty.".into());
+        return Err(said!("pictures.empty", "The picture is empty."));
     }
     put_beside(folder, into, &format!("picture-{day}"), &kind, content)
 }
@@ -188,18 +205,20 @@ pub fn save_beside(folder: &str, into: &str, kind: &str, content: &[u8], day: &s
 fn put_beside(folder: &str, into: &str, stem: &str, kind: &str, content: &[u8]) -> Result<Picture, Said> {
     let into = folder_name(into)?;
     let target_folder = Path::new(folder).join(&into);
-    std::fs::create_dir_all(&target_folder).map_err(|e| format!("The folder {into} could not be made beside the document: {e}"))?;
+    std::fs::create_dir_all(&target_folder)
+        .map_err(|e| said!("pictures.folder-not-made", "The folder {folder} could not be made beside the document: {why}", folder = into.to_string(), why = e))?;
     for n in 1..1000 {
         let name = if n == 1 { format!("{stem}.{kind}") } else { format!("{stem}-{n}.{kind}") };
         let target = target_folder.join(&name);
         match std::fs::read(&target) {
             Ok(there) if there != content => continue,
             Ok(_) => {}
-            Err(_) => std::fs::write(&target, content).map_err(|e| format!("The picture could not be copied to {}: {e}", target.display()))?,
+            Err(_) => std::fs::write(&target, content)
+                .map_err(|e| said!("pictures.not-copied-to", "The picture could not be copied to {target}: {why}", target = target.display().to_string(), why = e))?,
         }
         return Ok(Picture { path: written(&format!("{into}/{name}")), name, is_inside: true });
     }
-    Err(format!("There are too many pictures named {stem} in {into}.").into())
+    Err(said!("pictures.too-many-named", "There are too many pictures named {name} in {folder}.", name = stem.to_string(), folder = into.to_string()))
 }
 
 // ------------------------------------------------------------ when the document moves
@@ -392,9 +411,11 @@ pub fn copy_all(copies: &[(String, String)]) -> Result<(), Said> {
             continue;
         }
         if let Some(folder) = Path::new(to).parent() {
-            std::fs::create_dir_all(folder).map_err(|e| format!("The folder for {to} could not be made: {e}"))?;
+            std::fs::create_dir_all(folder)
+                .map_err(|e| said!("pictures.target-folder-not-made", "The folder for {file} could not be made: {why}", file = to.to_string(), why = e))?;
         }
-        std::fs::copy(from, to).map_err(|e| format!("The picture {from} could not be copied to {to}: {e}"))?;
+        std::fs::copy(from, to)
+            .map_err(|e| said!("pictures.not-copied", "The picture {from} could not be copied to {to}: {why}", from = from.to_string(), to = to.to_string(), why = e))?;
     }
     Ok(())
 }

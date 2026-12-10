@@ -34,15 +34,21 @@ pub fn kind_of(path: &str) -> Kind {
 pub fn text_of(path: &str, kind: Kind) -> Result<String, Said> {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let text = match kind {
-        Kind::Text => std::fs::read_to_string(path).map_err(|e| format!("{name} could not be read: {e}"))?,
-        Kind::Pandoc(format) => with_pandoc(path, format).map_err(|e| format!("{name} could not be read: {e}"))?,
+        Kind::Text => std::fs::read_to_string(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = name.to_string(), why = e))?,
+        Kind::Pandoc(format) => with_pandoc(path, format).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = name.to_string(), why = e))?,
         Kind::Pdf => {
-            let bytes = std::fs::read(path).map_err(|e| format!("{name} could not be read: {e}"))?;
+            let bytes = std::fs::read(path).map_err(|e| said!("files.not-read", "{file} could not be read: {why}", file = name.to_string(), why = e))?;
             // the library gives up loudly on some files; that is an unreadable file, not a crash of the editor
             let found = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem(&bytes));
             match found {
                 Ok(Ok(text)) => text,
-                _ => return Err(format!("{name} could not be read as a PDF. If it opens in a PDF reader, save its text as a .txt file and link that.").into()),
+                _ => {
+                    return Err(said!(
+                        "linked.pdf-not-read",
+                        "{file} could not be read as a PDF. If it opens in a PDF reader, save its text as a .txt file and link that.",
+                        file = name.to_string()
+                    ))
+                }
             }
         }
     };
@@ -70,7 +76,7 @@ fn tidy(text: &str) -> String {
 }
 
 fn with_pandoc(path: &str, format: &str) -> Result<String, Said> {
-    let pandoc = find_program("pandoc").ok_or("pandoc, which reads such files, was not found. Save the file as text and link that.")?;
+    let pandoc = find_program("pandoc").ok_or_else(|| said!("linked.pandoc-missing", "pandoc, which reads such files, was not found. Save the file as text and link that."))?;
     let mut command = Command::new(pandoc);
     command.args(["--from", format, "--to", "plain", "--wrap=none", "--sandbox", path]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
@@ -78,10 +84,11 @@ fn with_pandoc(path: &str, format: &str) -> Result<String, Said> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
-    let output = command.output().map_err(|e| format!("pandoc could not be started: {e}"))?;
+    let output = command.output().map_err(|e| said!("export.pandoc-not-started", "pandoc could not be started: {why}", why = e))?;
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
-        return Err(said.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("pandoc could not read it").into());
+        // pandoc's own last line, or that it gave none
+        return Err(said.lines().map(str::trim).rfind(|line| !line.is_empty()).map_or_else(|| said!("linked.pandoc-failed", "pandoc could not read it"), Said::plain));
     }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }

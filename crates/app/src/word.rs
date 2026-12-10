@@ -5,6 +5,7 @@
 //! writes the author's document.
 
 use crate::export::{find_program, Layout, PageNumbers, Paper};
+use queskat_core::said;
 use queskat_core::said::Said;
 use std::io::{Cursor, Read, Write};
 use std::process::{Command, Stdio};
@@ -14,7 +15,7 @@ const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/20
 
 /// The Word file pandoc takes its styles from when it is shown no other.
 fn pandocs_own() -> Result<Vec<u8>, Said> {
-    let pandoc = find_program("pandoc").ok_or("pandoc is not installed. Install it from pandoc.org, then export again.")?;
+    let pandoc = find_program("pandoc").ok_or_else(|| said!("export.pandoc-missing", "pandoc is not installed. Install it from pandoc.org, then export again."))?;
     let mut command = Command::new(pandoc);
     command.args(["--print-default-data-file", "reference.docx"]).stdin(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
@@ -22,9 +23,9 @@ fn pandocs_own() -> Result<Vec<u8>, Said> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // no console window
     }
-    let output = command.output().map_err(|e| format!("pandoc could not be started: {e}"))?;
+    let output = command.output().map_err(|e| said!("export.pandoc-not-started", "pandoc could not be started: {why}", why = e))?;
     if !output.status.success() || output.stdout.is_empty() {
-        return Err("pandoc did not give its Word styles, so the layout could not be written into them.".into());
+        return Err(said!("word.no-styles", "pandoc did not give its Word styles, so the layout could not be written into them."));
     }
     Ok(output.stdout)
 }
@@ -111,13 +112,13 @@ fn numbered_part(tag: &str, align: &str) -> String {
 /// pandoc's reference file with the layout written into it.
 pub fn styled(reference: &[u8], layout: &Layout, paper: Paper) -> Result<Vec<u8>, Said> {
     let layout = layout.within_limits();
-    let broken = |e: zip::result::ZipError| format!("pandoc's Word styles could not be read: {e}");
+    let broken = |e: zip::result::ZipError| said!("word.styles-not-read", "pandoc's Word styles could not be read: {why}", why = e.to_string());
     let mut archive = zip::ZipArchive::new(Cursor::new(reference)).map_err(broken)?;
     let mut parts: Vec<(String, Vec<u8>)> = Vec::new();
     for index in 0..archive.len() {
         let mut file = archive.by_index(index).map_err(broken)?;
         let mut content = Vec::new();
-        file.read_to_end(&mut content).map_err(|e| format!("pandoc's Word styles could not be read: {e}"))?;
+        file.read_to_end(&mut content).map_err(|e| said!("word.styles-not-read", "pandoc's Word styles could not be read: {why}", why = e))?;
         parts.push((file.name().to_string(), content));
     }
     let mut change = |name: &str, with: &dyn Fn(&str) -> String| {
@@ -187,10 +188,10 @@ pub fn styled(reference: &[u8], layout: &Layout, paper: Paper) -> Result<Vec<u8>
     let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (name, content) in &parts {
-        writer.start_file(name.as_str(), options).map_err(|e| format!("The Word styles could not be written: {e}"))?;
-        writer.write_all(content).map_err(|e| format!("The Word styles could not be written: {e}"))?;
+        writer.start_file(name.as_str(), options).map_err(|e| said!("word.styles-not-written", "The Word styles could not be written: {why}", why = e.to_string()))?;
+        writer.write_all(content).map_err(|e| said!("word.styles-not-written", "The Word styles could not be written: {why}", why = e))?;
     }
-    Ok(writer.finish().map_err(|e| format!("The Word styles could not be written: {e}"))?.into_inner())
+    Ok(writer.finish().map_err(|e| said!("word.styles-not-written", "The Word styles could not be written: {why}", why = e.to_string()))?.into_inner())
 }
 
 #[cfg(test)]

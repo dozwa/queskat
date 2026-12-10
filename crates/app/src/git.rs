@@ -627,7 +627,7 @@ pub fn pull(root: &str) -> Result<Synced, Said> {
         return if no_sign_in(&fetched.err) {
             Ok(Synced::NoSignIn { said: fetched.err })
         } else {
-            Err(said!("git.server-not-reached", "The server could not be reached: {why}", why = &fetched.err))
+            Err(said!("server.not-reached", "The server could not be reached: {why}", why = &fetched.err))
         };
     }
     let status = branch_state(root)?;
