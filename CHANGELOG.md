@@ -13,6 +13,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+### Added
+
+- The logo as vector graphics: illustration, sign, lettering, the logos and the app icons are in
+  `branding/svg/` as SVG, for print and large sizes.
+
 ### Changed
 
 - `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
