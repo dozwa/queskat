@@ -1988,7 +1988,7 @@ impl Session {
 
     /// What became of points of a report: 'adopted', 'adapted', 'rejected', or 'open' to take an earlier word back.
     pub fn set_points(&self, turn: &str, points: &[String], use_: &str, note: &str) -> Result<(), Said> {
-        Ok(queskat_core::report::set_points(&self.workspace, turn, points, use_, note)?)
+        queskat_core::report::set_points(&self.workspace, turn, points, use_, note)
     }
 
     pub fn thread(&self, id: &str) -> Result<Vec<ThreadMessage>, Said> {
