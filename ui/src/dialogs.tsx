@@ -5,6 +5,7 @@ import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
 import { Confirmed, Dialog, Done, Working } from './parts'
+import { sayReport } from './said'
 
 export { Dialog }
 
@@ -93,7 +94,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
       setTold(true)
       setError('')
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
 
@@ -145,7 +146,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
       {cannot !== '' && <p className="hint">{cannot}</p>}
       {error !== '' && <p className="error" role="alert">{error}</p>}
       {exported !== null && isTold && (
-        <Done title={t.disclosureWritten} onClose={() => setTold(false)} actions={<button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>}>
+        <Done title={t.disclosureWritten} onClose={() => setTold(false)} actions={<button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(sayReport(e)))}>{showInFolder()}</button>}>
           {exported.paths.map(path => <p key={path} className="done-file">{fileName(path)}</p>)}
           <p className="muted">{t.disclosureWrittenTo(<code>{exported.paths[0]!.slice(0, exported.paths[0]!.length - fileName(exported.paths[0]!).length)}</code>)}</p>
           <p className="muted">{t.disclosureTextBehind}</p>
@@ -160,7 +161,7 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
             ))}
           </ul>
           <div className="row written">
-            <button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
+            <button onClick={() => void api.showWritten(exported.paths[0]!, 'folder').catch(e => setError(sayReport(e)))}>{showInFolder()}</button>
             <button onClick={() => void copy()}>{t.copyText}</button>
             {isCopied && <Confirmed onGone={() => setCopied(false)}>{t.copied}</Confirmed>}
           </div>
@@ -274,7 +275,7 @@ export function BuildDialog({ api, getText, onSave, onClose }: { api: Api; getTe
   const t = m.dialogs
 
   useEffect(() => {
-    api.buildSetup(getText()).then(setSetup, e => setError(String(e)))
+    api.buildSetup(getText()).then(setSetup, e => setError(sayReport(e)))
     // asked once, for the text as it is when the dialog opens
   }, [api])
 
@@ -287,12 +288,12 @@ export function BuildDialog({ api, getText, onSave, onClose }: { api: Api; getTe
       if (!(await onSave())) return setError(t.buildNotSaved)
       setBuilt(await api.buildPdf(getText(), engine))
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     } finally {
       setWorking(false)
     }
   }
-  const show = (path: string, how: 'open' | 'folder') => void api.showWritten(path, how).catch(e => setError(String(e)))
+  const show = (path: string, how: 'open' | 'folder') => void api.showWritten(path, how).catch(e => setError(sayReport(e)))
 
   const engines = setup?.tools.engines ?? []
   const whole = setup?.document
@@ -369,7 +370,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
       setSetup({ tools, targets: { pdf, docx }, whole: whole ?? null })
       // the project's own choice comes before what was chosen last on this computer
       if (kept !== null) setPdf(pdfChoiceFrom(kept))
-    }, e => setError(String(e)))
+    }, e => setError(sayReport(e)))
     // a list that cannot be read leaves the dialog as it is without it
     api.layouts().then(setKept, () => {})
   }, [api])
@@ -377,7 +378,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
   /** Does something with the kept layouts and shows what went wrong. */
   const withKept = (work: () => Promise<void>) => {
     setSavedTo('')
-    void work().then(() => setError(''), e => setError(String(e)))
+    void work().then(() => setError(''), e => setError(sayReport(e)))
   }
 
   const write = async () => {
@@ -392,7 +393,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
       setMade(await api.exportDocument(format, target, getText(), { ...pdf, engine, ...(isWhole ? { wholeProject: true } : {}) }))
       setError('')
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     } finally {
       setWorking(false)
     }
@@ -410,7 +411,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
       setPreviewed(shown)
       setError('')
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     } finally {
       setWorking(false)
     }
@@ -495,7 +496,7 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
         <>
           <div className="row">
             <span>{pdf.wordTemplate === '' ? t.wordNoTemplate : t.wordTemplate(<code title={pdf.wordTemplate}>{pdf.wordTemplate.split(/[\\/]/).pop()}</code>)}</span>
-            <button onClick={() => void api.pickWordTemplate().then(picked => picked !== null && choose({ wordTemplate: picked }), e => setError(String(e)))}>{t.wordChooseTemplate}</button>
+            <button onClick={() => void api.pickWordTemplate().then(picked => picked !== null && choose({ wordTemplate: picked }), e => setError(sayReport(e)))}>{t.wordChooseTemplate}</button>
             {pdf.wordTemplate !== '' && <button className="link" onClick={() => choose({ wordTemplate: '' })}>{t.wordRemoveTemplate}</button>}
           </div>
           {pdf.wordTemplate === '' ? <More guide="Exporting-to-PDF-and-Word" more={t.wordNoteMore}>{t.wordNote}</More> : <p className="muted">{t.wordTemplateNote}</p>}
@@ -644,8 +645,8 @@ export function ExportDialog({ api, getText, differs = 0, onShowDiffers, onClose
           onClose={onClose}
           actions={
             <>
-              <button onClick={() => void api.showWritten(made.path, 'open').catch(e => setError(String(e)))}>{t.openFile}</button>
-              <button onClick={() => void api.showWritten(made.path, 'folder').catch(e => setError(String(e)))}>{showInFolder()}</button>
+              <button onClick={() => void api.showWritten(made.path, 'open').catch(e => setError(sayReport(e)))}>{t.openFile}</button>
+              <button onClick={() => void api.showWritten(made.path, 'folder').catch(e => setError(sayReport(e)))}>{showInFolder()}</button>
             </>
           }
         >
@@ -756,7 +757,7 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
       setError('')
       setStatus(t.feedbackOpened(way))
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
   const addLog = async (isWanted: boolean) => {
@@ -765,7 +766,7 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
     try {
       setLog(await api.recentDiagnostics(LOG_MINUTES))
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
   const saveFile = async () => {
@@ -778,7 +779,7 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
       setError('')
       setStatus(t.reportFileSaved(text !== null))
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
   const copy = async () => {
@@ -880,7 +881,7 @@ export function UsageChoice({ api, ping, figures, onChange }: { api: Api; ping: 
   const [preview, setPreview] = useState<[string, string] | null>(null)
   const [statement, setStatement] = useState<string | null>(null)
   const [error, setError] = useState('')
-  const show = <T,>(shown: T | null, load: () => Promise<T>, set: (value: T | null) => void) => (shown !== null ? set(null) : void load().then(set, e => setError(String(e))))
+  const show = <T,>(shown: T | null, load: () => Promise<T>, set: (value: T | null) => void) => (shown !== null ? set(null) : void load().then(set, e => setError(sayReport(e))))
   return (
     <>
       <label className="check">
@@ -924,7 +925,7 @@ export function UsageDialog({ api, onAnswered }: { api: Api; onAnswered(saved: P
   const [ping, setPing] = useState(false)
   const [figures, setFigures] = useState(false)
   const [error, setError] = useState('')
-  const answer = (withPing: boolean, withFigures: boolean) => void api.usageAnswered(withPing, withFigures).then(onAnswered, e => (setError(String(e)), onAnswered(null)))
+  const answer = (withPing: boolean, withFigures: boolean) => void api.usageAnswered(withPing, withFigures).then(onAnswered, e => (setError(sayReport(e)), onAnswered(null)))
   return (
     <Dialog title={t.usageTitle} onClose={() => answer(false, false)}>
       <p>{t.usageIntro}</p>
@@ -952,12 +953,12 @@ export function TermsDialog({ api, isChange, onAgreed }: { api: Api; isChange: b
   const [error, setError] = useState('')
   const [isBusy, setBusy] = useState(false)
   useEffect(() => {
-    api.termsText(language).then(setTerms, e => setError(String(e)))
-    api.privacyStatement(language).then(setStatement, e => setError(String(e)))
+    api.termsText(language).then(setTerms, e => setError(sayReport(e)))
+    api.privacyStatement(language).then(setStatement, e => setError(sayReport(e)))
   }, [api])
   const agree = () => {
     setBusy(true)
-    api.termsAgreed().then(onAgreed, e => (setError(String(e)), setBusy(false)))
+    api.termsAgreed().then(onAgreed, e => (setError(sayReport(e)), setBusy(false)))
   }
   const text = reading === 'terms' ? terms : statement
   return (
@@ -973,7 +974,7 @@ export function TermsDialog({ api, isChange, onAgreed }: { api: Api; isChange: b
       <p className="muted stays">{t.termsNotUsage}</p>
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
-        <button onClick={() => void api.quit().catch(e => setError(String(e)))}>{t.termsQuit}</button>
+        <button onClick={() => void api.quit().catch(e => setError(sayReport(e)))}>{t.termsQuit}</button>
         <span className="spacer" />
         <button className="primary" disabled={isBusy || terms === null} onClick={agree}>{t.termsAgree}</button>
       </div>
@@ -1003,7 +1004,7 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onSk
     let isOpen = true
     api.checkForUpdate().then(
       next => isOpen && (setNow(next), foundRef.current?.(next)),
-      e => isOpen && setError(t.updateNotChecked(String(e))),
+      e => isOpen && setError(t.updateNotChecked(sayReport(e))),
     )
     return () => {
       isOpen = false
@@ -1017,16 +1018,16 @@ export function UpdateDialog({ api, version, found, beforeInstall, onFound, onSk
       await beforeInstall()
       await api.installUpdate()
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
     setInstalling(false)
   }
   const skip = (skipped: string) =>
     api.skipUpdate(skipped).then(
       () => (onSkipped?.(), onClose()),
-      e => setError(String(e)),
+      e => setError(sayReport(e)),
     )
-  const releases = <button onClick={() => void api.openGuide('releases').catch(e => setError(String(e)))}>{t.updateReleases}</button>
+  const releases = <button onClick={() => void api.openGuide('releases').catch(e => setError(sayReport(e)))}>{t.updateReleases}</button>
   return (
     <Dialog title={t.updateTitle} onClose={onClose} mayClose={() => !isInstalling}>
       {now === null && error === '' && <p role="status">{t.updateChecking}</p>}

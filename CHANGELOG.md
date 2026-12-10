@@ -29,6 +29,11 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **What the app itself reports can be said in the window's language.** An error about a file, a
+  provider or the export was an English sentence made on the Rust side, and a German window showed
+  it as it came. A report now reaches the window with a name and its values, and the window says
+  it in its language; one without a name is shown in English as before. The first reports have
+  names; the rest follow part by part. (#67)
 - `ROADMAP.md`: thesauri and glossaries as context (#82) have the week after the second brain,
   25 to 31 January 2027, because they build on what that week decides.
 - `BACKLOG.md` no longer says that the workflow `Updates` never ran: it has, and what is left of

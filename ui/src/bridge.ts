@@ -4,7 +4,8 @@ import { type Api, type AskEvent, type AskResult, GUIDES } from './api'
 
 async function call<T>(name: string, args: unknown = {}): Promise<T> {
   const response = await fetch(`/bridge/${name}`, { method: 'POST', body: JSON.stringify(args) })
-  const reply = (await response.json()) as { ok?: T; error?: string }
+  // an error is a text or a report with its name (`said.ts`), as the app hands it on
+  const reply = (await response.json()) as { ok?: T; error?: unknown }
   if (reply.error !== undefined) throw reply.error
   return reply.ok as T
 }

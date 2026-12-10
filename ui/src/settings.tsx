@@ -7,6 +7,7 @@ import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMIT
 import { More } from './more'
 import { Confirmed, Working } from './parts'
 import sign from './assets/queskat-sign.png'
+import { sayReport } from './said'
 
 type Kind = 'anthropic' | 'local' | 'other' | 'claudeCode'
 
@@ -72,7 +73,7 @@ function useAi(api: Api, settings: SettingsView) {
       if (found.length > 0 && !found.some(choice => choice.id === model.trim())) setModel(found[0]!.id)
     } catch (e) {
       setChoices(null)
-      setError(String(e))
+      setError(sayReport(e))
     } finally {
       setTesting(false)
     }
@@ -244,7 +245,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
   /** The terms of use or the privacy statement, while one is read here. */
   const [legal, setLegal] = useState<{ which: 'terms' | 'privacy'; text: string } | null>(null)
   const readLegal = (which: 'terms' | 'privacy') =>
-    legal?.which === which ? setLegal(null) : void (which === 'terms' ? api.termsText(language) : api.privacyStatement(language)).then(text => setLegal({ which, text }), e => setError(String(e)))
+    legal?.which === which ? setLegal(null) : void (which === 'terms' ? api.termsText(language) : api.privacyStatement(language)).then(text => setLegal({ which, text }), e => setError(sayReport(e)))
   const set = <K extends keyof Preferences>(key: K, value: Preferences[K]) => setDraft(now => ({ ...now, [key]: value }))
 
   useEffect(() => onPreview(draft), [draft, onPreview])
@@ -278,7 +279,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
       }
       close(await api.getSettings())
     } catch (e) {
-      setError(String(e))
+      setError(sayReport(e))
     }
   }
 
@@ -638,11 +639,11 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 )}
                 <dt>{m.settings.repository}</dt>
                 <dd>
-                  <button className="link folder" onClick={() => void api.openGuide('repository').catch(e => setError(String(e)))}>{settings.repository.replace('https://', '')}</button>
+                  <button className="link folder" onClick={() => void api.openGuide('repository').catch(e => setError(sayReport(e)))}>{settings.repository.replace('https://', '')}</button>
                 </dd>
                 <dt>{m.settings.whereSettings}</dt>
                 <dd>
-                  <span className="folder">{settings.settingsFolder}</span> <button className="link" onClick={() => void api.showSettingsFolder().catch(e => setError(String(e)))}>{m.settings.showFolder}</button>
+                  <span className="folder">{settings.settingsFolder}</span> <button className="link" onClick={() => void api.showSettingsFolder().catch(e => setError(sayReport(e)))}>{m.settings.showFolder}</button>
                 </dd>
                 <dt>{m.settings.whereKey}</dt>
                 <dd>{m.settings.whereKeyIs}</dd>
@@ -695,7 +696,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <input type="checkbox" checked={draft.diagnostics} onChange={e => set('diagnostics', e.target.checked)} /> {m.settings.diagnostics}
               </label>
               <div className="row">
-                <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(String(e)))}>{m.settings.diagnosticsDelete}</button>
+                <button onClick={() => void api.clearDiagnostics().then(() => setLogDeleted(true), e => setError(sayReport(e)))}>{m.settings.diagnosticsDelete}</button>
                 {isLogDeleted && <Confirmed onGone={() => setLogDeleted(false)}>{m.settings.diagnosticsDeleted}</Confirmed>}
               </div>
               <h3>{m.settings.feedbackHeading}</h3>
@@ -703,7 +704,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               <div className="row">
                 <button onClick={() => setFeedback('bug')}>{m.settings.reportBug}</button>
                 <button onClick={() => setFeedback('idea')}>{m.settings.feedback}</button>
-                <button onClick={() => (void api.supportAnswered('coffee').catch(() => {}), void api.openGuide('coffee').catch(e => setError(String(e))))}>{m.settings.coffee}</button>
+                <button onClick={() => (void api.supportAnswered('coffee').catch(() => {}), void api.openGuide('coffee').catch(e => setError(sayReport(e))))}>{m.settings.coffee}</button>
               </div>
               <h3>{m.settings.licences}</h3>
               <More more={m.settings.licencesTextMore}>{m.settings.licencesText}</More>

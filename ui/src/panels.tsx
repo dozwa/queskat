@@ -9,6 +9,7 @@ import { m } from './i18n'
 import { linkLines, USE_LABELS, when } from './text'
 import { More } from './more'
 import { Confirmed } from './parts'
+import { sayReport } from './said'
 
 type Node = { type: string; children?: Node[]; data?: { hProperties?: Record<string, unknown> } }
 
@@ -666,7 +667,7 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
       else if (found.canKeepAsFile) add({ kind: 'file', path })
       else setProblem(t.tooLargeToKeep(found.name))
     } catch (e) {
-      setProblem(String(e))
+      setProblem(sayReport(e))
     }
   }
   return (

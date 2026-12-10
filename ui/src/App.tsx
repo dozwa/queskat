@@ -20,6 +20,7 @@ import { SettingsDialog } from './settings'
 import { OutsideDialog, StatesDialog } from './states'
 import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
+import { sayReport } from './said'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
@@ -144,7 +145,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const preferences = settings?.preferences ?? STANDARD
   // an opened explanation may end with a link to its page of the user guide; this is how that page is opened
   useEffect(() => {
-    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(String(e))))
+    guideOpensWith(page => void api.openGuide(`guide:${page}`).catch(e => setError(sayReport(e))))
     return () => guideOpensWith(null)
   }, [api])
   const preferencesRef = useRef(preferences)
@@ -192,7 +193,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
   const panelNow = () => panelWidth ?? (work.current?.querySelector('.panel')?.getBoundingClientRect().width || PANEL_STANDARD)
 
-  const fail = (e: unknown) => setError(typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
+  const fail = (e: unknown) => setError(sayReport(e))
 
   const refreshLog = useCallback(async () => {
     try {

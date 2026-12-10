@@ -12,6 +12,7 @@
 use queskat_app::preferences::Preferences;
 use queskat_app::{list_models, make_backend, model_status, tested_models, BackendSettings, ExportOptions, Session};
 use queskat_core::host::DiskHost;
+use queskat_core::said::Said;
 use queskat_core::turn::{Ask, TurnEvent};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -42,11 +43,11 @@ fn update_server() -> Option<String> {
 }
 
 impl Bridge {
-    fn session(&self) -> Result<Arc<Session>, String> {
-        self.session.lock().unwrap().clone().ok_or_else(|| "No document is open.".to_string())
+    fn session(&self) -> Result<Arc<Session>, Said> {
+        self.session.lock().unwrap().clone().ok_or_else(|| queskat_core::said!("window.no-document", "No document is open."))
     }
 
-    fn open(&self) -> Result<Value, String> {
+    fn open(&self) -> Result<Value, Said> {
         // with QUESKAT_SETTINGS the projects' settings and the kept layouts are in that folder, as in the app
         let projects = std::env::var("QUESKAT_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
         let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
@@ -89,7 +90,7 @@ impl Bridge {
     }
 
     /// Every command but `ask`, which streams.
-    fn command(&self, name: &str, args: &Value, runtime: &tokio::runtime::Runtime) -> Result<Value, String> {
+    fn command(&self, name: &str, args: &Value, runtime: &tokio::runtime::Runtime) -> Result<Value, Said> {
         let text = |key: &str| args[key].as_str().unwrap_or_default().to_string();
         match name {
             "get_settings" => Ok(self.settings_view()),
@@ -113,7 +114,7 @@ impl Bridge {
                     }
                     Ok(None) => Ok(json!({ "state": "newest" })),
                     Err(_) if at_start => Ok(Value::Null),
-                    Err(e) => Err(e),
+                    Err(e) => Err(e.into()),
                 }
             }
             "skip_update" => {
@@ -171,79 +172,81 @@ impl Bridge {
                 let free = (1..100).map(|n| std::path::Path::new(&document).with_file_name(format!("chapter-{n}.md"))).find(|file| !file.exists());
                 Ok(free.map_or(Value::Null, |file| json!(file.to_string_lossy())))
             }
-            "project_files" => self.session()?.project_overview(&text("documentText")).map(|overview| json!(overview)),
-            "make_project" => self.session()?.make_project(&text("path")).map(|path| json!(path)),
-            "add_project_file" => self.session()?.add_project_file(&text("path")).map(|_| Value::Null),
-            "remove_project_file" => self.session()?.remove_project_file(&text("path")).map(|_| Value::Null),
+            "project_files" => Ok(self.session()?.project_overview(&text("documentText")).map(|overview| json!(overview))?),
+            "make_project" => Ok(self.session()?.make_project(&text("path")).map(|path| json!(path))?),
+            "add_project_file" => Ok(self.session()?.add_project_file(&text("path")).map(|_| Value::Null)?),
+            "remove_project_file" => Ok(self.session()?.remove_project_file(&text("path")).map(|_| Value::Null)?),
             "order_project_files" => serde_json::from_value::<Vec<String>>(args["paths"].clone())
                 .map_err(|e| e.to_string())
                 .and_then(|paths| self.session()?.order_project_files(&paths))
-                .map(|_| Value::Null),
-            "rename_project_file" => self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path)),
-            "set_project_ai_reads_files" => self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null),
-            "set_project_goal" => self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null),
-            "save_document" => self.session()?.save_checked(&text("text")).map(|saved| json!(saved)),
-            "document_on_disk" => self.session()?.on_disk().map(|found| json!(found)),
-            "reload_document" => self.session()?.reload(args["unsaved"].as_str()).map(|text| json!(text)),
-            "keep_document" => self.session()?.keep_mine().map(|_| Value::Null),
-            "git_state" => self.session()?.git_state(&text("documentText")).map(|found| json!(found)),
+                .map(|_| Value::Null)
+                .map_err(Said::from),
+            "rename_project_file" => Ok(self.session()?.rename_project_file(&text("path"), &text("name")).map(|path| json!(path))?),
+            "set_project_ai_reads_files" => Ok(self.session()?.set_project_ai_reads_files(args["may"].as_bool().unwrap_or(false)).map(|_| Value::Null)?),
+            "set_project_goal" => Ok(self.session()?.set_project_goal(&text("goal"), args["words"].as_u64().map(|words| words as u32)).map(|_| Value::Null)?),
+            "save_document" => Ok(self.session()?.save_checked(&text("text")).map(|saved| json!(saved))?),
+            "document_on_disk" => Ok(self.session()?.on_disk().map(|found| json!(found))?),
+            "reload_document" => Ok(self.session()?.reload(args["unsaved"].as_str()).map(|text| json!(text))?),
+            "keep_document" => Ok(self.session()?.keep_mine().map(|_| Value::Null)?),
+            "git_state" => Ok(self.session()?.git_state(&text("documentText")).map(|found| json!(found))?),
             "git_set_sidecar" => {
                 let choice = serde_json::from_value(args["choice"].clone()).map_err(|e| e.to_string())?;
-                queskat_app::git::set_sidecar(&self.session()?.git_root()?, choice).map(|_| Value::Null)
+                Ok(queskat_app::git::set_sidecar(&self.session()?.git_root()?, choice).map(|_| Value::Null)?)
             }
             "git_commit" | "git_untrack_build" => {
                 let paths: Vec<String> = serde_json::from_value(args["paths"].clone()).map_err(|e| e.to_string())?;
                 let root = self.session()?.git_root()?;
                 if name == "git_commit" { queskat_app::git::commit(&root, &paths, &text("message")) } else { queskat_app::git::untrack_build(&root, &paths, &text("message")) }
                     .map(|_| Value::Null)
+                    .map_err(Said::from)
             }
-            "git_pull" => queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done)),
-            "git_push" => queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done)),
-            "git_merge" => queskat_app::git::merge(&self.session()?.git_root()?).map(|done| json!(done)),
-            "git_conflicts" => self.session()?.git_conflicts().map(|found| json!(found)),
+            "git_pull" => Ok(queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done))?),
+            "git_push" => Ok(queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done))?),
+            "git_merge" => Ok(queskat_app::git::merge(&self.session()?.git_root()?).map(|done| json!(done))?),
+            "git_conflicts" => Ok(self.session()?.git_conflicts().map(|found| json!(found))?),
             "git_resolve" => {
                 let takes: Vec<queskat_app::git::Take> = serde_json::from_value(args["takes"].clone()).map_err(|e| e.to_string())?;
-                queskat_app::git::resolve(&self.session()?.git_root()?, &text("path"), &takes).map(|_| Value::Null)
+                Ok(queskat_app::git::resolve(&self.session()?.git_root()?, &text("path"), &takes).map(|_| Value::Null)?)
             }
-            "git_abort_merge" => queskat_app::git::abort_merge(&self.session()?.git_root()?).map(|_| Value::Null),
-            "git_finish_merge" => queskat_app::git::finish_merge(&self.session()?.git_root()?).map(|_| Value::Null),
+            "git_abort_merge" => Ok(queskat_app::git::abort_merge(&self.session()?.git_root()?).map(|_| Value::Null)?),
+            "git_finish_merge" => Ok(queskat_app::git::finish_merge(&self.session()?.git_root()?).map(|_| Value::Null)?),
             "git_stop" => {
                 queskat_app::git::stop();
                 Ok(Value::Null)
             }
-            "report_paste" => self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found)),
+            "report_paste" => Ok(self.session()?.report_paste(&text("pasted"), args["line"].as_u64().unwrap_or(0) as usize, &text("documentText")).map(|found| json!(found))?),
             "state_external" => {
-                serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)
+                Ok(serde_json::from_value(args["stated"].clone()).map_err(|e| e.to_string()).and_then(|stated| self.session()?.state_external(&stated)).map(|_| Value::Null)?)
             }
-            "read_chats" => queskat_app::outside::conversations(&text("path")).map(|found| json!(found)),
+            "read_chats" => Ok(queskat_app::outside::conversations(&text("path")).map(|found| json!(found))?),
             // no dialog here: an export beside the document, if there is one
             "pick_chat" => {
                 let document = self.document.lock().unwrap().clone();
                 let beside = ["conversations.json", "chat.jsonl", "chat.pdf"].iter().map(|name| std::path::Path::new(&document).with_file_name(name)).find(|file| file.exists());
                 Ok(beside.map_or(Value::Null, |file| json!(file.to_string_lossy())))
             }
-            "withdraw_external" => self.session()?.withdraw_external(&text("id")).map(|_| Value::Null),
-            "comment_ai_text" => self.session()?.comment_ai_text(&text("id"), &text("note")).map(|_| Value::Null),
-            "log_view" => self.session()?.log_view(&text("documentText")).map(|view| json!(view)),
-            "thread" => self.session()?.thread(&text("id")).map(|thread| json!(thread)),
+            "withdraw_external" => Ok(self.session()?.withdraw_external(&text("id")).map(|_| Value::Null)?),
+            "comment_ai_text" => Ok(self.session()?.comment_ai_text(&text("id"), &text("note")).map(|_| Value::Null)?),
+            "log_view" => Ok(self.session()?.log_view(&text("documentText")).map(|view| json!(view))?),
+            "thread" => Ok(self.session()?.thread(&text("id")).map(|thread| json!(thread))?),
             "saved_states" => Ok(json!(self.session()?.saved_states())),
-            "saved_state" => self.session()?.saved_state(&text("id")).map(|state| json!(state)),
-            "restore_state" => self.session()?.restore_state(&text("id"), &text("text")).map(|restored| json!(restored)),
+            "saved_state" => Ok(self.session()?.saved_state(&text("id")).map(|state| json!(state))?),
+            "restore_state" => Ok(self.session()?.restore_state(&text("id"), &text("text")).map(|restored| json!(restored))?),
             "hint_marks" => Ok(json!(self.session()?.hint_marks())),
             "set_hint_marks" => {
                 let done: Vec<usize> = serde_json::from_value(args["done"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.set_hint_marks(&text("turn"), &done).map(|_| Value::Null)
+                Ok(self.session()?.set_hint_marks(&text("turn"), &done).map(|_| Value::Null)?)
             }
-            "annotate" => self.session()?.annotate(&text("reference"), &text("use"), &text("note")).map(|_| Value::Null),
+            "annotate" => Ok(self.session()?.annotate(&text("reference"), &text("use"), &text("note")).map(|_| Value::Null)?),
             "set_points" => {
                 let points: Vec<String> = serde_json::from_value(args["points"].clone()).unwrap_or_default();
-                self.session()?.set_points(&text("turn"), &points, &text("use"), &text("note")).map(|_| Value::Null)
+                Ok(self.session()?.set_points(&text("turn"), &points, &text("use"), &text("note")).map(|_| Value::Null)?)
             }
             "party" => Ok(json!(self.session()?.party_view())),
             "project" => Ok(json!(self.session()?.project_view())),
             "link_file" => {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).unwrap_or_default();
-                self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))
+                Ok(self.session()?.link_file(&text("path"), &personas).map(|_| json!(self.session().unwrap().project_view()))?)
             }
             "sections" => Ok(json!(queskat_core::part::sections(&text("text"), self.session()?.format()))),
             "figures" => Ok(json!(queskat_core::words::figures(&text("text"), self.session()?.format()))),
@@ -253,46 +256,46 @@ impl Bridge {
                 args["to"].as_u64().unwrap_or(0) as usize,
                 self.session()?.format()
             ))),
-            "picture" => self.session()?.picture(&text("path")).map(|picture| json!(picture)),
-            "picture_shown" => self.session().map(|session| json!(session.picture_shown(&text("way")))),
+            "picture" => Ok(self.session()?.picture(&text("path")).map(|picture| json!(picture))?),
+            "picture_shown" => Ok(self.session().map(|session| json!(session.picture_shown(&text("way"))))?),
             "copy_picture" => {
                 let session = self.session()?;
                 if let Some(into) = args["into"].as_str().filter(|into| *into != session.pictures_folder()) {
                     session.set_pictures_folder(into)?;
                 }
-                session.copy_picture(&text("path")).map(|picture| json!(picture))
+                Ok(session.copy_picture(&text("path")).map(|picture| json!(picture))?)
             }
             "paste_picture" => {
                 let content: Vec<u8> = serde_json::from_value(args["content"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.paste_picture(&text("kind"), &content).map(|picture| json!(picture))
+                Ok(self.session()?.paste_picture(&text("kind"), &content).map(|picture| json!(picture))?)
             }
             "pictures_folder" => Ok(json!(self.session()?.pictures_folder())),
-            "unlink_file" => self.session()?.unlink_file(&text("path")).map(|_| json!(self.session().unwrap().project_view())),
-            "set_prompt" => self.session()?.set_prompt(&text("id"), &text("prompt")).map(|_| Value::Null),
-            "set_brief" => self.session()?.set_brief(&text("key"), &text("body")).map(|_| Value::Null),
-            "set_member" => self.session()?.set_member(&text("id"), args["isMember"].as_bool().unwrap_or(false)).map(|_| Value::Null),
-            "add_expert" => self.session()?.add_expert(&text("name"), &text("role"), &text("looksAt")).map(|id| json!(id)),
+            "unlink_file" => Ok(self.session()?.unlink_file(&text("path")).map(|_| json!(self.session().unwrap().project_view()))?),
+            "set_prompt" => Ok(self.session()?.set_prompt(&text("id"), &text("prompt")).map(|_| Value::Null)?),
+            "set_brief" => Ok(self.session()?.set_brief(&text("key"), &text("body")).map(|_| Value::Null)?),
+            "set_member" => Ok(self.session()?.set_member(&text("id"), args["isMember"].as_bool().unwrap_or(false)).map(|_| Value::Null)?),
+            "add_expert" => Ok(self.session()?.add_expert(&text("name"), &text("role"), &text("looksAt")).map(|id| json!(id))?),
             "live" => Ok(json!(self.session()?.live_view())),
             "set_live" => {
                 let personas: Vec<String> = serde_json::from_value(args["personas"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.set_live(args["isOn"].as_bool().unwrap_or(false), &personas, &text("documentText")).map(|_| Value::Null)
+                Ok(self.session()?.set_live(args["isOn"].as_bool().unwrap_or(false), &personas, &text("documentText")).map(|_| Value::Null)?)
             }
             "live_review" | "check_points" => {
                 let session = self.session()?;
                 let settings = self.settings.lock().unwrap().clone();
                 let backend = make_backend(&settings, self.key.lock().unwrap().as_deref())?;
                 if name == "live_review" {
-                    runtime.block_on(session.live_review(backend.as_ref(), &settings.model, &text("documentText"))).map(|outcome| json!(outcome))
+                    Ok(runtime.block_on(session.live_review(backend.as_ref(), &settings.model, &text("documentText"))).map(|outcome| json!(outcome))?)
                 } else {
-                    runtime.block_on(session.check_points(backend.as_ref(), &settings.model, &text("documentText"))).map(|summary| json!(summary))
+                    Ok(runtime.block_on(session.check_points(backend.as_ref(), &settings.model, &text("documentText"))).map(|summary| json!(summary))?)
                 }
             }
             "scope" => Ok(json!(self.session()?.scope_view(&text("documentText")))),
             "set_scope_plan" => {
                 let plan = serde_json::from_value(args["plan"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.set_scope_plan(&plan, args["isGerman"].as_bool().unwrap_or(false), &text("documentText")).map(|_| Value::Null)
+                Ok(self.session()?.set_scope_plan(&plan, args["isGerman"].as_bool().unwrap_or(false), &text("documentText")).map(|_| Value::Null)?)
             }
-            "set_scope" => self.session()?.set_scope(&text("text"), &text("documentText")).map(|_| Value::Null),
+            "set_scope" => Ok(self.session()?.set_scope(&text("text"), &text("documentText")).map(|_| Value::Null)?),
             "adopt_log" => {
                 self.session()?.adopt(&text("name"))?;
                 self.open()
@@ -316,10 +319,10 @@ impl Bridge {
                 let beside = std::path::Path::new(&*self.document.lock().unwrap()).with_file_name("refs.bib");
                 Ok(if beside.exists() { json!(beside.to_string_lossy()) } else { Value::Null })
             }
-            "add_bibliography" => self.session()?.add_bibliography(&text("path"), &text("documentText")).map(|_| Value::Null),
-            "set_style" => self.session()?.set_style(&text("path"), &text("documentText")).map(|_| Value::Null),
-            "remove_style" => self.session()?.remove_style().map(|_| Value::Null),
-            "remove_bibliography" => self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null),
+            "add_bibliography" => Ok(self.session()?.add_bibliography(&text("path"), &text("documentText")).map(|_| Value::Null)?),
+            "set_style" => Ok(self.session()?.set_style(&text("path"), &text("documentText")).map(|_| Value::Null)?),
+            "remove_style" => Ok(self.session()?.remove_style().map(|_| Value::Null)?),
+            "remove_bibliography" => Ok(self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null)?),
             "search_sources" => Ok(json!(runtime.block_on(self.session()?.search_sources(&text("query"), &text("documentText"))))),
             "check_references_part" => runtime
                 .block_on(self.session()?.check_references_part_online(
@@ -327,7 +330,8 @@ impl Bridge {
                     args["from"].as_u64().unwrap_or(0) as usize,
                     args["citedOnly"].as_bool().unwrap_or(false),
                 ))
-                .map(|found| json!(found)),
+                .map(|found| json!(found))
+                .map_err(Said::from),
             "export_setup" => {
                 let session = self.session()?;
                 Ok(json!([
@@ -342,25 +346,25 @@ impl Bridge {
             "keep_layout" => {
                 let pdf = serde_json::from_value(args["pdf"].clone()).map_err(|e| e.to_string())?;
                 let session = self.session()?;
-                session.keep_layout(&text("name"), &pdf).map(|_| json!(session.layouts()))
+                Ok(session.keep_layout(&text("name"), &pdf).map(|_| json!(session.layouts()))?)
             }
             "remove_layout" => {
                 let session = self.session()?;
-                session.remove_layout(&text("name")).map(|_| json!(session.layouts()))
+                Ok(session.remove_layout(&text("name")).map(|_| json!(session.layouts()))?)
             }
             "keep_export_choice" => {
                 let pdf = serde_json::from_value(args["pdf"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.keep_export_choice(&pdf).map(|_| Value::Null)
+                Ok(self.session()?.keep_export_choice(&pdf).map(|_| Value::Null)?)
             }
             "pick_export" => Ok(args["suggested"].clone()),
             "export_document" => {
                 let format = serde_json::from_value(args["format"].clone()).map_err(|e| e.to_string())?;
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
-                runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))
+                Ok(runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))?)
             }
             "latex_view" => Ok(json!(self.session()?.latex_view(&text("documentText")))),
-            "build_setup" => self.session()?.build_setup(&text("documentText")).map(|setup| json!(setup)),
-            "build_pdf" => self.session()?.build_pdf(&text("documentText"), args["engine"].as_str()).map(|built| json!(built)),
+            "build_setup" => Ok(self.session()?.build_setup(&text("documentText")).map(|setup| json!(setup))?),
+            "build_pdf" => Ok(self.session()?.build_pdf(&text("documentText"), args["engine"].as_str()).map(|built| json!(built))?),
             "stop_build" => {
                 self.session()?.stop_build();
                 Ok(Value::Null)
@@ -368,17 +372,17 @@ impl Bridge {
             "preview_document" => {
                 let format = serde_json::from_value(args["format"].clone()).map_err(|e| e.to_string())?;
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
-                runtime.block_on(self.session()?.preview_document_online(format, &text("documentText"), &pdf)).map(|made| json!(made))
+                Ok(runtime.block_on(self.session()?.preview_document_online(format, &text("documentText"), &pdf)).map(|made| json!(made))?)
             }
             "export_disclosure" => {
                 let options: ExportOptions = serde_json::from_value(args["options"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.export(&options).map(|exported| json!(exported))
+                Ok(self.session()?.export(&options).map(|exported| json!(exported))?)
             }
             "disclosure_existing" => {
                 let options: ExportOptions = serde_json::from_value(args["options"].clone()).map_err(|e| e.to_string())?;
-                self.session()?.disclosure_existing(&options).map(|existing| json!(existing))
+                Ok(self.session()?.disclosure_existing(&options).map(|existing| json!(existing))?)
             }
-            other => Err(format!("The bridge has no command {other}.")),
+            other => Err(format!("The bridge has no command {other}.").into()),
         }
     }
 

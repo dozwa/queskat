@@ -5,8 +5,9 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { Api, GitConflict, GitState, Sidecar, Synced, Take } from './api'
 import { m } from './i18n'
 import { Dialog, Working } from './parts'
+import { sayReport } from './said'
 
-const text = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e))
+const text = sayReport
 const CHOICES: Sidecar[] = ['exclude', 'ignore', 'commit']
 const TAKES: Take[] = ['mine', 'theirs', 'both']
 type Work = 'commit' | 'pull' | 'push' | 'build' | 'merge' | 'solve'

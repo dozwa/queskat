@@ -19,6 +19,7 @@ pub mod project;
 pub mod project_file;
 pub mod report;
 pub mod review;
+pub mod said;
 pub mod scope;
 pub mod sidecar;
 pub mod sources;

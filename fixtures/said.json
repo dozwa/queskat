@@ -1,0 +1,4 @@
+{
+  "keys.not-stored": "The key could not be put into the system's key store: {why}",
+  "window.no-document": "No document is open."
+}
