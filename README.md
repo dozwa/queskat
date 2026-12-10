@@ -30,11 +30,17 @@ every feature, with screenshots.
   from Zotero or bibliography files with a check at Crossref, export to PDF and Word.
 - **LaTeX as it is:** a `.tex` file, also one of several files, is opened and saved without being
   reformatted. Its PDF is built by the LaTeX on your computer; the editor brings none along.
+- **A thesis or a book of several files** as one project: the files in their order, experts,
+  sources and background files shared, a title page for the whole, one export and one disclosure
+  of all of it. The AI reads the other files only where you allow it, for the project or for
+  one question.
 - **Commit, pull and push** from the editor, for a document in a git repository, also one shared
   with Overleaf.
 - **Colours to choose from**, for light and for dark separately: warm, grey and near-black
   schemes, one for colour blindness and one of high contrast in each, and an accent colour of
   your own for buttons, ticks and the chosen tab.
+- **In English or German:** the window, the experts and what the editor reports when something
+  goes wrong.
 - **Any AI you choose:** Claude (API key or your own Claude Code), a model on your own computer
   (Ollama, LM Studio) where nothing leaves it, or any OpenAI-compatible provider.
 

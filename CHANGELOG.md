@@ -46,6 +46,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ### Changed
 
+- **The README names projects of several files and the German reports** in its list of what the editor does.
 - **A document moved to another folder without its log is offered the log it left behind.** Moved
   in the file manager without its `.queskat` folder, a document lost its AI log and its project's
   settings: the editor took it for a new file. The editor now keeps a list of the folders it has
