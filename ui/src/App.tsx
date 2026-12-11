@@ -477,6 +477,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
   /** The dialog about a missing LaTeX opened by itself in this window already. */
   const latexAsked = useRef(false)
+  /** No working LaTeX was found for a LaTeX document just opened: the dialog about it opens once no other dialog is in the way (the one that made the document, the question about a repository). */
+  const [latexDue, setLatexDue] = useState(false)
+  useEffect(() => {
+    if (!latexDue || dialog !== null) return
+    setLatexDue(false)
+    setLatexFromBuild(false)
+    setDialog('latex')
+  }, [latexDue, dialog])
   /** The dialog about LaTeX was opened from the build's dialog, and leads back to it. */
   const [latexFromBuild, setLatexFromBuild] = useState(false)
   const show = useCallback(
@@ -509,8 +517,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           here => {
             if (here.engines.length > 0 && here.works) return
             latexAsked.current = true
-            setLatexFromBuild(false)
-            setDialog(now => now ?? 'latex')
+            setLatexDue(true)
           },
           () => {},
         )

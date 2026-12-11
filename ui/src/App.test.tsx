@@ -3774,6 +3774,22 @@ test('the first LaTeX document on a computer without LaTeX says so at once, lead
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('a LaTeX document begun with "New" on a computer without LaTeX says so once the dialog that made it has closed', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { askAboutLatex: true }, latexEngines: [] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a markdown document asks nothing about LaTeX
+  expect(calls.latex).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX document' }))
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  const said = within(await screen.findByRole('dialog', { name: 'LaTeX on this computer' }))
+  expect(await said.findByText(/No LaTeX was found on this computer\./)).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: 'New' })).toBeNull()
+})
+
 test('a LaTeX that is found and does not start is said with its reason; one that works opens no dialog, and the build leads to it', async () => {
   const user = userEvent.setup()
   const broken = standIn({ settings: { openAtStart: '/work/paper.tex', askAboutLatex: true }, latexBroken: 'kpathsea: cannot find texmf.cnf' })
