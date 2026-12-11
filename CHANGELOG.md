@@ -18,12 +18,15 @@ to a new heading with its version and date; the release workflow does that (see 
 - **"New…" asks what to begin: a markdown or LaTeX document, or a markdown or LaTeX project.** A dialog takes the title and the authors, and for a project the names of its chapters; for LaTeX also how it cites (not yet, BibTeX with natbib, biblatex with Biber) and, for a project, whether it is an article, a report or a book. A LaTeX project is a folder of its own with `main.tex`, one file per chapter in `chapters/` and `references.bib`, and its PDF builds as it is made; a markdown project is a folder with its chapters and the project's file. A file or a folder that holds something is never written over (#87).
 - **"How LaTeX works" beside the LaTeX buttons,** as markdown has it: what LaTeX is, the commands worth knowing (the frame of the file, title, headings, lists, pictures, tables, labels and references, citations, footnotes, formulas, the signs LaTeX reads as its own, comments), and the way to two guides in the browser (learnlatex.org, Overleaf's "Learn LaTeX in 30 minutes") (#91).
 - **The LaTeX buttons write a quotation (`quote`) and a table (`tabular` with caption and label),** both of which LaTeX sets without a further package. A link stays out: it needs one (#91).
+- **The first LaTeX document looks for LaTeX on the computer.** Where none is found, or the one found does not start, a dialog says so at once and not only when the PDF is built: it names the LaTeX that is usual on the system with the way to its page (MacTeX, MiKTeX, TeX Live; Tectonic as the small one), and "Check again" looks once more. The editor downloads and installs nothing. The dialog opens by itself once; afterwards it is reached from "Build PDF" ("LaTeX on this computer…") (#89).
+- **A LaTeX the editor does not find can be linked:** "Choose folder…" in that dialog takes the folder that holds `pdflatex`, or the folder of the whole installation, and keeps it with the settings. A folder without a LaTeX is refused at the field (#89).
 
 ### Changed
 
 - **A new LaTeX document begins with more than its class:** the language you write in (babel), title and authors where you gave them, and a first section. Until now a `.tex` file could only be made by typing that ending into the save dialog (#87).
 - **The button on the start page is called "New…"** like the one at the top of the window, since both open the same dialog.
 - **The three heading buttons of a LaTeX document are its three levels,** as in markdown: section, subsection, subsubsection, with the shortcuts of markdown's title, heading and subheading. Until now there were two, and the second button and shortcut wrote `\section` (#91).
+- **LaTeX is looked for in more places:** every year's folder of a TeX Live (until now only 2025 and 2026, and only on Windows), TinyTeX in the user's folder, and MiKTeX installed for all users (#89).
 
 ### Fixed
 

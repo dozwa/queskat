@@ -13,7 +13,7 @@ use queskat_core::said::Said;
 use regex::Regex;
 use serde::Serialize;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
@@ -43,6 +43,85 @@ pub fn tools() -> BuildTools {
         engines: ENGINES.iter().filter(|engine| find_program(engine).is_some()).map(|engine| engine.to_string()).collect(),
         has_latexmk: find_program("latexmk").is_some(),
     }
+}
+
+/// What a look for LaTeX on this computer found: asked when a LaTeX document is opened, so that
+/// an author learns at the beginning and not at the first build that there is none.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct LatexHere {
+    /// The engines found, as `BuildTools` has them.
+    pub engines: Vec<String>,
+    /// The folder the first of them is in; empty when there is none.
+    pub folder: String,
+    /// The first of them was started and answered: it is not only there, it runs.
+    pub works: bool,
+    /// What happened when it was started, where it did not answer.
+    pub why: String,
+    /// ChkTeX is beside it: the hints in the text can have its remarks too.
+    pub has_chktex: bool,
+}
+
+/// The engines in the folders `dirs`, in the order of `ENGINES`, each with its file.
+fn engines_among(dirs: &[PathBuf]) -> Vec<(String, PathBuf)> {
+    ENGINES
+        .iter()
+        .filter_map(|engine| {
+            let names = [engine.to_string(), format!("{engine}.exe")];
+            dirs.iter().flat_map(|dir| names.iter().map(move |name| dir.join(name))).find(|path| path.is_file()).map(|path| (engine.to_string(), path))
+        })
+        .collect()
+}
+
+/// Starts an engine once to ask for its version: a LaTeX that is there and does not run (a link to
+/// a removed installation, a broken update) is found here. It is given twenty seconds.
+fn answers(engine: &Path) -> Result<(), String> {
+    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    let watch = stop.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(20));
+        watch.store(true, Ordering::SeqCst);
+    });
+    let folder = std::env::temp_dir().to_string_lossy().into_owned();
+    match run(engine, &["--version"], &folder, &stop) {
+        Ok(ran) if ran.is_ok => Ok(()),
+        Ok(ran) => Err(ran.said.lines().map(str::trim).filter(|line| !line.is_empty()).take(3).collect::<Vec<_>>().join(" ")),
+        Err(said) if said.name == "build.stopped" => Err("it did not answer within twenty seconds".into()),
+        Err(said) => Err(said.english),
+    }
+}
+
+fn here(found: Vec<(String, PathBuf)>, has_chktex: bool) -> LatexHere {
+    let Some((_, first)) = found.first() else { return LatexHere::default() };
+    let answered = answers(first);
+    LatexHere {
+        engines: found.iter().map(|(name, _)| name.clone()).collect(),
+        folder: first.parent().map(|folder| folder.to_string_lossy().into_owned()).unwrap_or_default(),
+        works: answered.is_ok(),
+        why: answered.err().unwrap_or_default(),
+        has_chktex,
+    }
+}
+
+/// Looks for LaTeX where the editor looks for programs, and starts what it finds.
+pub fn latex_here() -> LatexHere {
+    here(engines_among(&program_dirs()), find_program("chktex").is_some())
+}
+
+/// Looks for LaTeX in a folder the author names: the folder of the programs or of the whole
+/// installation. Nothing is kept by this; the window keeps the folder when it holds one.
+pub fn latex_in(folder: &str) -> Result<LatexHere, Said> {
+    let dirs = crate::export::latex_dirs_in(Path::new(folder.trim()));
+    let found = engines_among(&dirs);
+    if folder.trim().is_empty() || found.is_empty() {
+        return Err(said!(
+            "latex.none-in-folder",
+            "No LaTeX was found in {folder}. Choose the folder that holds pdflatex, xelatex, lualatex or tectonic, or the folder of the installation (for instance the texlive folder of a year).",
+            folder = folder.to_string()
+        ));
+    }
+    let has_chktex = dirs.iter().any(|dir| dir.join("chktex").is_file() || dir.join("chktex.exe").is_file());
+    Ok(here(found, has_chktex))
 }
 
 static PROGRAM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mi)^[ \t]*%+[ \t]*!\s*TEX\s+(?:TS-)?program\s*=[ \t]*([A-Za-z]+)").unwrap());
@@ -423,5 +502,69 @@ mod tests {
         assert_eq!(broken.lines().next().unwrap().chars().count(), 79);
         assert_eq!(remarks(&broken).1, [format!("{}tail", "k".repeat(54))]);
         assert_eq!(remarks("Output written on paper.pdf (1 page, 9 bytes).").0, Some(1));
+    }
+
+    /// A folder of its own below the system's temporary one, empty at the start.
+    #[cfg(unix)]
+    fn scratch(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("queskat-latex-here-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A program that does nothing but end as told.
+    #[cfg(unix)]
+    fn program(at: &Path, script: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+        std::fs::write(at, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(at, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_latex_in_a_folder_the_author_names_is_found_in_the_installation_too_and_started_once() {
+        // the folder of the programs themselves
+        let plain = scratch("plain");
+        program(&plain.join("xelatex"), "echo XeTeX 3.14");
+        let found = latex_in(&plain.to_string_lossy()).unwrap();
+        assert_eq!((found.engines.clone(), found.works, found.has_chktex), (vec!["xelatex".to_string()], true, false));
+        assert_eq!(found.folder, plain.to_string_lossy());
+
+        // the folder of a TeX Live: the programs are below it, under the year and the system
+        let texlive = scratch("texlive");
+        for year in ["2024", "2025"] {
+            program(&texlive.join(year).join("bin/universal-darwin/pdflatex"), "echo pdfTeX 3.14");
+        }
+        program(&texlive.join("2025/bin/universal-darwin/chktex"), "exit 0");
+        let found = latex_in(&texlive.to_string_lossy()).unwrap();
+        assert_eq!((found.engines.clone(), found.works, found.has_chktex), (vec!["pdflatex".to_string()], true, true));
+        assert!(found.folder.ends_with("2025/bin/universal-darwin"), "the newest year is taken: {}", found.folder);
+
+        for folder in [plain, texlive] {
+            let _ = std::fs::remove_dir_all(folder);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_latex_that_is_there_and_does_not_start_is_said_with_what_it_answered() {
+        let broken = scratch("broken");
+        program(&broken.join("bin/pdflatex"), "echo 'kpathsea: cannot find texmf.cnf' >&2; exit 1");
+        let found = latex_in(&broken.to_string_lossy()).unwrap();
+        assert_eq!((found.engines.len(), found.works), (1, false));
+        assert!(found.why.contains("cannot find texmf.cnf"), "{}", found.why);
+        let _ = std::fs::remove_dir_all(broken);
+    }
+
+    #[test]
+    fn a_folder_without_latex_is_refused_with_what_to_choose() {
+        let empty = std::env::temp_dir().join(format!("queskat-latex-here-{}-empty", std::process::id()));
+        std::fs::create_dir_all(&empty).unwrap();
+        for folder in [empty.to_string_lossy().into_owned(), String::new(), "/no/such/folder".to_string()] {
+            assert_eq!(latex_in(&folder).unwrap_err().name, "latex.none-in-folder");
+        }
+        let _ = std::fs::remove_dir_all(empty);
     }
 }

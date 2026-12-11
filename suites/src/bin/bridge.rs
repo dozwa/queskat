@@ -74,6 +74,8 @@ impl Bridge {
         view["contact"] = json!(queskat_app::feedback::MAIL);
         view["repository"] = json!(queskat_app::feedback::REPOSITORY);
         view["showTour"] = json!(false);
+        // the bridge keeps nothing between starts: a LaTeX document always looks for LaTeX
+        view["askAboutLatex"] = json!(true);
         view["notices"] = json!([]);
         // the AI shown is the general one, never a project's own, and the bridge sends no usage figures
         view["general"] = json!(settings);
@@ -134,6 +136,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     apply_here(&session, &saved);
                 }
+                queskat_app::export::set_latex_dir(&saved.latex_folder);
                 *self.preferences.lock().unwrap() = saved.clone();
                 Ok(json!(saved))
             }
@@ -375,6 +378,9 @@ impl Bridge {
                 Ok(runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))?)
             }
             "latex_view" => Ok(json!(self.session()?.latex_view(&text("documentText")))),
+            "latex_here" => Ok(json!(queskat_app::build::latex_here())),
+            "latex_in" => Ok(queskat_app::build::latex_in(&text("folder")).map(|here| json!(here))?),
+            "latex_asked" => Ok(Value::Null),
             "build_setup" => Ok(self.session()?.build_setup(&text("documentText")).map(|setup| json!(setup))?),
             "build_pdf" => Ok(self.session()?.build_pdf(&text("documentText"), args["engine"].as_str()).map(|built| json!(built))?),
             "stop_build" => {

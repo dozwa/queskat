@@ -6,7 +6,7 @@ import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
-import { BuildDialog, DisclosureDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
+import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
@@ -102,7 +102,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -453,6 +453,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
 
+  /** The dialog about a missing LaTeX opened by itself in this window already. */
+  const latexAsked = useRef(false)
+  /** The dialog about LaTeX was opened from the build's dialog, and leads back to it. */
+  const [latexFromBuild, setLatexFromBuild] = useState(false)
   const show = useCallback(
     async (opened: Opened) => {
       setDoc(opened)
@@ -475,7 +479,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setParty(await api.party())
       setProject(await api.project())
       // a document can have an AI of its own: what holds now is asked for again
-      setSettings(await api.getSettings())
+      const settingsNow = await api.getSettings()
+      setSettings(settingsNow)
+      // the first LaTeX document looks for LaTeX: who has none learns it now, not at the first build
+      if (opened.format === 'latex' && settingsNow.askAboutLatex && !latexAsked.current) {
+        void api.latexHere().then(
+          here => {
+            if (here.engines.length > 0 && here.works) return
+            latexAsked.current = true
+            setLatexFromBuild(false)
+            setDialog(now => now ?? 'latex')
+          },
+          () => {},
+        )
+      }
       setWatching(await api.liveView())
       setScope(await api.scope(opened.text))
       setSources(await api.sources(opened.text))
@@ -1324,7 +1341,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
         />
       )}
       {dialog === 'markdown' && <MarkdownHelp writing={doc?.format} onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onClose={() => setDialog(null)} />}
+      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onLatex={() => (setLatexFromBuild(true), setDialog('latex'))} onClose={() => setDialog(null)} />}
+      {dialog === 'latex' && settings !== null && (
+        <LatexDialog
+          api={api}
+          system={settings.system}
+          folder={preferences.latexFolder}
+          onFolder={async latexFolder => {
+            await api.setPreferences({ ...preferences, latexFolder })
+            setSettings(await api.getSettings())
+          }}
+          onClose={() => setDialog(latexFromBuild ? 'build' : null)}
+        />
+      )}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>

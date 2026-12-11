@@ -151,6 +151,7 @@ export const said: typeof pattern = {
   'guide.not-opened': 'Die Seite konnte nicht in Ihrem Browser geöffnet werden ({why}). Ihre Adresse ist {url}',
   'keys.needs-provider': 'Ein Schlüssel braucht einen Anbieter, der einen annimmt.',
   'keys.not-stored': 'Der Schlüssel konnte nicht im Schlüsselspeicher des Systems abgelegt werden: {why}',
+  'latex.none-in-folder': 'In {folder} wurde kein LaTeX gefunden. Wählen Sie den Ordner, in dem pdflatex, xelatex, lualatex oder tectonic liegt, oder den Ordner der Installation (zum Beispiel den texlive-Ordner eines Jahres).',
   'layouts.name-not-allowed': 'Der Name eines Layouts besteht aus Buchstaben, Ziffern, Leerzeichen und - _ . , ( ) + & und ist höchstens 60 Zeichen lang.',
   'layouts.needs-json': 'Ein Layout wird als Datei gespeichert, deren Name auf .json endet.',
   'layouts.no-folder': 'Dieser Editor hat keinen eigenen Ordner, in dem er Layouts aufbewahren könnte.',

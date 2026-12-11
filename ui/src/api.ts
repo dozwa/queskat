@@ -298,7 +298,7 @@ export type AskResult = { id: string; answer: string; isAiText: boolean; refused
 export type Settings = { backend: string; model: string; baseUrl: string; maxTokens: number }
 /** Whether a model kept to the assist-only rules in the behaviour suite. */
 export type ModelStatus = 'tested' | 'failed' | 'untested'
-export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
+export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; /** The author was not yet told that no working LaTeX is here. */ askAboutLatex: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
 /** Where the disclosure goes: beside the document (or the project's file), named after it. */
@@ -350,6 +350,9 @@ const latex = () => [{ name: m.dialogs.fileLatex, extensions: ['tex'] }]
 /** Every file the editor opens as a document, as one kind: a dialog for opening shows them together. */
 const documents = () => [{ name: m.dialogs.fileDocuments, extensions: ['md', 'markdown', 'tex'] }]
 
+/** What a look for LaTeX on this computer found: the engines, the folder of the first, and whether it started. */
+export type LatexHere = { engines: string[]; folder: string; works: boolean; /** what happened where it did not start */ why: string; hasChktex: boolean }
+
 /** The pages the editor can show in the browser; the addresses here are for reading, the app has its own. */
 export const GUIDES = {
   markdown: {
@@ -382,6 +385,11 @@ export const GUIDES = {
     },
     address: 'overleaf.com/learn',
   },
+  // where a LaTeX is fetched from; the names are their makers'
+  mactex: { name: 'MacTeX', address: 'tug.org/mactex' },
+  miktex: { name: 'MiKTeX', address: 'miktex.org/download' },
+  texlive: { name: 'TeX Live', address: 'tug.org/texlive' },
+  tectonic: { name: 'Tectonic', address: 'tectonic-typesetting.github.io' },
 }
 export type Guide = keyof typeof GUIDES
 /** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
@@ -664,6 +672,12 @@ export const api = {
   latexView: (documentText: string) => invoke<LatexView | null>('latex_view', { documentText }),
   /** What there is to build the open LaTeX document's PDF with. */
   buildSetup: (documentText: string) => invoke<BuildSetup>('build_setup', { documentText }),
+  /** What LaTeX is on this computer and whether it starts. */
+  latexHere: () => invoke<LatexHere>('latex_here'),
+  /** What LaTeX is in a folder the author chose; refused when there is none. */
+  latexIn: (folder: string) => invoke<LatexHere>('latex_in', { folder }),
+  /** The dialog about a missing LaTeX was seen: it does not open by itself again. */
+  latexAsked: () => invoke<void>('latex_asked'),
   /** Builds the PDF with the LaTeX on this computer, from the saved files. `engine` is the author's choice; null for the one the document asks for. */
   buildPdf: (documentText: string, engine: string | null) => invoke<Built>('build_pdf', { documentText, engine }),
   /** Stops the build that is running. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Api, NewKind, NewWork, Opened, BuildSetup, Built, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
+import { type Api, GUIDES, type Guide, type LatexHere, type NewKind, type NewWork, type Opened, type BuildSetup, type Built, type UpdateFound, type UpdateProgress, type SettingsView, type ExportOptions, type Exported, type DocumentExport, type ExportTools, type FileFormat, type KeptLayout, type PageNumbers, type PdfChoice, type PdfLayout, type WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
@@ -355,11 +355,97 @@ export function layoutInFrontMatter(text: string): string[] {
 /** The engines that build a LaTeX document, by the names their makers give them. */
 const BUILD_ENGINES: Record<string, string> = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX', tectonic: 'Tectonic' }
 
+/** The LaTeX that is usual on the author's system, by what the app says the system is ('macos aarch64'). */
+const usualLatex = (system: string): Guide => (system.startsWith('macos') ? 'mactex' : system.startsWith('windows') ? 'miktex' : 'texlive')
+
+/**
+ * What LaTeX is on this computer, and the way to one: opened by itself when a LaTeX document is
+ * opened and none is found or the one found does not start, so that an author learns it at the
+ * beginning and not at the first build. The editor installs nothing; it leads to the page of a
+ * LaTeX, looks again, and takes the folder of one it did not find. The folder holds at once.
+ */
+export function LatexDialog({ api, system, folder, onFolder, onClose }: { api: Api; system: string; /** The folder the author named, '' for none. */ folder: string; /** Keeps the folder in the preferences. */ onFolder(folder: string): Promise<void>; onClose(): void }) {
+  const [here, setHere] = useState<LatexHere | null>(null)
+  const [isLooking, setLooking] = useState(true)
+  const [error, setError] = useState('')
+  const [atFolder, setAtFolder] = useState('')
+  const t = m.dialogs
+
+  const look = async () => {
+    setLooking(true)
+    setError('')
+    try {
+      setHere(await api.latexHere())
+    } catch (e) {
+      setError(sayReport(e))
+    } finally {
+      setLooking(false)
+    }
+  }
+  useEffect(() => {
+    // seen once, it does not open by itself again
+    void api.latexAsked().catch(() => {})
+    void look()
+  }, [api])
+
+  const keep = async (chosen: string) => {
+    setAtFolder('')
+    try {
+      // a folder without a LaTeX is refused before it is kept
+      if (chosen !== '') await api.latexIn(chosen)
+      await onFolder(chosen)
+      await look()
+    } catch (e) {
+      setAtFolder(sayReport(e))
+    }
+  }
+  const choose = async () => {
+    const picked = await api.pickFolder().catch(() => null)
+    if (picked !== null) await keep(picked)
+  }
+  const page = (which: Guide) => (
+    <>
+      <button className="link" onClick={() => void api.openGuide(which).catch(e => setError(sayReport(e)))}>{GUIDES[which].name}</button> <span className="muted">({GUIDES[which].address})</span>
+    </>
+  )
+  const name = (engine: string) => BUILD_ENGINES[engine] ?? engine
+  const usual = usualLatex(system)
+  const hasNone = here !== null && here.engines.length === 0
+  return (
+    <Dialog title={t.latexTitle} onClose={onClose} className="latex-here">
+      {isLooking && <Working>{t.latexLooking}</Working>}
+      {!isLooking && here !== null && here.engines.length > 0 && here.works && <p><Confirmed stays>{t.latexFound(here.engines.map(name).join(', '), here.folder)}</Confirmed></p>}
+      {!isLooking && here !== null && here.engines.length > 0 && !here.works && <p className="error" role="alert">{t.latexBroken(name(here.engines[0]!), here.folder, here.why)}</p>}
+      {!isLooking && hasNone && (
+        <>
+          <p className="hint stays">{t.latexNone}</p>
+          <More className="" stays guide="Writing-LaTeX" more={<>{t.latexInstallMore} {t.latexOthers} {(['mactex', 'miktex', 'texlive', 'tectonic'] as const).filter(which => which !== usual).map((which, i) => <span key={which}>{i > 0 && ', '}{page(which)}</span>)}.</>}>{t.latexInstall(page(usual))}</More>
+        </>
+      )}
+      {error !== '' && <p className="error" role="alert">{error}</p>}
+      <div className="field">
+        <strong id="latex-folder">{t.latexFolder}</strong>
+        <span className={folder === '' ? 'folder muted' : 'folder'}>{folder === '' ? t.latexFolderUnset : folder}</span>
+        <small className="muted">{t.latexFolderHint}</small>
+        {atFolder !== '' && <small className="error" role="alert">{atFolder}</small>}
+        <span className="row">
+          <button disabled={isLooking} onClick={() => void choose()}>{t.latexChoose}</button>
+          {folder !== '' && <button className="link" disabled={isLooking} aria-describedby="latex-folder" onClick={() => void keep('')}>{t.latexClear}</button>}
+        </span>
+      </div>
+      <div className="actions">
+        <button disabled={isLooking} onClick={() => void look()}>{t.latexAgain}</button>
+        <button className="primary" onClick={onClose}>{t.latexDone}</button>
+      </div>
+    </Dialog>
+  )
+}
+
 /**
  * The PDF of a LaTeX document, built by the LaTeX on the author's computer beside the main file.
  * `onSave` saves the document first, since LaTeX reads the file; false when that did not work.
  */
-export function BuildDialog({ api, getText, onSave, onClose }: { api: Api; getText(): string; onSave(): Promise<boolean>; onClose(): void }) {
+export function BuildDialog({ api, getText, onSave, onLatex, onClose }: { api: Api; getText(): string; onSave(): Promise<boolean>; /** Leads to the dialog about the LaTeX on this computer. */ onLatex(): void; onClose(): void }) {
   const [setup, setSetup] = useState<BuildSetup | null>(null)
   /** The engine the author chose; null for the one the document asks for. */
   const [engine, setEngine] = useState<string | null>(null)
@@ -399,6 +485,7 @@ export function BuildDialog({ api, getText, onSave, onClose }: { api: Api; getTe
       {whole != null && whole.isMain && whole.files.length > 1 && <p className="muted stays">{t.buildWith(whole.files.length - 1)}</p>}
       {whole != null && whole.missing.length > 0 && <p className="hint">{t.buildMissing(whole.missing.join(', '))}</p>}
       {setup !== null && engines.length === 0 && <p className="hint">{t.buildNoLatex}</p>}
+      {setup !== null && !isWorking && <p><button className="link" onClick={onLatex}>{t.buildLatexHere}</button></p>}
       {setup !== null && engines.length > 0 && (
         <>
           <label>

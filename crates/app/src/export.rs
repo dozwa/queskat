@@ -316,18 +316,71 @@ impl Layout {
     }
 }
 
+/// The folder the author says their LaTeX is in, for one the editor does not find by itself.
+static LATEX_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// Tells where the author's LaTeX is; an empty folder takes the word back.
+pub fn set_latex_dir(folder: &str) {
+    if let Ok(mut dir) = LATEX_DIR.write() {
+        *dir = Some(folder.trim()).filter(|folder| !folder.is_empty()).map(PathBuf::from);
+    }
+}
+
+/// The folders below `root` whose names are given level by level; `*` is every folder there, the last by name first (the newest year of a TeX Live).
+fn below(root: &Path, levels: &[&str]) -> Vec<PathBuf> {
+    let Some((first, rest)) = levels.split_first() else { return vec![root.to_path_buf()] };
+    if *first != "*" {
+        return below(&root.join(first), rest);
+    }
+    let mut found: Vec<PathBuf> = std::fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.path()).filter(|path| path.is_dir()).collect();
+    found.sort();
+    found.reverse();
+    found.iter().flat_map(|folder| below(folder, rest)).collect()
+}
+
+/// Where the programs of a LaTeX can be when the author names its folder: the folder itself, or
+/// the folder of the installation, whose programs are some levels down (`bin/universal-darwin`).
+pub(crate) fn latex_dirs_in(folder: &Path) -> Vec<PathBuf> {
+    [&[][..], &["bin"], &["bin", "*"], &["miktex", "bin"], &["miktex", "bin", "*"], &["*", "bin", "*"]].iter().flat_map(|levels| below(folder, levels)).collect()
+}
+
+/// Where the installers of LaTeX put it, beyond the folders that are searched anyway. A TeX Live
+/// has a folder for each year, so the years are read and not listed.
+fn latex_dirs(home: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if cfg!(windows) {
+        for root in ["C:/texlive", "C:/Program Files/MiKTeX", "C:/Program Files/MiKTeX 2.9"] {
+            dirs.extend(latex_dirs_in(Path::new(root)));
+        }
+        for below_home in ["AppData/Local/Programs/MiKTeX", "AppData/Roaming/TinyTeX"] {
+            dirs.extend(home.iter().flat_map(|home| latex_dirs_in(&home.join(below_home))));
+        }
+    } else {
+        for root in ["/usr/local/texlive", "/opt/texlive"] {
+            dirs.extend(below(Path::new(root), &["*", "bin", "*"]));
+        }
+        for below_home in ["Library/TinyTeX", ".TinyTeX", "texlive", "bin"] {
+            dirs.extend(home.iter().flat_map(|home| latex_dirs_in(&home.join(below_home))));
+        }
+    }
+    dirs
+}
+
 /// Where programs are looked for. An app started from the Dock or the Start menu does not get the shell's PATH.
 pub(crate) fn program_dirs() -> Vec<PathBuf> {
     let mut dirs = own_dirs();
+    // the author's word on where their LaTeX is goes before what is found by itself
+    dirs.extend(LATEX_DIR.read().ok().and_then(|dir| dir.clone()).iter().flat_map(|folder| latex_dirs_in(folder)));
     dirs.extend(std::env::var_os("PATH").map(|path| std::env::split_paths(&path).collect::<Vec<_>>()).unwrap_or_default());
     let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from);
     if cfg!(windows) {
-        dirs.extend(["C:/Program Files/Pandoc", "C:/texlive/2026/bin/windows", "C:/texlive/2025/bin/windows"].iter().map(PathBuf::from));
-        dirs.extend(home.iter().flat_map(|home| ["AppData/Local/Pandoc", "AppData/Local/Programs/MiKTeX/miktex/bin/x64"].iter().map(|below| home.join(below))));
+        dirs.push(PathBuf::from("C:/Program Files/Pandoc"));
+        dirs.extend(home.iter().map(|home| home.join("AppData/Local/Pandoc")));
     } else {
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin", "/Library/TeX/texbin", "/usr/bin", "/opt/local/bin"].iter().map(PathBuf::from));
         dirs.extend(home.iter().flat_map(|home| [".local/bin", ".cargo/bin"].iter().map(|below| home.join(below))));
     }
+    dirs.extend(latex_dirs(home.as_deref()));
     dirs
 }
 

@@ -520,6 +520,8 @@ struct SettingsView {
     asking: queskat_app::support::Asking,
     /// The tour of the editor was not seen yet: the window starts with it.
     show_tour: bool,
+    /// The author was not yet told that no working LaTeX is on this computer: the first LaTeX document looks for one.
+    ask_about_latex: bool,
     usage: UsageView,
     /// Whether the author has to agree to the terms of use before anything else.
     terms: queskat_app::terms::Asking,
@@ -571,6 +573,7 @@ fn get_settings(app: tauri::AppHandle, editor: State<Editor>) -> SettingsView {
         asking: *editor.asking.lock().unwrap(),
         // a scripted run (tests) is not interrupted by it
         show_tour: std::env::var("QUESKAT_BACKEND").is_err() && state_file(&app).is_some_and(|state| queskat_app::preferences::is_tour_due(&state)),
+        ask_about_latex: state_file(&app).is_some_and(|state| queskat_app::preferences::is_latex_check_due(&state)),
         usage: UsageView {
             is_available: usage_server().is_some(),
             is_asked: state_file(&app).is_some_and(|state| usage::was_asked(&state)),
@@ -613,6 +616,7 @@ fn set_preferences(app: tauri::AppHandle, editor: State<Editor>, preferences: Pr
     if let Some(log) = DIAGNOSTICS.get() {
         log.set_on(saved.diagnostics);
     }
+    queskat_app::export::set_latex_dir(&saved.latex_folder);
     // a consent to usage figures given or taken back in the settings holds at once
     if (before.usage_ping, before.usage_figures) != (saved.usage_ping, saved.usage_figures) {
         usage_decided(&app, &saved);
@@ -772,6 +776,26 @@ fn support_answered(app: tauri::AppHandle, editor: State<Editor>, what: String) 
     editor.asking.lock().unwrap().is_due = false;
 }
 
+/// What LaTeX is on this computer, and whether it starts: asked when a LaTeX document is opened and from the dialog about it.
+#[tauri::command]
+async fn latex_here() -> Result<queskat_app::build::LatexHere, Said> {
+    Ok(tauri::async_runtime::spawn_blocking(queskat_app::build::latex_here).await.map_err(|e| e.to_string())?)
+}
+
+/// What LaTeX is in a folder the author chose. The window keeps the folder in the preferences when there is one.
+#[tauri::command]
+async fn latex_in(folder: String) -> Result<queskat_app::build::LatexHere, Said> {
+    tauri::async_runtime::spawn_blocking(move || queskat_app::build::latex_in(&folder)).await.map_err(|e| e.to_string())?
+}
+
+/// The author saw the dialog about a missing LaTeX: it does not open by itself again.
+#[tauri::command]
+fn latex_asked(app: tauri::AppHandle) {
+    if let Some(state) = state_file(&app) {
+        queskat_app::preferences::latex_asked(&state);
+    }
+}
+
 /// The author went through the tour of the editor, or closed it: it does not start by itself again.
 #[tauri::command]
 fn tour_seen(app: tauri::AppHandle) {
@@ -856,6 +880,10 @@ fn open_guide(which: String) -> Result<(), Said> {
         "styles" => "https://www.zotero.org/styles",
         "latex" => "https://www.learnlatex.org/",
         "latexFirst" => "https://www.overleaf.com/learn/latex/Learn_LaTeX_in_30_minutes",
+        "mactex" => "https://www.tug.org/mactex/",
+        "miktex" => "https://miktex.org/download",
+        "texlive" => "https://www.tug.org/texlive/",
+        "tectonic" => "https://tectonic-typesetting.github.io/",
         "repository" => queskat_app::feedback::REPOSITORY,
         "coffee" => queskat_app::feedback::COFFEE,
         "releases" => update_check::RELEASES,
@@ -1576,6 +1604,7 @@ fn main() {
             if let Ok(resources) = tauri::Manager::path(app).resource_dir() {
                 queskat_app::export::set_tools_dir(resources.join("tools"));
             }
+            queskat_app::export::set_latex_dir(&read_file(app.handle()).preferences.latex_folder);
             // before anything reads or writes the editor's own files: one that cannot be read is set aside, not written over
             if let (Ok(settings), Some(state)) = (settings_file(app.handle()), state_file(app.handle())) {
                 *app.state::<Editor>().notices.lock().unwrap() = queskat_app::preferences::look_over(&settings, &state);
@@ -1653,6 +1682,9 @@ fn main() {
             set_prompt,
             support_answered,
             tour_seen,
+            latex_here,
+            latex_in,
+            latex_asked,
             send_feedback,
             record_seen,
             recent_diagnostics,

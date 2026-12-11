@@ -35,6 +35,8 @@ export type Preferences = {
   keptStates: number
   documentsFolder: string
   exportFolder: string
+  /** The folder the author's LaTeX is in, where the editor does not find it by itself; '' to look where the installers put it. */
+  latexFolder: string
   reopenLast: boolean
   /** The editor's own words: as the computer is set, or one of the languages it has. */
   interfaceLanguage: 'system' | LanguageId
@@ -92,6 +94,7 @@ export const STANDARD: Preferences = {
   keptStates: 10,
   documentsFolder: '',
   exportFolder: '',
+  latexFolder: '',
   reopenLast: false,
   interfaceLanguage: 'system',
   writingLanguage: 'document',

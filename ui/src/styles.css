@@ -843,10 +843,10 @@ dialog small.over { color: var(--red); }
 .settings .with-unit input { width: 6.5rem; font-variant-numeric: tabular-nums; }
 .settings .row { align-items: start; gap: 18px; }
 .settings .row > button { margin-top: 2px; }
-.settings .field { display: grid; gap: 5px; margin: 14px 0; font-size: var(--size-aside); justify-items: start; }
-.settings .field .row { align-items: center; gap: 12px; }
-.settings .folder { font: var(--size-small)/1.5 var(--mono); overflow-wrap: anywhere; }
-.settings .folder.muted { font: inherit; }
+.settings .field, .latex-here .field { display: grid; gap: 5px; margin: 14px 0; font-size: var(--size-aside); justify-items: start; }
+.settings .field .row, .latex-here .field .row { align-items: center; gap: 12px; }
+.settings .folder, .latex-here .folder { font: var(--size-small)/1.5 var(--mono); overflow-wrap: anywhere; }
+.settings .folder.muted, .latex-here .folder.muted { font: inherit; }
 .settings input[aria-invalid='true'] { border-color: var(--red); }
 .settings h3 { font-size: var(--size-aside); font-weight: 650; margin: 18px 0 4px; }
 .settings .version .sign { width: 32px; height: 32px; vertical-align: middle; margin-right: 10px; }
