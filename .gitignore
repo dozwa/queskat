@@ -11,3 +11,6 @@ release-notes.md
 CLAUDE.md
 CLAUDE.local.md
 .claude/
+# Research reports and their notes, kept on this computer only
+reports/
+research_notes/
