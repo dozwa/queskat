@@ -1,12 +1,15 @@
 # Terms of use of QuesKat
 
-Version of 2026-11-28. Draft, not yet in force: the parts in double square brackets are still to
-be filled in, and as long as one is open the editor does not ask anyone to agree.
+Version of 2026-12-11.
 
 ## Who offers the editor
 
-[[name and postal address of the provider]] ("the provider").
-Contact: [[contact address]]
+Dorian Zwanzig\
+c/o Eberswalde University for Sustainable Development (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Germany\
+("the provider").
+
+Contact: dorianzwanzig@gmail.com
 
 ## What you get
 

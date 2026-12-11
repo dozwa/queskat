@@ -13,7 +13,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+#### Changed
+
+- **Usage figures are sealed for the key of the server that now runs.** The key pair was made on that server, and its private half has never been anywhere else (#63).
+- **The editor asks at its first start for agreement to the terms of use, and separately whether it may send usage figures.** The terms and the privacy statement are complete and in force as of 2026-12-11: they name the provider, the server (Hetzner in Germany, behind Cloudflare's network), what Cloudflare sees of a message, the storage period of 365 days and the 14 days more that encrypted backups hold the figures. The agreement is a tick the author sets ("I have read … and I agree to the terms of use"), and only then does "Agree and go on" work; the two buttons stand on one line. The question about the figures follows the agreement at once, before the tour and before the AI is set up. Nothing is ticked in advance, a no changes nothing in what the editor can do, and without consent nothing is sent (#63, #14, #15).
 
 ## Releases
 

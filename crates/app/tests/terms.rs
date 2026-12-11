@@ -37,12 +37,16 @@ fn the_statement_says_installations_are_told_apart_by_their_number_and_calls_tha
 }
 
 #[test]
-fn nobody_is_asked_to_agree_to_a_draft() {
-    // as the editor is built now: the provider's name and address are still to fill in
-    assert!(!usage::is_complete(terms::text("en")) && !usage::is_complete(terms::text("de")));
-    assert!(!terms::is_in_force());
+fn the_four_texts_are_complete_so_the_author_is_asked_and_a_draft_would_not_be() {
+    // as the editor is built now: no part is left to fill in, in either language
+    for text in [terms::text("en"), terms::text("de"), usage::statement("en"), usage::statement("de")] {
+        assert!(usage::is_complete(text));
+    }
+    assert!(terms::is_in_force());
+    assert!(!usage::is_complete("Offered by [[name and postal address of the provider]]."), "a part to fill in makes a draft");
     let nowhere = std::env::temp_dir().join("queskat-terms-no-such-state.json");
-    assert_eq!(terms::asking(&nowhere), Asking { is_due: false, is_change: false, version: terms::VERSION });
+    assert_eq!(terms::asking(&nowhere), Asking { is_due: true, is_change: false, version: terms::VERSION });
+    assert_eq!(terms::asking_when(&nowhere, false), Asking { is_due: false, is_change: false, version: terms::VERSION }, "nobody is asked to agree to a draft");
 }
 
 #[test]

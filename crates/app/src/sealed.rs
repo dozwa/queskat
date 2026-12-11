@@ -33,7 +33,7 @@ pub struct Key {
 
 /// The key this version seals for. A new key comes with a new version; the server goes on
 /// opening messages for the old one as long as older versions may send.
-pub const KEY: Key = Key { id: "d3a8fed2bc7c849a", public: "MTNrLMUGRoJp20HDXh5iTqjjqknNLaQuySi7jNTC7E4=" };
+pub const KEY: Key = Key { id: "02b9a265a194b074", public: "WxKgdP8b5nlM7TXO5pHo/Ra51emkIGuDHBxZJ6V5yHM=" };
 
 /// The sizes a message is filled up to before it is sealed, in bytes.
 pub const SIZES: [usize; 4] = [512, 1024, 2048, 4096];

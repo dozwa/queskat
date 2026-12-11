@@ -346,6 +346,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .spacer { flex: 1; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .row.end { justify-content: flex-end; margin-top: 20px; }
+/* two buttons that answer one question stay on one line, the no at the left and the yes at the right */
+.row.nowrap { flex-wrap: nowrap; }
+.row.nowrap button { white-space: nowrap; }
 .ok { color: var(--ok); font-size: var(--size-aside); }
 /* the short confirmation: the proofreader's tick and a few words, in the green of what is done */
 .confirmed { display: inline-flex; gap: 5px; align-items: center; color: var(--ok); font-size: var(--size-aside); }

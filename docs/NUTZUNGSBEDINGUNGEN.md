@@ -1,12 +1,15 @@
 # Nutzungsbedingungen von QuesKat
 
-Fassung vom 28.11.2026. Entwurf, noch nicht in Kraft: Die Stellen in doppelten eckigen Klammern
-sind noch auszufüllen, und solange eine offen ist, bittet der Editor niemanden um Zustimmung.
+Fassung vom 11.12.2026.
 
 ## Wer den Editor anbietet
 
-[[Name und Postanschrift des Anbieters]] („der Anbieter“).
-Kontakt: [[Kontaktadresse]]
+Dorian Zwanzig\
+c/o Hochschule für nachhaltige Entwicklung Eberswalde (HNEE)\
+Schicklerstraße 5, 16225 Eberswalde, Deutschland\
+(„der Anbieter“).
+
+Kontakt: dorianzwanzig@gmail.com
 
 ## Was Sie bekommen
 

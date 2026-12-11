@@ -1019,7 +1019,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
     // who skipped the tour before setting up the AI is offered that now, as before there was a tour
     if (settings !== null && settings.isFirstRun && !settings.isReady) setDialog('settings')
   }
-  const settingsDialog = dialog === 'settings' && settings !== null && !settings.terms.isDue && (
+  // asked once, and only where there is somewhere to send to and a privacy statement in force. At a first start it
+  // follows the terms at once: both are about what the author agrees to, and the tour and setting up the AI wait for it.
+  const isAtFirstStart = settings !== null && (dialog === null || (dialog === 'settings' && settings.isFirstRun))
+  const isUsageDue = settings !== null && !settings.terms.isDue && settings.usage.isAvailable && !settings.usage.isAsked && isAtFirstStart
+  const settingsDialog = dialog === 'settings' && settings !== null && !settings.terms.isDue && !isUsageDue && (
     <SettingsDialog api={api} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onTour={() => (setDialog(null), toStep(0))} onUpdate={() => (setDialog(null), setUpdating('check'))} settings={settings} project={doc === null ? null : project} documentName={doc?.name ?? ''} onPreview={setPreview} onClose={saved => (setDialog(null), saved !== null && (setSettings(saved), setWithoutTools(false), doc !== null && void api.project().then(setProject, () => {}), void api.liveView().then(setWatching, () => {})))} />
   )
   // before anything else: the terms of use, at the first start and when they changed. Nothing else is shown until the author agreed.
@@ -1030,8 +1034,6 @@ export function App({ api, makeEditor = createEditor }: Props) {
     // the check for a newer version waited for this
     void api.updateAtStart().then(found => found?.state === 'newer' && (setNewer(found), found.isNews && setUpdating('known')), () => {})
   }
-  // asked once, and only where there is somewhere to send to and a privacy statement in force
-  const isUsageDue = settings !== null && settings.usage.isAvailable && !settings.usage.isAsked && !settings.isFirstRun && dialog === null && tourStep === null
   const isSupportDue = !isUsageDue && updating === null && settings !== null && settings.asking.isDue && !isAsked && !settings.isFirstRun && dialog === null && tourStep === null
   const otherDialogs = settings !== null && isTermsDue ? (
     <TermsDialog api={api} isChange={settings.terms.isChange} onAgreed={termsAgreed} />
@@ -1039,7 +1041,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     <>
       {dialog === 'new' && <NewDialog api={api} folder={preferences.documentsFolder} writing={preferences.writingLanguage !== 'document' ? preferences.writingLanguage : shownLanguage} onOpened={async opened => (await show(opened), setDialog(null))} onClose={() => setDialog(null)} />}
       {(dialog === 'feedback' || dialog === 'bug') && <FeedbackDialog api={api} settings={settings} kind={dialog === 'bug' ? 'bug' : 'idea'} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
-      {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
+      {tourStep !== null && dialog === null && !isUsageDue && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
       {updating !== null && dialog === null && tourStep === null && !isUsageDue && !settings.isFirstRun && (
         <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onSkipped={() => setNewer(null)} onClose={() => setUpdating(null)} />

@@ -1132,6 +1132,8 @@ export function TermsDialog({ api, isChange, onAgreed }: { api: Api; isChange: b
   const [statement, setStatement] = useState<string | null>(null)
   const [reading, setReading] = useState<'terms' | 'privacy'>('terms')
   const [error, setError] = useState('')
+  // the agreement is the author's own tick, never one made for them
+  const [isTicked, setTicked] = useState(false)
   const [isBusy, setBusy] = useState(false)
   useEffect(() => {
     api.termsText(language).then(setTerms, e => setError(sayReport(e)))
@@ -1152,12 +1154,15 @@ export function TermsDialog({ api, isChange, onAgreed }: { api: Api; isChange: b
       <div className="notes terms" role="tabpanel" aria-label={reading === 'terms' ? t.termsTerms : t.termsPrivacy} tabIndex={0}>
         {text === null ? <p className="muted">…</p> : <Markdown components={NOTES_PARTS}>{text}</Markdown>}
       </div>
+      <label className="check">
+        <input type="checkbox" checked={isTicked} disabled={terms === null} onChange={e => setTicked(e.target.checked)} /> {t.termsTick}
+      </label>
       <p className="muted stays">{t.termsNotUsage}</p>
       {error !== '' && <p className="error" role="alert">{error}</p>}
-      <div className="row end">
+      <div className="row end nowrap">
         <button onClick={() => void api.quit().catch(e => setError(sayReport(e)))}>{t.termsQuit}</button>
         <span className="spacer" />
-        <button className="primary" disabled={isBusy || terms === null} onClick={agree}>{t.termsAgree}</button>
+        <button className="primary" disabled={isBusy || terms === null || !isTicked} onClick={agree}>{t.termsAgree}</button>
       </div>
     </Dialog>
   )
