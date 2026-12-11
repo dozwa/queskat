@@ -13,7 +13,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+### Fixed
+
+- **A LaTeX document that names its file of sources and cites nothing yet builds.** Where the editor runs LaTeX itself (no latexmk on the computer), BibTeX's "I found no \citation commands" stopped the build with "bibtex could not read the references"; with latexmk it built.
 
 ## Releases
 

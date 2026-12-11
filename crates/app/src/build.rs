@@ -351,7 +351,9 @@ fn by_hand(engine: &Path, name: &str, job: &str, folder: &str, quiet: &[&str], s
             )
         })?;
         let made = run(&program, &[job], folder, stop)?;
-        if !made.is_ok {
+        // a document that names its file of sources and cites nothing yet is no failure: BibTeX calls it one, latexmk does not
+        let cites_nothing = tool == "bibtex" && made.said.contains("I found no \\citation commands") && made.said.contains("(There was 1 error message)");
+        if !made.is_ok && !cites_nothing {
             let lines: Vec<&str> = made.said.lines().filter(|line| !line.trim().is_empty()).collect();
             return Err(said!(
                 "build.references-not-read",

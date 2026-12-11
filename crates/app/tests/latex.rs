@@ -269,6 +269,19 @@ fn a_build_that_fails_says_where_latex_stopped_and_which_package_is_missing() {
 }
 
 #[test]
+fn a_document_that_names_its_sources_and_cites_nothing_yet_is_built_all_the_same() {
+    let Some(folder) = with_latex("cites-nothing") else { return };
+    let main = folder.write("paper/main.tex", "\\documentclass{article}\n\\begin{document}\nNo source yet.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
+    folder.write("paper/refs.bib", "% nothing yet\n");
+    // BibTeX ends with an error where nothing is cited; run by the editor itself, that must not stop the build
+    let built = queskat_app::build::build_with(&main, "pdflatex", false, false, &Default::default()).unwrap();
+    assert!(std::fs::read(&built.path).unwrap().starts_with(b"%PDF"));
+    // a file of sources BibTeX cannot find is still said
+    let broken = folder.write("broken/main.tex", "\\documentclass{article}\n\\begin{document}\nWe cite~\\cite{a}.\n\\bibliographystyle{plain}\n\\bibliography{nowhere}\n\\end{document}\n");
+    assert!(queskat_app::build::build_with(&broken, "pdflatex", false, false, &Default::default()).unwrap_err().contains("could not read the references"));
+}
+
+#[test]
 fn without_latexmk_the_engine_is_run_as_often_as_the_references_need() {
     let Some(folder) = with_latex("byhand") else { return };
     let main = folder.write("paper.tex", "\\documentclass{article}\n\\begin{document}\n\\tableofcontents\n\\section{One}\\label{one}\nSee Section~\\ref{one} and \\cite{smith2020}.\n\\bibliographystyle{plain}\n\\bibliography{refs}\n\\end{document}\n");
