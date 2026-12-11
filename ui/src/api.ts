@@ -528,9 +528,9 @@ export const api = {
     return () => void listening.then(stop => stop())
   },
   /** The author's answer about usage figures: a sign of use at start, and a session's figures at closing, each a yes or a no. Returns the preferences as kept. */
-  usageAnswered: (ping: boolean, figures: boolean) => invoke<Preferences>('usage_answered', { ping, figures }),
+  usageAnswered: (ping: boolean, figures: boolean, features: boolean) => invoke<Preferences>('usage_answered', { ping, figures, features }),
   /** The two messages as they would be sent now: the sign of use, and this session's figures so far. */
-  usagePreview: () => invoke<[string, string]>('usage_preview'),
+  usagePreview: () => invoke<[string, string, string]>('usage_preview'),
   privacyStatement: (language: string) => invoke<string>('privacy_statement', { language }),
   /** Shows a guide in the author's browser. Which pages these are is fixed in the app. */
   openGuide: (which: Page) => invoke<void>('open_guide', { which }),

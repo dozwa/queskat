@@ -14,7 +14,8 @@ Kontakt für Fragen, Auskunft und Widerruf: dorianzwanzig@gmail.com
 
 Der Editor arbeitet, ohne etwas über Sie an seinen Hersteller zu senden. Nur wenn Sie einwilligen,
 sendet er die unten genannten Zahlen, damit der Hersteller sieht, ob und wie viel der Editor benutzt
-wird. Sie werden einmal gefragt, zu beiden Teilen getrennt, und nichts ist vorab angekreuzt. Ein Nein ändert nichts daran, was der Editor kann.
+wird und welche seiner Funktionen benutzt werden. Der Editor ist kostenlos, und diese Zahlen helfen
+zu entscheiden, was weiterentwickelt wird. Sie werden einmal gefragt, zu jedem der drei Teile getrennt, und nichts ist vorab angekreuzt. Ein Nein ändert nichts daran, was der Editor kann.
 
 ## 1. Lebenszeichen beim Start (nur mit Ihrer Einwilligung)
 
@@ -34,6 +35,21 @@ Einmal beim Schließen des Editors; schlägt das fehl, beim nächsten Start:
 - wie viele Anfragen an eine KI gingen, nach Art des Anbieters und Name des Modells;
 - an wie vielen Dokumenten gearbeitet wurde;
 - wie viele Wörter hinzugekommen sind.
+
+## 3. Welche Funktionen benutzt werden (nur mit Ihrer gesonderten Einwilligung)
+
+Einmal beim Schließen des Editors; schlägt das fehl, beim nächsten Start:
+
+- Nummer der Installation, Version und Art des Systems wie oben;
+- wie oft jede Funktion des Editors benutzt wurde, während er geöffnet war: die Schaltflächen der
+  Formatierungsleiste, die Schalter der Ansicht (etwa Zeilennummern oder „Ruhig“), die Reiter und
+  Dialoge, die gezeigt wurden, und Befehle wie Speichern, Exportieren oder eine Frage an die KI.
+
+Eine Funktion wird mit dem Namen genannt, den der Editor ihr gibt (zum Beispiel `format:bold`,
+`tab:log`, `did:exportDocument`). Die Namen sind eine feste Liste, die in den Editor eingebaut
+ist; was nicht auf ihr steht, wird nicht gezählt, und kein Name enthält etwas von Ihnen. Nicht
+gesendet wird, wann eine Funktion benutzt wurde, in welcher Reihenfolge, in welchem Dokument oder
+mit welchem Inhalt.
 
 ## Was nie gesendet wird
 
@@ -59,7 +75,9 @@ Der Dienst des Herstellers unterscheidet Installationen allein an der Nummer der
 Kommt eine Meldung an, erreicht den Dienst die Internetadresse, von der sie kam, wie bei jeder
 Anfrage; der Dienst speichert sie nicht und schreibt sie in kein Protokoll. Auch an einer
 zufälligen Nummer lässt sich eine Installation wiedererkennen: Die Zahlen sind deshalb
-pseudonym, nicht anonym.
+pseudonym, nicht anonym. Der Hersteller kann nicht erkennen, von wem sie stammen: Die Nummer ist
+zufällig, sie steht allein auf Ihrem Computer, und ohne Zugriff auf Ihren Computer kann sie
+niemand Ihnen zuordnen.
 
 Auf dem Weg zum Server läuft jede Meldung durch das Netz von Cloudflare (Cloudflare, Inc., 101
 Townsend St., San Francisco, CA 94107, USA), das den Server vor Angriffen schützt und ihn aus dem
@@ -102,8 +120,8 @@ Die Zahlen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Ta
 
 ## Ihre Rechte
 
-Sie können jede der beiden Einwilligungen jederzeit in den Einstellungen unter „Über“ widerrufen; von da an
-wird nichts mehr gesendet, und sind beide widerrufen, wird die Nummer der Installation von Ihrem Computer gelöscht.
+Sie können jede der drei Einwilligungen jederzeit in den Einstellungen unter „Über“ widerrufen; von da an
+wird das Betreffende nicht mehr gesendet, und sind alle widerrufen, wird die Nummer der Installation von Ihrem Computer gelöscht.
 Die Einstellungen zeigen genau, was gesendet würde. Sie haben das Recht auf Auskunft, Berichtigung, Löschung,
 Einschränkung, Datenübertragbarkeit und auf Beschwerde bei einer Datenschutzaufsichtsbehörde. Um bereits
 gesendete Zahlen löschen zu lassen, nennen Sie die Nummer der Installation (die Einstellungen zeigen sie, solange eine Einwilligung besteht). Sie werden dann sofort aus der Datenbank gelöscht und sind nach spätestens 14 Tagen auch aus den Sicherungskopien verschwunden.

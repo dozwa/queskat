@@ -97,6 +97,8 @@ pub struct Preferences {
     pub usage_ping: bool,
     /// The author agreed, separately: a session's figures go to the editor's maker when the editor closes.
     pub usage_figures: bool,
+    /// The author agreed, separately: counts of which of the editor's functions were used go to the editor's maker when the editor closes.
+    pub usage_features: bool,
     /// Ask the editor's server at each start whether a newer version exists. Nothing is fetched or installed by that.
     pub update_check: bool,
 }
@@ -144,6 +146,7 @@ impl Default for Preferences {
             diagnostics: true,
             usage_ping: false,
             usage_figures: false,
+            usage_features: false,
             update_check: true,
         }
     }

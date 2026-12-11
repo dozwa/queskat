@@ -3,9 +3,10 @@
 // command was given or gave back: a call is its name, its time and, when it failed, its message
 // (the app takes out of that whatever is private before it writes it).
 import type { Api } from './api'
+import type { Feature } from './features'
 import { inEnglish } from './said'
 
-export type Seen = { kind: 'call' | 'view' | 'error'; name: string; ok: boolean; ms: number; count: number; message: string }
+export type Seen = { kind: 'call' | 'view' | 'use' | 'error'; name: string; ok: boolean; ms: number; count: number; message: string }
 
 /**
  * Calls that are not recorded and are handed through as they are: the recording itself, and what
@@ -44,6 +45,11 @@ function add(key: string, entry: Seen, isUrgent = false): void {
 /** A tab or a dialog was shown: its name, as the editor calls it. */
 export function seeView(name: string): void {
   add(`view ${name} ${waiting.size}`, { kind: 'view', name, ok: true, ms: 0, count: 1, message: '' })
+}
+
+/** A function of the window that is no command was used: a format button, a switch of the view. */
+export function seeUse(name: Feature): void {
+  add(`use ${name}`, { kind: 'use', name, ok: true, ms: 0, count: 1, message: '' })
 }
 
 /** Something went wrong in the window itself. */

@@ -57,9 +57,15 @@ fn write(file: &Path, json: &Value) {
     let _ = crate::preferences::write_json(file, &queskat_core::stored::STATE, json);
 }
 
-/// The author was asked once whether figures may be sent; they are not asked by a dialog again.
+/// How many kinds of consent the question has: the sign of use, a session's figures, the functions
+/// used. Who answered while there were fewer is asked once more, for the new one.
+pub const ASKED_FOR: u64 = 3;
+
+/// The author was asked whether figures may be sent, with every kind of consent there is now;
+/// they are not asked by a dialog again.
 pub fn was_asked(state: &Path) -> bool {
-    read(state)["usage"]["asked"] == json!(true)
+    let usage = &read(state)["usage"];
+    usage["asked"] == json!(true) && usage["askedFor"].as_u64().unwrap_or(2) >= ASKED_FOR
 }
 
 /// The installation's number, while a consent stands.
@@ -74,7 +80,8 @@ pub fn decided(state: &Path, preferences: &Preferences, new_id: &dyn Fn() -> Str
     let mut json = read(state);
     let mut usage = json["usage"].as_object().cloned().unwrap_or_default();
     usage.insert("asked".into(), json!(true));
-    if preferences.usage_ping || preferences.usage_figures {
+    usage.insert("askedFor".into(), json!(ASKED_FOR));
+    if preferences.usage_ping || preferences.usage_figures || preferences.usage_features {
         if !usage.get("installation").and_then(Value::as_str).is_some_and(|id| !id.is_empty()) {
             usage.insert("installation".into(), json!(new_id()));
         }
@@ -83,6 +90,9 @@ pub fn decided(state: &Path, preferences: &Preferences, new_id: &dyn Fn() -> Str
     }
     if !preferences.usage_figures {
         usage.remove("waiting");
+    }
+    if !preferences.usage_features {
+        usage.remove("waitingFeatures");
     }
     json["usage"] = Value::Object(usage);
     write(state, &json);
@@ -105,6 +115,112 @@ pub fn take_waiting(state: &Path) -> Option<Value> {
     Some(waiting).filter(Value::is_object)
 }
 
+/// Counts of functions used that could not be sent when the editor closed: they wait for the next
+/// start, added to what waits already.
+pub fn keep_features_waiting(state: &Path, message: &Value) {
+    let mut json = read(state);
+    if !json["usage"].is_object() {
+        return;
+    }
+    let mut used: BTreeMap<String, u64> =
+        json["usage"]["waitingFeatures"]["used"].as_object().into_iter().flatten().filter_map(|(name, count)| Some((name.clone(), count.as_u64()?))).collect();
+    for (name, count) in message["used"].as_object().into_iter().flatten() {
+        *used.entry(name.clone()).or_default() += count.as_u64().unwrap_or(0);
+    }
+    let mut waiting = message.clone();
+    waiting["used"] = json!(used);
+    json["usage"]["waitingFeatures"] = waiting;
+    write(state, &json);
+}
+
+/// The counts that waited, taken out of the file.
+pub fn take_features_waiting(state: &Path) -> Option<Value> {
+    let mut json = read(state);
+    let waiting = json["usage"].as_object_mut()?.remove("waitingFeatures")?;
+    write(state, &json);
+    Some(waiting).filter(Value::is_object)
+}
+
+/// The functions whose use is counted: names the editor gave them, and nothing that is not on
+/// this list is ever counted or sent. `format:` is a button of the format bar (or its shortcut),
+/// `look:` a switch of the view turned on, `tab:` and `dialog:` one that was shown, `did:` a
+/// command of the window that ended well. The window has the same list (`ui/src/features.ts`).
+pub const FEATURES: &[&str] = &[
+    "format:title",
+    "format:heading",
+    "format:subheading",
+    "format:bold",
+    "format:italic",
+    "format:bullets",
+    "format:numbers",
+    "format:quote",
+    "format:link",
+    "format:image",
+    "format:table",
+    "format:citation",
+    "format:footnote",
+    "format:comment",
+    "look:lineNumbers",
+    "look:source",
+    "look:exportMarks",
+    "look:buttons",
+    "look:calm",
+    "tab:ask",
+    "tab:experts",
+    "tab:live",
+    "tab:scope",
+    "tab:project",
+    "tab:sources",
+    "tab:log",
+    "dialog:settings",
+    "dialog:new",
+    "dialog:disclosure",
+    "dialog:export",
+    "dialog:build",
+    "dialog:latex",
+    "dialog:markdown",
+    "dialog:feedback",
+    "dialog:bug",
+    "dialog:states",
+    "dialog:outside",
+    "dialog:sync",
+    "dialog:sidecar",
+    "did:ask",
+    "did:annotate",
+    "did:setPoints",
+    "did:saveDocument",
+    "did:openDocument",
+    "did:beginWork",
+    "did:moveDocument",
+    "did:exportDocument",
+    "did:previewDocument",
+    "did:buildPdf",
+    "did:exportDisclosure",
+    "did:stateExternal",
+    "did:liveReview",
+    "did:checkPoints",
+    "did:setScopePlan",
+    "did:searchSources",
+    "did:checkReferencesPart",
+    "did:addBibliography",
+    "did:restoreState",
+    "did:commentAiText",
+    "did:pastePicture",
+    "did:copyPicture",
+    "did:linkFile",
+    "did:makeProject",
+    "did:addProjectFile",
+    "did:addExpert",
+    "did:setBrief",
+    "did:setPrompt",
+    "did:gitCommit",
+    "did:gitPull",
+    "did:gitPush",
+    "did:sendFeedback",
+    "did:openGuide",
+    "did:checkForUpdate",
+];
+
 /// What the editor counts while it is open. Counts and the editor's own names only.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Counted {
@@ -115,9 +231,30 @@ pub struct Counted {
     /// The open document's words when last counted.
     words_now: Option<usize>,
     words_added: u64,
+    /// How often each function on the list was used.
+    used: BTreeMap<String, u64>,
 }
 
 impl Counted {
+    /// A function was used this many times. A name that is not on the list is not counted.
+    pub fn used(&mut self, name: &str, times: u64) {
+        if let Some(known) = FEATURES.iter().find(|known| **known == name) {
+            *self.used.entry((*known).to_string()).or_default() += times;
+        }
+    }
+
+    /// What the window saw (see `diagnostics::Seen`): a function used, a tab or dialog shown, a command that ended well.
+    pub fn seen(&mut self, seen: &[crate::diagnostics::Seen]) {
+        for entry in seen {
+            let times = u64::from(entry.count.max(1));
+            match entry.kind.as_str() {
+                "use" | "view" => self.used(&entry.name, times),
+                "call" if entry.ok => self.used(&format!("did:{}", entry.name), times),
+                _ => {}
+            }
+        }
+    }
+
     /// A request went to an AI. The provider's address is not part of it: 'anthropic', 'openai-compatible', …
     pub fn request(&mut self, backend: &str, model: &str) {
         let backend = if backend.starts_with("fake:") { "scripted".to_string() } else { name_only(backend) };
@@ -165,6 +302,11 @@ pub fn session_message(sender: &Sender, counted: &Counted, open_for: Duration) -
         "documents": counted.documents.len(),
         "wordsAdded": counted.words_added,
     })
+}
+
+/// The counts of the functions used, exactly as they are sent: names from `FEATURES` and how often.
+pub fn features_message(sender: &Sender, counted: &Counted) -> Value {
+    json!({ "kind": "features", "installation": sender.installation, "version": sender.version, "system": sender.system, "used": counted.used })
 }
 
 /// Hands a message to the server, sealed for the server's key (see `sealed`): what leaves the

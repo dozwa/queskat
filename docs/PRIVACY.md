@@ -13,8 +13,9 @@ Contact for questions, information and withdrawal: dorianzwanzig@gmail.com
 ## What this is about
 
 The editor works without sending anything about you to its maker. Only if you agree, it sends the
-figures below, so that the maker can see whether and how much the editor is used. You are asked
-once, both parts separately, and nothing is ticked beforehand. Saying no changes nothing about what the editor can do.
+figures below, so that the maker can see whether and how much the editor is used and which of its
+functions are used. The editor is free, and these figures help decide what to develop further. You
+are asked once, each of the three parts separately, and nothing is ticked beforehand. Saying no changes nothing about what the editor can do.
 
 ## 1. Sign of use at start (only with your consent)
 
@@ -34,6 +35,20 @@ Once when the editor is closed; if that fails, at the next start:
 - how many requests went to an AI, by kind of provider and name of the model;
 - how many documents were worked on;
 - how many words were added.
+
+## 3. Which functions are used (only with your separate consent)
+
+Once when the editor is closed; if that fails, at the next start:
+
+- the installation's number, version and kind of system as above;
+- how often each of the editor's functions was used while it was open: the buttons of the format
+  bar, the switches of the view (such as line numbers or the calm mode), the tabs and dialogs that
+  were shown, and commands such as saving, exporting or asking the AI.
+
+A function is named by the name the editor gives it (for example `format:bold`, `tab:log`,
+`did:exportDocument`). The names are a fixed list built into the editor; nothing that is not on
+it is counted, and no name holds anything of yours. Not sent: when a function was used, in which
+order, in which document, or with what content.
 
 ## What is never sent
 
@@ -56,7 +71,9 @@ remain personal data: they carry the installation's number.
 The maker's service tells installations apart by the installation's number alone. When a message
 arrives, the internet address it came from reaches the service, as with every request; the
 service does not store it and writes it into no log. A random number is still a way to
-recognise an installation again, so these figures are pseudonymous, not anonymous.
+recognise an installation again, so these figures are pseudonymous, not anonymous. The maker
+cannot tell whose they are: the number is random, it is kept on your computer alone, and without
+access to your computer nobody can match it to you.
 
 On its way to the server every message passes through the network of Cloudflare (Cloudflare,
 Inc., 101 Townsend St., San Francisco, CA 94107, USA), which protects the server from attacks
@@ -96,8 +113,8 @@ The figures are stored on a server of Hetzner Online GmbH in Germany for 365 day
 
 ## Your rights
 
-You can withdraw either consent at any time in Settings under About; from then on nothing is
-sent, and when both are withdrawn the installation's number is deleted from your computer. Settings
+You can withdraw each of the three consents at any time in Settings under About; from then on it is
+no longer sent, and when all are withdrawn the installation's number is deleted from your computer. Settings
 shows exactly what would be sent. You have the right to information, correction, deletion,
 restriction, data portability and to complain to a data protection authority. To have figures
 deleted that were already sent, name the installation's number (Settings shows it while a consent stands). They are then deleted from the database at once and are gone from the backup copies after 14 days at the latest.

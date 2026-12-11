@@ -722,7 +722,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 <>
                   <h3>{m.settings.usageHeading}</h3>
                   <p className="muted stays">{m.settings.usageAbout}</p>
-                  <UsageChoice api={api} ping={draft.usagePing} figures={draft.usageFigures} onChange={(ping, figures) => (set('usagePing', ping), set('usageFigures', figures))} />
+                  <UsageChoice api={api} chosen={{ ping: draft.usagePing, figures: draft.usageFigures, features: draft.usageFeatures }} onChange={chosen => (set('usagePing', chosen.ping), set('usageFigures', chosen.figures), set('usageFeatures', chosen.features))} />
                   {settings.usage.installation !== null && <p className="muted">{m.settings.usageInstallation(settings.usage.installation)}</p>}
                 </>
               )}

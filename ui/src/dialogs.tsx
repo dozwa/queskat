@@ -1057,22 +1057,30 @@ export function FeedbackDialog({ api, settings, kind: startsAs = 'idea', getText
  * The two consents to usage figures, each its own tick, with what would be sent and the privacy
  * statement to read on the spot. Used where the editor asks once, and in the settings.
  */
-export function UsageChoice({ api, ping, figures, onChange }: { api: Api; ping: boolean; figures: boolean; onChange(ping: boolean, figures: boolean): void }) {
+/** The three consents about usage figures: each the author's own, none following from another. */
+export type UsageConsents = { ping: boolean; figures: boolean; features: boolean }
+
+export function UsageChoice({ api, chosen, onChange }: { api: Api; chosen: UsageConsents; onChange(chosen: UsageConsents): void }) {
   const t = m.dialogs
-  const [preview, setPreview] = useState<[string, string] | null>(null)
+  const [preview, setPreview] = useState<[string, string, string] | null>(null)
   const [statement, setStatement] = useState<string | null>(null)
   const [error, setError] = useState('')
   const show = <T,>(shown: T | null, load: () => Promise<T>, set: (value: T | null) => void) => (shown !== null ? set(null) : void load().then(set, e => setError(sayReport(e))))
   return (
     <>
       <label className="check">
-        <input type="checkbox" checked={ping} onChange={e => onChange(e.target.checked, figures)} /> {t.usagePing}
+        <input type="checkbox" checked={chosen.ping} onChange={e => onChange({ ...chosen, ping: e.target.checked })} /> {t.usagePing}
       </label>
       <p className="muted stays">{t.usagePingWhat}</p>
       <label className="check">
-        <input type="checkbox" checked={figures} onChange={e => onChange(ping, e.target.checked)} /> {t.usageFigures}
+        <input type="checkbox" checked={chosen.figures} onChange={e => onChange({ ...chosen, figures: e.target.checked })} /> {t.usageFigures}
       </label>
       <p className="muted stays">{t.usageFiguresWhat}</p>
+      <label className="check">
+        <input type="checkbox" checked={chosen.features} onChange={e => onChange({ ...chosen, features: e.target.checked })} /> {t.usageFeatures}
+      </label>
+      <p className="muted stays">{t.usageFeaturesWhat}</p>
+      <p className="muted stays">{t.usageUntraceable}</p>
       <div className="row">
         <button className="link" aria-expanded={preview !== null} onClick={() => show(preview, api.usagePreview, setPreview)}>{t.usageShowSent}</button>
         <button className="link" aria-expanded={statement !== null} onClick={() => show(statement, () => api.privacyStatement(language), setStatement)}>{t.usageShowStatement}</button>
@@ -1086,6 +1094,10 @@ export function UsageChoice({ api, ping, figures, onChange }: { api: Api; ping: 
           <label>
             {t.usageSentAtClosing}
             <textarea className="outgoing" readOnly rows={10} value={preview[1]} />
+          </label>
+          <label>
+            {t.usageSentFeatures}
+            <textarea className="outgoing" readOnly rows={10} value={preview[2]} />
           </label>
         </>
       )}
@@ -1101,21 +1113,22 @@ export function UsageChoice({ api, ping, figures, onChange }: { api: Api; ping: 
 }
 
 /** Asked once: may the editor tell its maker that it is used? Nothing is ticked, and closing the dialog is a no. */
-export function UsageDialog({ api, onAnswered }: { api: Api; onAnswered(saved: Preferences | null): void }) {
+export function UsageDialog({ api, standing, onAnswered }: { api: Api; standing: Preferences; onAnswered(saved: Preferences | null): void }) {
   const t = m.dialogs
-  const [ping, setPing] = useState(false)
-  const [figures, setFigures] = useState(false)
+  // nothing is ticked for the author; who is asked again for a new part finds their earlier answers as they gave them
+  const [chosen, setChosen] = useState<UsageConsents>({ ping: standing.usagePing, figures: standing.usageFigures, features: standing.usageFeatures })
   const [error, setError] = useState('')
-  const answer = (withPing: boolean, withFigures: boolean) => void api.usageAnswered(withPing, withFigures).then(onAnswered, e => (setError(sayReport(e)), onAnswered(null)))
+  const answer = (to: UsageConsents) => void api.usageAnswered(to.ping, to.figures, to.features).then(onAnswered, e => (setError(sayReport(e)), onAnswered(null)))
+  const nothing = { ping: false, figures: false, features: false }
   return (
-    <Dialog title={t.usageTitle} onClose={() => answer(false, false)}>
+    <Dialog title={t.usageTitle} onClose={() => answer(nothing)}>
       <p>{t.usageIntro}</p>
-      <UsageChoice api={api} ping={ping} figures={figures} onChange={(p, f) => (setPing(p), setFigures(f))} />
+      <UsageChoice api={api} chosen={chosen} onChange={setChosen} />
       <p className="muted stays">{t.usageChange}</p>
       {error !== '' && <p className="error" role="alert">{error}</p>}
       <div className="row end">
-        <button onClick={() => answer(false, false)}>{t.usageNo}</button>
-        <button className="primary" disabled={!ping && !figures} onClick={() => answer(ping, figures)}>{t.usageYes}</button>
+        <button onClick={() => answer(nothing)}>{t.usageNo}</button>
+        <button className="primary" disabled={!chosen.ping && !chosen.figures && !chosen.features} onClick={() => answer(chosen)}>{t.usageYes}</button>
       </div>
     </Dialog>
   )

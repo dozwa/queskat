@@ -221,3 +221,74 @@ fn the_built_in_key_is_a_key_and_has_the_name_it_says() {
     assert_eq!(sealed::key_id(&public), sealed::KEY.id, "the id is the start of the key's SHA-256: the server finds its private key by it");
     assert_eq!(sealed::seal(&usage::start_message(&sender()), &public).unwrap()["key"], sealed::KEY.id);
 }
+
+#[test]
+fn only_the_functions_on_the_list_are_counted_and_the_message_holds_nothing_but_their_counts() {
+    use queskat_app::diagnostics::Seen;
+    let seen = |kind: &str, name: &str, ok: bool, count: u32| Seen { kind: kind.into(), name: name.into(), ok, count, ..Seen::default() };
+    let mut counted = Counted::default();
+    counted.seen(&[
+        seen("use", "format:bold", true, 3),
+        seen("use", "look:calm", true, 1),
+        seen("view", "tab:log", true, 1),
+        seen("view", "dialog:export", true, 2),
+        seen("call", "saveDocument", true, 4),
+        seen("use", "format:bold", true, 1),
+        // a command that failed was not a function used; what is not on the list is not counted, whatever it is called
+        seen("call", "exportDocument", false, 1),
+        seen("call", "getSettings", true, 9),
+        seen("use", "My thesis about Anna.md", true, 1),
+        seen("view", "tab:/Users/me/secret", true, 1),
+        seen("error", "format:bold", false, 1),
+    ]);
+    let message = usage::features_message(&sender(), &counted);
+    assert_eq!(
+        message,
+        json!({
+            "kind": "features", "installation": "0123456789abcdef", "version": "0.9.0", "system": "macos aarch64",
+            "used": { "did:saveDocument": 4, "dialog:export": 2, "format:bold": 4, "look:calm": 1, "tab:log": 1 }
+        })
+    );
+    // every name that can be sent is one of the editor's own: a kind, a colon, letters
+    for name in usage::FEATURES {
+        let (kind, what) = name.split_once(':').expect(name);
+        assert!(["format", "look", "tab", "dialog", "did"].contains(&kind) && !what.is_empty() && what.chars().all(|c| c.is_ascii_alphabetic()) && name.len() <= 40, "{name}");
+    }
+    // the session's figures say nothing of them, and the other way round
+    assert!(usage::session_message(&sender(), &counted, std::time::Duration::ZERO).get("used").is_none());
+}
+
+#[test]
+fn the_window_and_the_app_have_the_same_list_of_functions() {
+    let window = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/features.ts")).unwrap();
+    let listed: Vec<&str> = window.lines().filter_map(|line| line.trim().strip_prefix('\'')?.strip_suffix("',")).collect();
+    assert_eq!(listed, usage::FEATURES);
+}
+
+#[test]
+fn who_answered_before_there_was_a_third_consent_is_asked_once_more_and_counts_that_wait_are_added_up() {
+    let folder = Folder::new("third");
+    let state = folder.0.join("state.json");
+    // as version 0.3.0 left it: asked, with a number
+    std::fs::write(&state, r#"{ "usage": { "asked": true, "installation": "random-1" } }"#).unwrap();
+    assert!(!usage::was_asked(&state), "asked for two kinds of consent, not for the third");
+    assert_eq!(usage::installation(&state).as_deref(), Some("random-1"));
+    let new_id = || "random-2".to_string();
+    // the consent to the functions alone keeps the number
+    let features = Preferences { usage_features: true, ..Default::default() };
+    usage::decided(&state, &features, &new_id);
+    assert!(usage::was_asked(&state));
+    assert_eq!(usage::installation(&state).as_deref(), Some("random-1"));
+
+    // counts that could not be sent wait, and a second closing adds to them
+    usage::keep_features_waiting(&state, &json!({ "kind": "features", "installation": "random-1", "used": { "format:bold": 2, "tab:log": 1 } }));
+    usage::keep_features_waiting(&state, &json!({ "kind": "features", "installation": "random-1", "used": { "format:bold": 3, "look:calm": 1 } }));
+    assert_eq!(usage::take_features_waiting(&state).unwrap()["used"], json!({ "format:bold": 5, "look:calm": 1, "tab:log": 1 }));
+    assert_eq!(usage::take_features_waiting(&state), None);
+    // taking the consent back drops what waits, and with no consent left the number goes
+    usage::keep_features_waiting(&state, &json!({ "kind": "features", "used": { "format:bold": 1 } }));
+    usage::decided(&state, &Preferences::default(), &new_id);
+    assert_eq!(usage::take_features_waiting(&state), None);
+    assert_eq!(usage::installation(&state), None);
+    assert!(!Preferences::default().usage_features, "the standard is no");
+}
