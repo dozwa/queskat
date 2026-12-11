@@ -5,6 +5,11 @@ and the state of each epic are on the [project board](https://github.com/users/d
 (fields "Start date", "Target date", "Priority" and "Size"); this page says why the order is
 what it is. Laid out on 2026-11-29.
 
+State on 2026-12-11: #61 (alpha 0.2.1), #63 (usage figures, out with 0.3.0 and 0.3.1, a week ahead
+of its row) and #64 (colour schemes, out with 0.2.4) are done. #62 is open: the editor updates
+itself from 0.2.2 on, but no installed release was yet recorded updating itself on each of the
+three systems. LaTeX support (#2), once "not in a week yet", was built and is out since 0.2.3.
+
 | Week | Epic | Relevance | Effort | Issues |
 |---|---|---|---|---|
 | 30 Nov – 6 Dec 2026 | #61 Alpha 0.2.1: what is on `dev` is tried in the app's own window and released | P0 | L | #60, the whole Dev column |
@@ -40,6 +45,5 @@ makes it better. Effort: XS to XL, where M is about a week for one person with t
 | Issue | Relevance | Effort | Why not yet |
 |---|---|---|---|
 | #3 Mermaid diagrams | P2 | M | an investigation first: a robust way to export them |
-| #2 LaTeX support | P2 | L | what it should cover is not decided |
 | #1 Working together from a shared folder | P2 | XL | an investigation; changes how a project is saved |
 | #27 AI as a service with accounts | P2 | XL | our server would see manuscripts: a decision before any work |

@@ -127,15 +127,9 @@ then merged into `dev` by hand.
 
 ## Where the branches stand now
 
-`dev` was made on 2026-11-27 and holds everything done since: ten fixes, the changelog, the dev
-app and these workflows. `main` was set back that day to where it stood before those fixes, which
-had been pushed to it when there was no `dev` yet. It is the alpha 0.1.0 plus four commits that
-change no behaviour of the app (the licence file, the README, the releasing notes and a repair of
-the release build).
-
-Until the first merge of `dev`, `main` still has the old workflows: there CI builds the app on
-every push, and cannot be started by hand from the Actions page. `gh workflow run ci.yml --ref dev`
-is the way to the dev app until then. The first merge of `dev` into `main` makes `v0.2.1-alpha`: `dev` was set to `0.2.0-dev` for a larger step, and to `0.2.1-dev` to tell a second dev build from the first.
+`main` is the alpha 0.3.1 (2026-12-11), the ninth release; `dev` is `0.3.2-dev` and holds nothing
+beyond it yet. Both branches have the same workflows: a push is checked and tested, an app is
+built only by `gh workflow run ci.yml --ref dev` (the dev app) or by a merge into `main` (an alpha).
 
 ## Running it while developing
 
@@ -263,6 +257,14 @@ identifier, so the dev app and the alpha do not share keys.
   and a merge write the document's file too, and the window then loads it as any change from
   outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
   tests (`tests/git.rs`) make their own repositories and need git.
+  `usage.rs` is everything the editor tells its maker, and only with consent: the three messages
+  (a sign of use, a session's figures, the functions used), what is counted for them while the
+  editor is open, and the fixed list `FEATURES` of functions that can be counted at all
+  (`ui/src/features.ts` is the same list; a test holds them together, and a new function to count
+  is added to both and to the server's check). The window says what was used through the same
+  call as the technical log (`record_seen`: `seeUse`, `seeView` and every command in
+  `ui/src/diagnostics.ts`). `sealed.rs` seals each message for the server's public key; `terms.rs`
+  is the agreement to the terms of use.
 - `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
   (see `branding/LIESMICH.md`).
 - `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.
@@ -272,3 +274,24 @@ identifier, so the dev app and the alpha do not share keys.
 - `fixtures/goldens`: the plugin's own output over `fixtures/`, which the core must reproduce
   byte for byte. `scripts/make-goldens.py --plugin <plugin repo> [--check]` regenerates or checks them.
 - `branding`: the logo in every size, the app icons and favicons.
+
+## The maker's server
+
+Usage figures go to a small service of the maker's own, which is not in this repository: the
+private repository `dozwa/usage-server` (its README says how it is run). One instance for each
+product on the maker's server at Hetzner, behind a Cloudflare Tunnel; QuesKat's is
+`https://usage-queskat.dorianzwanzig.de/usage`, which is `SERVER` in `crates/app/src/usage.rs`.
+
+- It opens a sealed message with its private key, checks it field by field against the three
+  messages `usage.rs` builds, and keeps it with the day it came: no internet address, no time of
+  day. **A change to a message here needs the same change in the server's `src/message.rs` first**,
+  or the server refuses what the editor sends and the figures wait on the author's computer.
+- The key the editor seals for is `KEY` in `crates/app/src/sealed.rs`. A new key is made on the
+  server; the server goes on opening messages for the old one while older versions may send.
+- It keeps messages for 365 days and encrypted backups for 14 more; a report of counts goes to
+  the maker by mail once a week. The privacy statement names all of this and must be changed
+  with it (`RELEASING.md`).
+- `QUESKAT_USAGE_SERVER=http://127.0.0.1:<port>/usage` makes the dev app send to a copy of the
+  service on this computer instead. Without it the dev app sends to the real server, as version
+  `…-dev`, once its author agreed in it.
+

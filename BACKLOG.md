@@ -26,3 +26,8 @@ Asked for, not built, in no order. What is planned for which week is in `ROADMAP
   Decided and not built (2026-12-10): one file of a project does not set a shared setting
   differently for itself; a review of a part covers the open file only; an export of the whole
   leaves the levels of headings as they are written.
+- **Usage figures, what is left.** The question and its three consents were seen in the built app
+  on macOS only, not on Windows or Linux. "Saving" in the counts of functions is the command and
+  so includes the editor's own saves; a save by hand is not told apart. The terms of use and the
+  privacy statement went into force without a lawyer having looked at them.
+
