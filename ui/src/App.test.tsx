@@ -3199,7 +3199,14 @@ test('at the first start the terms are shown before anything else, and the edito
   expect(await dialog.findByText('Privacy statement: usage figures')).toBeTruthy()
   expect(dialog.getByText(/is not a consent to usage figures/)).toBeTruthy()
 
-  await user.click(dialog.getByRole('button', { name: 'I agree to the terms of use' }))
+  // the agreement is a tick the author sets: without it the button does nothing
+  const agree = dialog.getByRole('button', { name: 'Agree and go on' }) as HTMLButtonElement
+  const tick = dialog.getByRole('checkbox', { name: /I have read the terms of use and the privacy statement/ }) as HTMLInputElement
+  expect([tick.checked, agree.disabled]).toEqual([false, true])
+  await user.click(agree)
+  expect(calls.terms).toEqual([])
+  await user.click(tick)
+  await user.click(agree)
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Terms of use and privacy' })).toBeNull())
   expect(calls.terms).toEqual(['agreed'])
   // now what waited comes: the check for a newer version ran
@@ -3212,7 +3219,8 @@ test('at a first start the question about usage figures follows the terms at onc
   // a new author with the tour ahead
   const toured = standIn({ isReady: false, settings: { ...due, isFirstRun: true, showTour: true } })
   const first = render(<App api={toured.api} makeEditor={plainEditor} />)
-  await user.click(await screen.findByRole('button', { name: 'I agree to the terms of use' }))
+  await user.click(await screen.findByRole('checkbox', { name: /I have read the terms of use/ }))
+  await user.click(screen.getByRole('button', { name: 'Agree and go on' }))
   const question = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(screen.queryByRole('dialog', { name: 'You write, the AI reads' })).toBeNull()
@@ -3225,7 +3233,8 @@ test('at a first start the question about usage figures follows the terms at onc
   // a new author without a tour: setting up the AI waited too
   const plain = standIn({ isReady: false, settings: { ...due, isFirstRun: true } })
   render(<App api={plain.api} makeEditor={plainEditor} />)
-  await user.click(await screen.findByRole('button', { name: 'I agree to the terms of use' }))
+  await user.click(await screen.findByRole('checkbox', { name: /I have read the terms of use/ }))
+  await user.click(screen.getByRole('button', { name: 'Agree and go on' }))
   const again = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(screen.queryByRole('dialog', { name: 'Set up the AI' })).toBeNull()
@@ -3239,7 +3248,7 @@ test('changed terms are asked for again after an update, and not agreeing closes
   render(<App api={api} makeEditor={plainEditor} />)
   const dialog = within(await screen.findByRole('dialog', { name: 'Terms of use and privacy' }))
   expect(dialog.getByText(/comes with changed terms of use or a changed privacy statement/)).toBeTruthy()
-  await user.click(dialog.getByRole('button', { name: 'Do not agree and quit' }))
+  await user.click(dialog.getByRole('button', { name: 'Quit the editor' }))
   expect(calls.terms).toEqual(['quit'])
   expect(screen.getByRole('dialog', { name: 'Terms of use and privacy' })).toBeTruthy()
 })
