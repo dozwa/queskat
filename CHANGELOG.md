@@ -13,11 +13,15 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-#### Added
-
-- **A third, separate consent: which functions of the editor are used.** With it the editor counts, while it is open, how often each of a fixed list of its own functions was used (the markdown and LaTeX buttons, the switches of the view such as "Calm", the tabs and dialogs shown, and commands such as saving, exporting or asking), and sends the counts to its maker when it closes. Nothing that is not on the list is counted, and no text, file name or time is part of it; "Show what would be sent" shows the message. The question now says why it is asked (the editor is free, and what is used much is what gets developed further) and that the maker cannot tell whose figures they are. Who answered the question before is asked once more, with their earlier answers as they gave them and the new part unticked; the privacy statement has the third part (#94).
+Nothing yet.
 
 ## Releases
+
+### 0.3.1, alpha (2026-12-11)
+
+##### Added
+
+- **A third, separate consent: which functions of the editor are used.** With it the editor counts, while it is open, how often each of a fixed list of its own functions was used (the markdown and LaTeX buttons, the switches of the view such as "Calm", the tabs and dialogs shown, and commands such as saving, exporting or asking), and sends the counts to its maker when it closes. Nothing that is not on the list is counted, and no text, file name or time is part of it; "Show what would be sent" shows the message. The question now says why it is asked (the editor is free, and what is used much is what gets developed further) and that the maker cannot tell whose figures they are. Who answered the question before is asked once more, with their earlier answers as they gave them and the new part unticked; the privacy statement has the third part (#94).
 
 ### 0.3.0, alpha (2026-12-11)
 
