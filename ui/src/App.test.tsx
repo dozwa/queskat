@@ -3206,6 +3206,33 @@ test('at the first start the terms are shown before anything else, and the edito
   await waitFor(() => expect(calls.updates).toEqual(['start']))
 })
 
+test('at a first start the question about usage figures follows the terms at once, and the tour and setting up the AI wait for the answer', async () => {
+  const user = userEvent.setup()
+  const due = { terms: { isDue: true, isChange: false, version: '2026-12-11' }, usage: { isAvailable: true, isAsked: false, installation: null } }
+  // a new author with the tour ahead
+  const toured = standIn({ isReady: false, settings: { ...due, isFirstRun: true, showTour: true } })
+  const first = render(<App api={toured.api} makeEditor={plainEditor} />)
+  await user.click(await screen.findByRole('button', { name: 'I agree to the terms of use' }))
+  const question = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(screen.queryByRole('dialog', { name: 'You write, the AI reads' })).toBeNull()
+  await user.click(question.getByRole('button', { name: 'Send nothing' }))
+  await waitFor(() => expect(toured.calls.usage).toEqual([[false, false]]))
+  // only now the tour begins
+  expect(await screen.findByRole('dialog', { name: 'You write, the AI reads' })).toBeTruthy()
+  first.unmount()
+
+  // a new author without a tour: setting up the AI waited too
+  const plain = standIn({ isReady: false, settings: { ...due, isFirstRun: true } })
+  render(<App api={plain.api} makeEditor={plainEditor} />)
+  await user.click(await screen.findByRole('button', { name: 'I agree to the terms of use' }))
+  const again = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(screen.queryByRole('dialog', { name: 'Set up the AI' })).toBeNull()
+  await user.click(again.getByRole('button', { name: 'Send nothing' }))
+  expect(await screen.findByRole('dialog', { name: 'Set up the AI' })).toBeTruthy()
+})
+
 test('changed terms are asked for again after an update, and not agreeing closes the editor', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ settings: { terms: { isDue: true, isChange: true, version: '2026-11-28' } } })
