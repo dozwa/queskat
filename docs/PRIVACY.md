@@ -58,7 +58,19 @@ The maker's service tells installations apart by the installation's number alone
 arrives, the internet address it came from reaches the service, as with every request; the
 service does not store it and writes it into no log. A random number is still a way to
 recognise an installation again, so these figures are pseudonymous, not anonymous.
-[[what the hosting provider and the service in front of the server log about a request, and for how long]]
+
+On its way to the server every message passes through the network of Cloudflare (Cloudflare,
+Inc., 101 Townsend St., San Francisco, CA 94107, USA), which protects the server from attacks
+and makes it reachable from the internet. As with every request, Cloudflare sees the internet
+address the message comes from, the time and technical details of the connection, but not what
+the message says: that is encrypted for the maker's server. Cloudflare processes these details
+on the maker's behalf (as a processor under Art. 28 GDPR, Cloudflare's Data Processing
+Addendum), by its own account in data centres in the USA and in Europe and for a limited time;
+Cloudflare names no fixed period for it. The transfer to the USA rests on the EU Commission's
+adequacy decision for the EU-US Data Privacy Framework, under which Cloudflare is certified. The
+maker does not fetch these details from Cloudflare and does not join them with the figures.
+Hetzner Online GmbH, at which the server stands, logs nothing about a message.
+[[this paragraph is still to be confirmed by the person responsible]]
 
 ## The check for a newer version
 
@@ -82,7 +94,7 @@ Framework, under which GitHub is certified.
 ## Legal basis, storage, recipients
 
 Legal basis is your consent (Art. 6 (1) (a) GDPR; for reading the installation's number from your computer § 25 (1) TDDDG).
-The figures are stored on a server of Hetzner Online GmbH in Germany for 365 days, after which they are deleted, and are passed on to nobody else.
+The figures are stored on a server of Hetzner Online GmbH in Germany for 365 days and deleted after that. Encrypted backup copies on the same server hold them for up to 14 days longer; then they are deleted there too. The figures are passed on to nobody but those named here.
 
 ## Your rights
 
@@ -90,4 +102,4 @@ You can withdraw either consent at any time in Settings under About; from then o
 sent, and when both are withdrawn the installation's number is deleted from your computer. Settings
 shows exactly what would be sent. You have the right to information, correction, deletion,
 restriction, data portability and to complain to a data protection authority. To have figures
-deleted that were already sent, name the installation's number (Settings shows it while a consent stands).
+deleted that were already sent, name the installation's number (Settings shows it while a consent stands). They are then deleted from the database at once and are gone from the backup copies after 14 days at the latest.

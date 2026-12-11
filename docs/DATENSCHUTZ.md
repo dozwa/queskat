@@ -61,7 +61,20 @@ Kommt eine Meldung an, erreicht den Dienst die Internetadresse, von der sie kam,
 Anfrage; der Dienst speichert sie nicht und schreibt sie in kein Protokoll. Auch an einer
 zufälligen Nummer lässt sich eine Installation wiedererkennen: Die Zahlen sind deshalb
 pseudonym, nicht anonym.
-[[was der Hosting-Anbieter und der Dienst vor dem Server über eine Anfrage protokollieren, und wie lange]]
+
+Auf dem Weg zum Server läuft jede Meldung durch das Netz von Cloudflare (Cloudflare, Inc., 101
+Townsend St., San Francisco, CA 94107, USA), das den Server vor Angriffen schützt und ihn aus dem
+Internet erreichbar macht. Cloudflare sieht dabei, wie bei jeder Anfrage, die Internetadresse,
+von der die Meldung kommt, den Zeitpunkt und technische Angaben zur Verbindung, nicht aber den
+Inhalt der Meldung: Der ist für den Server des Herstellers verschlüsselt. Cloudflare verarbeitet
+diese Angaben im Auftrag des Herstellers (Auftragsverarbeitung nach Art. 28 DSGVO, Cloudflares
+Data Processing Addendum), nach eigener Angabe in Rechenzentren in den USA und in Europa und für
+begrenzte Zeit; eine feste Frist nennt Cloudflare dafür nicht. Die Übermittlung in die USA stützt
+sich auf den Angemessenheitsbeschluss der EU-Kommission zum EU-US Data Privacy Framework, unter
+dem Cloudflare zertifiziert ist. Der Hersteller ruft diese Angaben bei Cloudflare nicht ab und
+führt sie mit den Zahlen nicht zusammen. Die Hetzner Online GmbH, bei der der Server steht,
+protokolliert zu einer Meldung nichts.
+[[Dieser Absatz ist vom Verantwortlichen noch zu bestätigen]]
 
 ## Die Prüfung auf eine neuere Version
 
@@ -87,7 +100,7 @@ Data Privacy Framework, unter dem GitHub zertifiziert ist.
 ## Rechtsgrundlage, Speicherung, Empfänger
 
 Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; für das Auslesen der Nummer der Installation von Ihrem Computer § 25 Abs. 1 TDDDG).
-Die Zahlen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert, danach gelöscht, und an niemanden sonst weitergegeben.
+Die Zahlen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert und danach gelöscht. Verschlüsselte Sicherungskopien auf demselben Server enthalten sie noch bis zu 14 Tage länger; danach sind sie auch dort gelöscht. An andere als die hier genannten Stellen werden die Zahlen nicht weitergegeben.
 
 ## Ihre Rechte
 
@@ -95,4 +108,4 @@ Sie können jede der beiden Einwilligungen jederzeit in den Einstellungen unter 
 wird nichts mehr gesendet, und sind beide widerrufen, wird die Nummer der Installation von Ihrem Computer gelöscht.
 Die Einstellungen zeigen genau, was gesendet würde. Sie haben das Recht auf Auskunft, Berichtigung, Löschung,
 Einschränkung, Datenübertragbarkeit und auf Beschwerde bei einer Datenschutzaufsichtsbehörde. Um bereits
-gesendete Zahlen löschen zu lassen, nennen Sie die Nummer der Installation (die Einstellungen zeigen sie, solange eine Einwilligung besteht).
+gesendete Zahlen löschen zu lassen, nennen Sie die Nummer der Installation (die Einstellungen zeigen sie, solange eine Einwilligung besteht). Sie werden dann sofort aus der Datenbank gelöscht und sind nach spätestens 14 Tagen auch aus den Sicherungskopien verschwunden.

@@ -16,7 +16,7 @@ to a new heading with its version and date; the release workflow does that (see 
 #### Changed
 
 - **Usage figures are sealed for the key of the server that now runs.** The key pair was made on that server, and its private half has never been anywhere else. Nothing changes for an author: the editor still asks for nothing and sends nothing, since the privacy statement and the terms are still drafts (#63).
-- **The editor knows where its usage figures would go, and the privacy statement names the place and the period:** a server of Hetzner in Germany, 365 days. The statement and the terms still have parts to fill in (what the service in front of the server logs, the provider's address), and until they are complete nobody is asked and nothing is sent (#63, #15).
+- **The editor knows where its usage figures would go, and the privacy statement names the place and the period:** a server of Hetzner in Germany, 365 days. The statement also says that messages pass through Cloudflare and what Cloudflare sees of them, and that encrypted backups hold the figures for up to 14 days longer. That paragraph awaits confirmation and the terms still lack the provider's address, and until they are complete nobody is asked and nothing is sent (#63, #15).
 
 ## Releases
 
