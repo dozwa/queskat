@@ -79,7 +79,7 @@ export function FormatBar({ writing = 'markdown', keys, onFormat, onHelp }: { wr
           ))}
         </span>
       ))}
-      {!isLatex && <button type="button" className="help" onClick={onHelp}>{m.formatbar.help}</button>}
+      <button type="button" className="help" onClick={onHelp}>{isLatex ? m.formatbar.helpLatex : m.formatbar.help}</button>
     </div>
   )
 }
@@ -87,15 +87,19 @@ export function FormatBar({ writing = 'markdown', keys, onFormat, onHelp }: { wr
 /** The marks worth knowing, in the order they are shown; what the author types for each is in the catalogue. */
 const SYNTAX = ['headings', 'paragraph', 'emphasis', 'bullets', 'numbers', 'quote', 'link', 'image', 'table', 'citation', 'footnote', 'comment', 'frontMatter'] as const
 
-/** What markdown is and the marks worth knowing, with the way to the full guides. */
-export function MarkdownHelp({ onOpen, onClose }: { onOpen(which: Guide): void; onClose(): void }) {
+/** The commands of LaTeX worth knowing, in the order they are shown. */
+const SYNTAX_LATEX = ['frame', 'title', 'headings', 'paragraph', 'emphasis', 'bullets', 'quote', 'image', 'table', 'reference', 'citation', 'footnote', 'maths', 'special', 'comment'] as const
+
+/** What markdown is and the marks worth knowing, with the way to the full guides; for a LaTeX document, the same of LaTeX. */
+export function MarkdownHelp({ writing = 'markdown', onOpen, onClose }: { writing?: Writing; onOpen(which: Guide): void; onClose(): void }) {
   const t = m.formatbar
+  const isLatex = writing === 'latex'
+  const shown: { key: string; what: string; typed: string; note: string }[] = isLatex ? SYNTAX_LATEX.map(key => ({ key, ...t.syntaxLatex[key] })) : SYNTAX.map(key => ({ key, ...t.syntax[key] }))
   return (
-    <Dialog title={t.help} onClose={onClose}>
-      <p>{t.intro}</p>
+    <Dialog title={isLatex ? t.helpLatex : t.help} onClose={onClose}>
+      <p>{isLatex ? t.introLatex : t.intro}</p>
       <dl className="syntax">
-        {SYNTAX.map(mark => {
-          const { what, typed, note } = t.syntax[mark]
+        {shown.map(({ key: mark, what, typed, note }) => {
           return (
             <div key={mark}>
               <dt>
@@ -109,7 +113,7 @@ export function MarkdownHelp({ onOpen, onClose }: { onOpen(which: Guide): void; 
       </dl>
       <p className="muted">{t.more}</p>
       <ul className="guides">
-        {(['markdown', 'pandoc'] as const).map(which => (
+        {(isLatex ? (['latex', 'latexFirst'] as const) : (['markdown', 'pandoc'] as const)).map(which => (
           <li key={which}>
             <button className="link" onClick={() => onOpen(which)}>{GUIDES[which].name}</button> <span className="muted">{GUIDES[which].address}</span>
           </li>

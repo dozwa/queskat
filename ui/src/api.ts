@@ -370,6 +370,18 @@ export const GUIDES = {
     },
     address: 'zotero.org/styles',
   },
+  latex: {
+    get name(): string {
+      return m.formatbar.guides.latex
+    },
+    address: 'learnlatex.org',
+  },
+  latexFirst: {
+    get name(): string {
+      return m.formatbar.guides.latexFirst
+    },
+    address: 'overleaf.com/learn',
+  },
 }
 export type Guide = keyof typeof GUIDES
 /** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */

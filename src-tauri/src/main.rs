@@ -854,6 +854,8 @@ fn open_guide(which: String) -> Result<(), Said> {
         "markdown" => "https://commonmark.org/help/",
         "pandoc" => "https://pandoc.org/MANUAL.html#pandocs-markdown",
         "styles" => "https://www.zotero.org/styles",
+        "latex" => "https://www.learnlatex.org/",
+        "latexFirst" => "https://www.overleaf.com/learn/latex/Learn_LaTeX_in_30_minutes",
         "repository" => queskat_app::feedback::REPOSITORY,
         "coffee" => queskat_app::feedback::COFFEE,
         "releases" => update_check::RELEASES,

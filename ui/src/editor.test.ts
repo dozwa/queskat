@@ -418,15 +418,27 @@ test('in a LaTeX document the buttons write LaTeX, and a second press takes it o
   expect(parent.querySelector('.cm-latex')).not.toBeNull()
   expect(parent.querySelector('.tex-command')!.textContent).toBe('\\emph')
 
-  expect(editingLatex('Text.\n[]\n').after('heading')).toBe('Text.\n\\section{[Heading]}\n')
+  // three levels of heading, as markdown's three buttons have them
+  expect(editingLatex('Text.\n[]\n').after('title')).toBe('Text.\n\\section{[Heading]}\n')
+  expect(editingLatex('[]').after('heading')).toBe('\\subsection{[Heading]}')
+  expect(editingLatex('[Aims]').after('subheading')).toBe('\\subsubsection{[Aims]}')
   // the example goes with its command
   const section = editingLatex('[]')
   section.after('subheading')
   expect(section.after('subheading')).toBe('[]')
   expect(editingLatex('See[].').after('citation')).toBe('See\\cite{[]}.')
   // what markdown has and LaTeX does not writes nothing
-  expect(editingLatex('A [word].').after('table')).toBe('A [word].')
-  expect(editingLatex('A [word].').after('title')).toBe('A [word].')
+  expect(editingLatex('A [word].').after('link')).toBe('A [word].')
+})
+
+test('in a LaTeX document a quotation is an environment around the lines, and a table is one LaTeX sets without a package', () => {
+  expect(editingLatex('[One line.\nA second.]\n').after('quote')).toBe('\\begin{quote}\nOne line.\nA second.[]\n\\end{quote}\n')
+  expect(editingLatex('Some text.[]\n').after('quote')).toBe('Some text.\n\\begin{quote}\n[]\n\\end{quote}\n')
+  const table = (first: string, caption: string) =>
+    `\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{ll}\n    \\hline\n    ${first} & Column \\\\\n    \\hline\n    cell & cell \\\\\n    \\hline\n  \\end{tabular}\n  \\caption{${caption}}\n  \\label{tab:name}\n\\end{table}`
+  // the first cell is what is written first; what was selected is the caption
+  expect(editingLatex('Text.\n[]\nMore.').after('table')).toBe(`Text.\n${table('[Column]', 'Caption')}\nMore.`)
+  expect(editingLatex('See [the means] here.').after('table')).toBe(`See \n${table('[Column]', 'the means')}\n here.`)
 })
 
 test('in a LaTeX document a picture is a figure on lines of its own, with a caption to write and a label made of its name', () => {

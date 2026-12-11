@@ -3627,14 +3627,26 @@ test('a LaTeX document is shown as LaTeX: the buttons write LaTeX, a source cite
   // the editor is told what it shows
   await waitFor(() => expect(lastEditor.writing).toBe('latex'))
 
-  // the buttons are LaTeX's: fewer, and each says what it writes
+  // the buttons are LaTeX's: all but the link, which needs a package, and each says what it writes
   const bar = within(screen.getByRole('toolbar', { name: 'LaTeX' }))
-  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Section', 'Subsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Picture', 'Citation', 'Footnote', 'Comment out'])
+  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label')).filter(name => name !== null)).toEqual(['Section', 'Subsection', 'Subsubsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Quotation', 'Picture', 'Table', 'Citation', 'Footnote', 'Comment out'])
   expect(bar.getByRole('button', { name: 'Emphasis' }).getAttribute('title')).toContain('\\emph{emphasised}')
   expect(bar.getByRole('button', { name: 'Picture' }).getAttribute('title')).toContain('It needs the graphicx package')
   expect(screen.queryByRole('button', { name: 'How markdown works' })).toBeNull()
   await user.click(bar.getByRole('button', { name: 'Section' }))
-  expect(lastEditor.formats).toEqual(['heading'])
+  expect(lastEditor.formats).toEqual(['title'])
+
+  // and the help is LaTeX's, with its own guides
+  const opened: string[] = []
+  api.openGuide = async which => void opened.push(which)
+  await user.click(bar.getByRole('button', { name: 'How LaTeX works' }))
+  const help = screen.getByRole('dialog', { name: 'How LaTeX works' })
+  for (const typed of ['\\documentclass{article}', '\\subsection{Heading}', '\\cite{smith2020}', '\\label{sec:method}', '$a^2 + b^2 = c^2$']) expect(help.textContent).toContain(typed)
+  expect(help.textContent).not.toContain('## Heading')
+  await user.click(within(help).getByRole('button', { name: 'LaTeX step by step, with examples to try' }))
+  expect(opened).toEqual(['latex'])
+  await user.click(within(help).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'How LaTeX works' })).toBeNull()
 
   // the source view and the export's hints are markdown's, and so is the export: LaTeX builds its own PDF
   expect(screen.queryByRole('button', { name: 'Source' })).toBeNull()
