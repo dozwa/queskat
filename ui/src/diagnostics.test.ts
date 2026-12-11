@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 import type { Api } from './api'
-import { flushDiagnostics, seeError, seeView, type Seen, stopDiagnostics, withDiagnostics } from './diagnostics'
+import { flushDiagnostics, seeError, seeUse, seeView, type Seen, stopDiagnostics, withDiagnostics } from './diagnostics'
 
 afterEach(() => {
   stopDiagnostics()
@@ -62,6 +62,15 @@ test('views and the window’s own errors are recorded, the recording itself is 
   // nothing waits afterwards
   flushDiagnostics()
   expect(recorded).toHaveLength(1)
+})
+
+test('a function of the window that is no command is recorded by its name, and counted when used again', () => {
+  const { recorded } = standIn()
+  seeUse('format:bold')
+  seeUse('look:calm')
+  seeUse('format:bold')
+  flushDiagnostics()
+  expect(recorded[0]!.map(seen => [seen.kind, seen.name, seen.count])).toEqual([['use', 'format:bold', 2], ['use', 'look:calm', 1]])
 })
 
 test('without an app to hand it to, nothing is kept', () => {

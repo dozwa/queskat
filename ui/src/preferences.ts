@@ -64,6 +64,8 @@ export type Preferences = {
   usagePing: boolean
   /** The author agreed, separately: a session's figures go there when the editor closes. */
   usageFigures: boolean
+  /** The author agreed, separately: counts of which functions were used go there when the editor closes. */
+  usageFeatures: boolean
   /** Ask the editor's server at each start whether a newer version exists. */
   updateCheck: boolean
 }
@@ -114,6 +116,7 @@ export const STANDARD: Preferences = {
   diagnostics: true,
   usagePing: false,
   usageFigures: false,
+  usageFeatures: false,
   updateCheck: true,
 }
 

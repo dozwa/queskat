@@ -50,7 +50,7 @@ export const bridgeApi: Api = {
   onUpdateAsked: () => () => {},
   skipUpdate: version => call('skip_update', { version }),
   usageAnswered: () => Promise.reject('The bridge sends no usage figures.'),
-  usagePreview: async () => ['', ''],
+  usagePreview: async () => ['', '', ''],
   privacyStatement: language => call('privacy_statement', { language }),
   termsText: language => call('terms_text', { language }),
   termsAgreed: () => call('terms_agreed'),

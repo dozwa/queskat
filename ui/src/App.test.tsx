@@ -87,7 +87,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[]; /** Each look for LaTeX ('looked') and that the dialog about it was seen ('asked'). */ latex: string[] } = { latex: [], points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[]; /** Each look for LaTeX ('looked') and that the dialog about it was seen ('asked'). */ latex: string[] } = { latex: [], points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -168,12 +168,12 @@ function standIn(options: { /** The points an expert's first answer is a report 
       // the download goes on until the test lets it end
       await options.installWaits?.()
     },
-    usageAnswered: async (ping, figures) => {
-      calls.usage.push([ping, figures])
-      settings = { ...settings, preferences: { ...settings.preferences, usagePing: ping, usageFigures: figures }, usage: { isAvailable: true, isAsked: true, installation: ping || figures ? 'a1b2c3' : null } }
+    usageAnswered: async (ping, figures, features) => {
+      calls.usage.push([ping, figures, features])
+      settings = { ...settings, preferences: { ...settings.preferences, usagePing: ping, usageFigures: figures, usageFeatures: features }, usage: { isAvailable: true, isAsked: true, installation: ping || figures || features ? 'a1b2c3' : null } }
       return settings.preferences
     },
-    usagePreview: async () => ['{ "kind": "start", "installation": "(a random number, made when you agree)" }', '{ "kind": "session", "aiRequests": 0 }'],
+    usagePreview: async () => ['{ "kind": "start", "installation": "(a random number, made when you agree)" }', '{ "kind": "session", "aiRequests": 0 }', '{ "kind": "features", "used": { "format:bold": 2 } }'],
     privacyStatement: async language => (language === 'de' ? 'Datenschutzerklärung: Nutzungszahlen' : 'Privacy statement: usage figures'),
     recordSeen: async () => {},
     recentDiagnostics: async () => ['2026-11-24T10:01:00.000Z start QuesKat 0.1.0, macos aarch64', '2026-11-24T10:02:10.500Z call exportDocument failed 4012ms: pandoc ended with <path>', '2026-11-24T10:02:11.000Z document at-failed-export: 41 bytes, 41 characters, 4 lines'].join('\n'),
@@ -2685,7 +2685,7 @@ test('usage figures are asked for once, nothing is ticked, and only what was tic
 
   await user.click(ping)
   await user.click(dialog.getByRole('button', { name: 'Agree to what is ticked' }))
-  await waitFor(() => expect(calls.usage).toEqual([[true, false]]))
+  await waitFor(() => expect(calls.usage).toEqual([[true, false, false]]))
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'May the editor say that it is used?' })).toBeNull())
 
   // the settings show what stands, and a tick taken away there is saved as a withdrawal
@@ -2700,6 +2700,36 @@ test('usage figures are asked for once, nothing is ticked, and only what was tic
   await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ usagePing: false, usageFigures: false }))
 })
 
+test('the third consent is its own tick: which functions are used, with what is said about it, and an earlier answer stands as it was given', async () => {
+  const user = userEvent.setup()
+  // someone who agreed to the sign of use before there was a third part
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, usagePing: true }, usage: { isAvailable: true, isAsked: false, installation: 'a1b2c3' } } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  const dialog = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
+  const ticks = [/a sign of use at each start/, /figures of each session/, /which functions of the editor are used/].map(name => dialog.getByRole('checkbox', { name }) as HTMLInputElement)
+  expect(ticks.map(tick => tick.checked)).toEqual([true, false, false])
+  // why it is asked, and that nobody can tell whose figures they are
+  expect(dialog.getByText(/^The editor is free/)).toBeTruthy()
+  expect(dialog.getByText(/what is used much is what gets developed further/)).toBeTruthy()
+  expect(dialog.getByText(/without access to your computer nobody can match it to you.*stores no internet address/)).toBeTruthy()
+  // what would go out for it is shown like the other two
+  await user.click(dialog.getByRole('button', { name: 'Show what would be sent' }))
+  expect(((await dialog.findByLabelText(/the functions used/)) as HTMLTextAreaElement).value).toContain('"format:bold": 2')
+
+  await user.click(ticks[2]!)
+  await user.click(dialog.getByRole('button', { name: 'Agree to what is ticked' }))
+  await waitFor(() => expect(calls.usage).toEqual([[true, false, true]]))
+  // and it stands in the settings, where taking the tick away withdraws it
+  await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(settings.getByRole('tab', { name: 'About' }))
+  const standing = settings.getByRole('checkbox', { name: /which functions of the editor are used/ }) as HTMLInputElement
+  expect(standing.checked).toBe(true)
+  await user.click(standing)
+  await user.click(settings.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ usagePing: true, usageFeatures: false }))
+})
+
 test('closing the question about usage figures is a no, and without a server nobody is asked or shown anything', async () => {
   const user = userEvent.setup()
   const asked = standIn({ settings: { usage: { isAvailable: true, isAsked: false, installation: null } } })
@@ -2707,7 +2737,7 @@ test('closing the question about usage figures is a no, and without a server nob
   const dialog = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
   await user.click(dialog.getByRole('checkbox', { name: /figures of each session/ }))
   await user.click(dialog.getByRole('button', { name: 'Send nothing' }))
-  await waitFor(() => expect(asked.calls.usage).toEqual([[false, false]]))
+  await waitFor(() => expect(asked.calls.usage).toEqual([[false, false, false]]))
   first.unmount()
 
   const quiet = standIn()
@@ -3225,7 +3255,7 @@ test('at a first start the question about usage figures follows the terms at onc
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
   expect(screen.queryByRole('dialog', { name: 'You write, the AI reads' })).toBeNull()
   await user.click(question.getByRole('button', { name: 'Send nothing' }))
-  await waitFor(() => expect(toured.calls.usage).toEqual([[false, false]]))
+  await waitFor(() => expect(toured.calls.usage).toEqual([[false, false, false]]))
   // only now the tour begins
   expect(await screen.findByRole('dialog', { name: 'You write, the AI reads' })).toBeTruthy()
   first.unmount()

@@ -163,6 +163,7 @@ fn send_start(app: &tauri::AppHandle) {
     let preferences = read_file(app).preferences;
     let (Some(server), Some(sender), Some(state)) = (usage_server(), usage_sender(app), state_file(app)) else { return };
     let waiting = if preferences.usage_figures { usage::take_waiting(&state) } else { None };
+    let waiting_features = if preferences.usage_features { usage::take_features_waiting(&state) } else { None };
     let is_first = preferences.usage_ping && !app.state::<Editor>().is_ping_sent.swap(true, Ordering::Relaxed);
     tauri::async_runtime::spawn(async move {
         if let Some(figures) = waiting {
@@ -171,6 +172,15 @@ fn send_start(app: &tauri::AppHandle) {
                 Err(e) => {
                     usage::keep_waiting(&state, &figures);
                     note("usage", &format!("figures of the last session not sent: {e}"));
+                }
+            }
+        }
+        if let Some(features) = waiting_features {
+            match usage::send(&server, &features).await {
+                Ok(()) => note("usage", "functions used in the last session sent"),
+                Err(e) => {
+                    usage::keep_features_waiting(&state, &features);
+                    note("usage", &format!("functions used in the last session not sent: {e}"));
                 }
             }
         }
@@ -183,19 +193,32 @@ fn send_start(app: &tauri::AppHandle) {
     });
 }
 
-/// The editor closes: a session's figures go out if the author agreed to that; if they cannot, they wait for the next start.
+/// The editor closes: a session's figures and the counts of the functions used go out, each only if the author agreed to it; what cannot be sent waits for the next start.
 fn send_session(app: &tauri::AppHandle) {
-    if !read_file(app).preferences.usage_figures {
+    let preferences = read_file(app).preferences;
+    if !preferences.usage_figures && !preferences.usage_features {
         return;
     }
     let (Some(server), Some(sender), Some(state)) = (usage_server(), usage_sender(app), state_file(app)) else { return };
     let counted = app.state::<Editor>().counted.lock().unwrap().clone();
-    let figures = usage::session_message(&sender, &counted, STARTED.get().map(std::time::Instant::elapsed).unwrap_or_default());
-    match tauri::async_runtime::block_on(usage::send(&server, &figures)) {
-        Ok(()) => note("usage", "figures of this session sent"),
-        Err(e) => {
-            usage::keep_waiting(&state, &figures);
-            note("usage", &format!("figures of this session not sent, they wait: {e}"));
+    if preferences.usage_figures {
+        let figures = usage::session_message(&sender, &counted, STARTED.get().map(std::time::Instant::elapsed).unwrap_or_default());
+        match tauri::async_runtime::block_on(usage::send(&server, &figures)) {
+            Ok(()) => note("usage", "figures of this session sent"),
+            Err(e) => {
+                usage::keep_waiting(&state, &figures);
+                note("usage", &format!("figures of this session not sent, they wait: {e}"));
+            }
+        }
+    }
+    if preferences.usage_features {
+        let features = usage::features_message(&sender, &counted);
+        match tauri::async_runtime::block_on(usage::send(&server, &features)) {
+            Ok(()) => note("usage", "functions used in this session sent"),
+            Err(e) => {
+                usage::keep_features_waiting(&state, &features);
+                note("usage", &format!("functions used in this session not sent, they wait: {e}"));
+            }
         }
     }
 }
@@ -618,7 +641,7 @@ fn set_preferences(app: tauri::AppHandle, editor: State<Editor>, preferences: Pr
     }
     queskat_app::export::set_latex_dir(&saved.latex_folder);
     // a consent to usage figures given or taken back in the settings holds at once
-    if (before.usage_ping, before.usage_figures) != (saved.usage_ping, saved.usage_figures) {
+    if (before.usage_ping, before.usage_figures, before.usage_features) != (saved.usage_ping, saved.usage_figures, saved.usage_features) {
         usage_decided(&app, &saved);
     }
     if let Ok(session) = editor.session() {
@@ -631,25 +654,30 @@ fn set_preferences(app: tauri::AppHandle, editor: State<Editor>, preferences: Pr
 fn usage_decided(app: &tauri::AppHandle, preferences: &Preferences) {
     if let Some(state) = state_file(app) {
         usage::decided(&state, preferences, &|| (0..3).map(|_| DiskHost.new_id()).collect());
-        note("usage", &format!("decided: sign of use {}, figures {}", if preferences.usage_ping { "yes" } else { "no" }, if preferences.usage_figures { "yes" } else { "no" }));
+        let yes = |agreed: bool| if agreed { "yes" } else { "no" };
+        note(
+            "usage",
+            &format!("decided: sign of use {}, figures {}, functions used {}", yes(preferences.usage_ping), yes(preferences.usage_figures), yes(preferences.usage_features)),
+        );
         send_start(app);
     }
 }
 
-/// The author answered the question about usage figures; both parts are their own yes or no.
+/// The author answered the question about usage figures; each of the three parts is their own yes or no.
 #[tauri::command]
-fn usage_answered(app: tauri::AppHandle, ping: bool, figures: bool) -> Result<Preferences, Said> {
+fn usage_answered(app: tauri::AppHandle, ping: bool, figures: bool, features: bool) -> Result<Preferences, Said> {
     if usage_server().is_none() {
         return Err(said!("usage.nowhere", "There is nowhere to send usage figures to."));
     }
-    let saved = SettingsFile::save_preferences(&settings_file(&app)?, Preferences { usage_ping: ping, usage_figures: figures, ..read_file(&app).preferences })?;
+    let saved =
+        SettingsFile::save_preferences(&settings_file(&app)?, Preferences { usage_ping: ping, usage_figures: figures, usage_features: features, ..read_file(&app).preferences })?;
     usage_decided(&app, &saved);
     Ok(saved)
 }
 
 /// The two messages as they would be sent now, for the author to read: the sign of use, and this session's figures so far.
 #[tauri::command]
-fn usage_preview(app: tauri::AppHandle, editor: State<Editor>) -> (String, String) {
+fn usage_preview(app: tauri::AppHandle, editor: State<Editor>) -> (String, String, String) {
     let sender = usage_sender(&app).unwrap_or_else(|| Sender {
         installation: "(a random number, made when you agree)".into(),
         version: app.package_info().version.to_string(),
@@ -657,7 +685,11 @@ fn usage_preview(app: tauri::AppHandle, editor: State<Editor>) -> (String, Strin
     });
     let counted = editor.counted.lock().unwrap().clone();
     let pretty = |message: &serde_json::Value| serde_json::to_string_pretty(message).unwrap_or_default();
-    (pretty(&usage::start_message(&sender)), pretty(&usage::session_message(&sender, &counted, STARTED.get().map(std::time::Instant::elapsed).unwrap_or_default())))
+    (
+        pretty(&usage::start_message(&sender)),
+        pretty(&usage::session_message(&sender, &counted, STARTED.get().map(std::time::Instant::elapsed).unwrap_or_default())),
+        pretty(&usage::features_message(&sender, &counted)),
+    )
 }
 
 /// The privacy statement for usage figures, in the language shown.
@@ -909,10 +941,12 @@ fn send_feedback(app: tauri::AppHandle, editor: State<Editor>, way: String, titl
 
 /// What the window saw since it last said so: commands and how they ended, views, its own errors.
 #[tauri::command]
-fn record_seen(seen: Vec<Seen>) {
+fn record_seen(editor: State<Editor>, seen: Vec<Seen>) {
     if let Some(log) = DIAGNOSTICS.get() {
         log.from_window(&seen);
     }
+    // which functions were used is counted while the editor is open, and leaves the computer only with the author's consent to that
+    editor.counted.lock().unwrap().seen(&seen);
 }
 
 /// The technical log's last minutes, for the author to read and to add to a report if they want.

@@ -133,7 +133,8 @@ fn the_editors_own_files_of_version_0_1_0_read_and_are_added_to_without_loss() {
     assert_eq!(file.preferences, Preferences { theme: "dark".into(), ..Preferences::default() });
     assert_eq!(preferences::last_document(&state), Some(copy.path("paper/thesis.md")));
     assert!(!preferences::is_tour_due(&state));
-    assert!(usage::was_asked(&state));
+    // asked while the question had two parts: once more, now that it has a third
+    assert!(!usage::was_asked(&state));
 
     SettingsFile::save_preferences(&settings, Preferences { calm: true, ..file.preferences }).unwrap();
     support::started(&state);

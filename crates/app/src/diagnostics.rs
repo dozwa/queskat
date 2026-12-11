@@ -35,7 +35,7 @@ pub struct Diagnostics {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Seen {
-    /// 'call', 'view' or 'error'.
+    /// 'call', 'view', 'use' (a function of the window that is no command: a format button, a switch of the view) or 'error'.
     pub kind: String,
     pub name: String,
     pub ok: bool,
@@ -145,6 +145,7 @@ impl Diagnostics {
                     self.note("call", &format!("{name} {}{times} {}ms{said}", if entry.ok { "ok" } else { "failed" }, entry.ms));
                 }
                 "view" if !name.is_empty() => self.note_plain("view", &name),
+                "use" if !name.is_empty() => self.note_plain("use", &name),
                 "error" => self.note("error", &format!("window: {}", entry.message)),
                 _ => {}
             }

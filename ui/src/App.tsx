@@ -4,7 +4,7 @@ import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
-import { seeView } from './diagnostics'
+import { seeUse, seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
 import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
@@ -176,6 +176,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const writing: 'en' | 'de' = said !== 'document' ? said : doc?.language === 'de' ? 'de' : 'en'
   const turn = (key: keyof Look) => {
     const next = { ...look, [key]: !look[key] }
+    if (next[key]) seeUse(`look:${key}`)
     setLook(next)
     try {
       localStorage.setItem('queskat.look', JSON.stringify(next))
@@ -764,6 +765,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
 
   /** Distraction-free on or off: kept with the settings, like the look it is part of. */
   const setCalm = async (calm: boolean) => {
+    if (calm) seeUse('look:calm')
     try {
       await api.setPreferences({ ...preferences, calm })
       setSettings(await api.getSettings())
@@ -956,7 +958,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   )
   // "Check for Updates…" in the menu at the top of the screen: the same dialog as from the settings
   useEffect(() => api.onUpdateAsked(() => (setDialog(null), setUpdating('check'))), [api])
-  const format = (kind: Format) => (kind === 'image' ? void insertPicture() : editor.current?.format(kind))
+  const format = (kind: Format) => (seeUse(`format:${kind}`), kind === 'image' ? void insertPicture() : editor.current?.format(kind))
 
   // the shortcuts, as the author set them; they rest while a dialog is open
   const act = useRef<(action: Action) => void>(() => {})
@@ -1042,7 +1044,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {dialog === 'new' && <NewDialog api={api} folder={preferences.documentsFolder} writing={preferences.writingLanguage !== 'document' ? preferences.writingLanguage : shownLanguage} onOpened={async opened => (await show(opened), setDialog(null))} onClose={() => setDialog(null)} />}
       {(dialog === 'feedback' || dialog === 'bug') && <FeedbackDialog api={api} settings={settings} kind={dialog === 'bug' ? 'bug' : 'idea'} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
       {tourStep !== null && dialog === null && !isUsageDue && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
-      {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
+      {isUsageDue && <UsageDialog api={api} standing={settings.preferences} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
       {updating !== null && dialog === null && tourStep === null && !isUsageDue && !settings.isFirstRun && (
         <UpdateDialog api={api} version={settings.version} found={updating === 'known' ? newer : null} beforeInstall={saveIfChanged} onFound={found => setNewer(found.state === 'newer' ? found : null)} onSkipped={() => setNewer(null)} onClose={() => setUpdating(null)} />
       )}

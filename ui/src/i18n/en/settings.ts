@@ -260,7 +260,7 @@ export const settings = {
   updateNow: 'Check for updates…',
   sentUpdate: ' At each start, unless switched off under “Updates”: one request to GitHub that asks for the newest version and carries nothing else.',
   usageHeading: 'Usage figures',
-  usageAbout: 'Only with your consent the editor tells its maker that it is used. Taking a tick away withdraws that consent when you save; with both gone, the installation’s number is deleted.',
+  usageAbout: 'Only with your consent the editor tells its maker that it is used. Taking a tick away withdraws that consent when you save; with all of them gone, the installation’s number is deleted.',
   usageInstallation: (id: string): string => `This installation’s number: ${id}`,
   sentUsage: ' With your consent under “Usage figures”: the figures named there, to the editor’s maker.',
   sent: 'Sent to others',

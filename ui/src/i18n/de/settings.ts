@@ -262,7 +262,7 @@ export const settings: typeof pattern = {
   updateNow: 'Nach Updates suchen…',
   sentUpdate: ' Bei jedem Start, solange es unter „Updates“ nicht abgeschaltet ist: eine Anfrage an GitHub, die nach der neuesten Version fragt und sonst nichts enthält.',
   usageHeading: 'Nutzungszahlen',
-  usageAbout: 'Nur mit Ihrer Einwilligung teilt der Editor seinem Hersteller mit, dass er benutzt wird. Ein entferntes Häkchen widerruft diese Einwilligung beim Speichern; sind beide weg, wird die Nummer der Installation gelöscht.',
+  usageAbout: 'Nur mit Ihrer Einwilligung teilt der Editor seinem Hersteller mit, dass er benutzt wird. Ein entferntes Häkchen widerruft diese Einwilligung beim Speichern; sind alle weg, wird die Nummer der Installation gelöscht.',
   usageInstallation: id => `Nummer dieser Installation: ${id}`,
   sentUsage: ' Mit Ihrer Einwilligung unter „Nutzungszahlen“: die dort genannten Zahlen, an den Hersteller des Editors.',
   sent: 'An andere gesendet',
