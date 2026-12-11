@@ -65,11 +65,12 @@ fn sender() -> Sender {
 }
 
 #[test]
-fn without_a_server_or_with_a_draft_statement_nobody_is_asked() {
-    // as the editor is built now: no address, and the statement still has parts to fill in
-    assert_eq!(usage::server(None), None);
-    assert!(!usage::is_complete(usage::statement("en")) && !usage::is_complete(usage::statement("de")));
-    assert!(usage::is_complete("Everything is said."));
+fn the_figures_go_to_the_makers_server_once_the_statement_is_complete_and_a_draft_asks_nobody() {
+    // as the editor is built now: the maker's server over HTTPS, and a statement with no part left to fill in
+    assert_eq!(usage::server(None).as_deref(), Some(usage::SERVER));
+    assert!(usage::SERVER.starts_with("https://") && usage::SERVER.ends_with("/usage"));
+    assert!(usage::is_complete(usage::statement("en")) && usage::is_complete(usage::statement("de")));
+    assert!(usage::is_complete("Everything is said.") && !usage::is_complete("Stored at [[hosting provider and country]]."));
     // a trial address is this computer or nothing
     assert_eq!(usage::server(Some("http://127.0.0.1:4000/usage")).as_deref(), Some("http://127.0.0.1:4000/usage"));
     assert_eq!(usage::server(Some("https://collect.example.org/usage")), None);

@@ -1,7 +1,6 @@
 # Privacy statement of QuesKat
 
-Draft of 2026-11-24. Not yet in force: the parts in double square brackets are still to be filled in, and
-as long as one is open the editor asks for nothing and sends nothing.
+Version of 2026-12-11.
 
 ## Who is responsible
 
@@ -70,7 +69,6 @@ Cloudflare names no fixed period for it. The transfer to the USA rests on the EU
 adequacy decision for the EU-US Data Privacy Framework, under which Cloudflare is certified. The
 maker does not fetch these details from Cloudflare and does not join them with the figures.
 Hetzner Online GmbH, at which the server stands, logs nothing about a message.
-[[this paragraph is still to be confirmed by the person responsible]]
 
 ## The check for a newer version
 

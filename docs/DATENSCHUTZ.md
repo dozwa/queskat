@@ -1,7 +1,6 @@
 # Datenschutzerklärung von QuesKat
 
-Entwurf vom 24.11.2026. Noch nicht in Kraft: Die Stellen in doppelten eckigen Klammern sind noch auszufüllen, und
-solange eine offen ist, fragt der Editor nichts und sendet nichts.
+Fassung vom 11.12.2026.
 
 ## Verantwortlich
 
@@ -74,7 +73,6 @@ sich auf den Angemessenheitsbeschluss der EU-Kommission zum EU-US Data Privacy F
 dem Cloudflare zertifiziert ist. Der Hersteller ruft diese Angaben bei Cloudflare nicht ab und
 führt sie mit den Zahlen nicht zusammen. Die Hetzner Online GmbH, bei der der Server steht,
 protokolliert zu einer Meldung nichts.
-[[Dieser Absatz ist vom Verantwortlichen noch zu bestätigen]]
 
 ## Die Prüfung auf eine neuere Version
 

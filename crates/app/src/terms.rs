@@ -18,7 +18,7 @@ const TERMS_DE: &str = include_str!("../../../docs/NUTZUNGSBEDINGUNGEN.md");
 /// The version of the terms and the privacy statement the author is asked to agree to: the day
 /// they were last changed. Change it whenever either text changes in what it says, and every
 /// author is asked again at the next start. The terms name this day at their top.
-pub const VERSION: &str = "2026-11-28";
+pub const VERSION: &str = "2026-12-11";
 
 /// The terms of use, in German or in English.
 pub fn text(language: &str) -> &'static str {
