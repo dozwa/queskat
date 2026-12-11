@@ -592,6 +592,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
     hintsOf.current = doc?.path
     if (doc?.format === 'latex') lookForHints()
+    // a look that was waiting for a pause does not outlive the document or the window
+    return () => window.clearTimeout(hinting.current)
   }, [doc?.path, doc?.format, preferences.latexChktex, lookForHints])
 
   useEffect(() => {
