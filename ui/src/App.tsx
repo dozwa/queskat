@@ -144,6 +144,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   /** The hints on the open LaTeX file, as the app last found them. */
   const [latexHints, setLatexHints] = useState<LatexHints | null>(null)
   const hinting = useRef<number | undefined>(undefined)
+  /** The document the hints shown are of. */
+  const hintsOf = useRef<string | undefined>(undefined)
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
@@ -583,8 +585,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   // a LaTeX document is looked at when it is opened, and again when ChkTeX is switched on or off
   useEffect(() => {
     window.clearTimeout(hinting.current)
-    setLatexHints(null)
-    editor.current?.markHints([])
+    // another document's hints go at once; the same document keeps its own until the new look has answered
+    if (hintsOf.current !== doc?.path || doc?.format !== 'latex') {
+      setLatexHints(null)
+      editor.current?.markHints([])
+    }
+    hintsOf.current = doc?.path
     if (doc?.format === 'latex') lookForHints()
   }, [doc?.path, doc?.format, preferences.latexChktex, lookForHints])
 

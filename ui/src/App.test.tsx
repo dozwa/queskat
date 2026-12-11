@@ -3825,7 +3825,7 @@ test('a LaTeX document has its hints in the status bar and marked in the text, a
   await documentOpened('paper.tex')
   const opener = await screen.findByRole('button', { name: '3 hints on the LaTeX' })
   // the same places are underlined in the text
-  expect(lastEditor.hints).toEqual(hints)
+  await waitFor(() => expect(lastEditor.hints).toEqual(hints))
   await user.click(opener)
   const panel = within(screen.getByRole('group', { name: 'Hints on the LaTeX' }))
   expect(panel.getByText('\\begin{itemize} has no \\end{itemize}.')).toBeTruthy()
@@ -3845,7 +3845,7 @@ test('a LaTeX document has its hints in the status bar and marked in the text, a
   await user.click(settings.getByRole('checkbox', { name: 'Show ChkTeX’s remarks among the hints on a LaTeX text' }))
   await user.click(settings.getByRole('button', { name: 'Save' }))
   expect(await screen.findByRole('button', { name: '2 hints on the LaTeX' })).toBeTruthy()
-  expect(lastEditor.hints).toEqual(hints.slice(0, 2))
+  await waitFor(() => expect(lastEditor.hints).toEqual(hints.slice(0, 2)))
 })
 
 test('a picture is placed in a LaTeX document, and where the document does not load graphicx the author is told and can have it added', async () => {
