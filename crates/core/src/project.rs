@@ -86,6 +86,8 @@ pub struct Project {
     pub live_gap_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub live_per_hour: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_hints: Option<u32>,
     /// This project's own provider and model. A key is never kept here: it is in the system's key store, by provider.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ai: Option<ProjectAi>,

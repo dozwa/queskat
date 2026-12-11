@@ -128,8 +128,17 @@ async fn a_projects_settings_are_in_the_editors_folder_come_along_when_it_moves_
 
     // this project's own languages and pace; the general ones hold for the rest
     let general = Preferences { ai_language: "en".into(), live_per_hour: 20, ..Default::default() };
-    session.set_overrides(Project { ai_language: Some("de".into()), writing_language: Some("klingon".into()), live_per_hour: Some(100_000), ..Default::default() }).unwrap();
+    session
+        .set_overrides(Project {
+            ai_language: Some("de".into()),
+            writing_language: Some("klingon".into()),
+            live_per_hour: Some(100_000),
+            live_hints: Some(5),
+            ..Default::default()
+        })
+        .unwrap();
     let here = session.preferences_here(&general);
+    assert_eq!((here.live_hints, general.live_hints), (5, 3), "how many hints a review may bring can be this project's own");
     assert_eq!((here.ai_language.as_str(), here.writing_language.as_str(), here.live_per_hour, here.live_gap_seconds), ("de", "document", 120, general.live_gap_seconds));
     session.set_overrides(Project::default()).unwrap();
     assert_eq!(session.preferences_here(&general), general.clone().within_limits());

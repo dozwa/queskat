@@ -83,6 +83,8 @@ pub struct Preferences {
     pub live_gap_seconds: u32,
     /// Live review: at most this many reviews in an hour.
     pub live_per_hour: u32,
+    /// Live review: at most this many hints from one review.
+    pub live_hints: u32,
     /// Keyboard shortcuts the author changed: what is done → the keys ('Mod-b'); empty for none.
     pub shortcuts: BTreeMap<String, String>,
     /// Keep the editor's own technical log (what was used, what failed; no text, no names) beside the settings.
@@ -131,6 +133,7 @@ impl Default for Preferences {
             live_pause_seconds: (pace.pause_ms / 1000) as u32,
             live_gap_seconds: (pace.gap_ms / 1000) as u32,
             live_per_hour: pace.per_hour as u32,
+            live_hints: pace.most_hints as u32,
             shortcuts: BTreeMap::new(),
             diagnostics: true,
             usage_ping: false,
@@ -195,6 +198,7 @@ impl Preferences {
         self.live_pause_seconds = self.live_pause_seconds.clamp(5, 600);
         self.live_gap_seconds = self.live_gap_seconds.clamp(15, 3600);
         self.live_per_hour = self.live_per_hour.clamp(1, 120);
+        self.live_hints = self.live_hints.clamp(1, 10);
         self.shortcuts.retain(|action, keys| action.len() <= 40 && keys.len() <= 40);
         self
     }
@@ -228,9 +232,14 @@ impl Preferences {
         }
     }
 
-    /// How often live review asks, as set here.
+    /// How often live review asks and how many hints one review may bring, as set here.
     pub fn pace(&self) -> Pace {
-        Pace { pause_ms: u64::from(self.live_pause_seconds) * 1000, gap_ms: u64::from(self.live_gap_seconds) * 1000, per_hour: self.live_per_hour as usize }
+        Pace {
+            pause_ms: u64::from(self.live_pause_seconds) * 1000,
+            gap_ms: u64::from(self.live_gap_seconds) * 1000,
+            per_hour: self.live_per_hour as usize,
+            most_hints: self.live_hints as usize,
+        }
     }
 }
 

@@ -118,6 +118,34 @@ async fn only_what_the_author_changed_is_sent_and_the_review_is_logged_with_its_
 }
 
 #[tokio::test(flavor = "current_thread")]
+async fn the_model_is_told_how_many_hints_a_review_may_bring_and_what_it_brings_beyond_that_is_shown_all_the_same() {
+    let (host, workspace) = workspace();
+    let four: Vec<_> = (1..=4).map(|i| json!({ "persona": "architect", "line": 5, "hint": format!("Hint {i}.") })).collect();
+    let model = backend(json!([{ "text": "[]" }, { "text": json!(four).to_string() }, { "text": "[]" }]));
+    let settings = watching(&["architect"]);
+    let written = format!("{TEXT}\nThey received a reminder every hour and walked more.\n");
+
+    // with nothing set, the request is the one it always was
+    let mut state = LiveState { baseline: Some(TEXT.into()), ..Default::default() };
+    live_review(&workspace, &model, "m", &settings, &mut state, &written).await.unwrap();
+    assert!(model.requests()[0].system.contains("Give at most 3 short hints in total, only where it matters. An empty list"));
+
+    // two are asked for, as a choice of what matters most; the model brings four, and the author sees four
+    host.set_now("2026-11-23T10:05:00.000Z");
+    let mut state = LiveState { baseline: Some(TEXT.into()), pace: Pace { most_hints: 2, ..Default::default() }, ..Default::default() };
+    let outcome = live_review(&workspace, &model, "m", &settings, &mut state, &written).await.unwrap();
+    assert!(model.requests()[1].system.contains("Give at most 2 short hints in total, the ones that matter most, and only where it matters."));
+    assert!(matches!(outcome, LiveOutcome::Reviewed { hints: 4, .. }));
+    assert_eq!(state.hints.len(), 4);
+
+    // one alone is said in the singular
+    host.set_now("2026-11-23T10:10:00.000Z");
+    let mut state = LiveState { baseline: Some(TEXT.into()), pace: Pace { most_hints: 1, ..Default::default() }, ..Default::default() };
+    live_review(&workspace, &model, "m", &settings, &mut state, &written).await.unwrap();
+    assert!(model.requests()[2].system.contains("Give at most 1 short hint, the one that matters most, and only where it matters."));
+}
+
+#[tokio::test(flavor = "current_thread")]
 async fn reviews_keep_a_gap_stop_at_the_hourly_limit_and_survive_a_model_that_fails() {
     let (host, workspace) = workspace();
     let replies: Vec<_> = (0..30).map(|i| if i == 1 { json!({ "error": "the server is down" }) } else { json!({ "text": "[]" }) }).collect();
@@ -156,7 +184,7 @@ async fn reviews_keep_a_gap_stop_at_the_hourly_limit_and_survive_a_model_that_fa
     assert_eq!(live_review(&workspace, &model, "m", &settings, &mut state, &text(99)).await.unwrap(), LiveOutcome::Paused);
     assert_eq!(model.requests().len(), 20);
     // the author's own pace: a shorter gap and a smaller hourly limit are kept instead
-    let mut own = LiveState { baseline: Some(TEXT.into()), pace: Pace { pause_ms: 5_000, gap_ms: 15_000, per_hour: 2 }, ..Default::default() };
+    let mut own = LiveState { baseline: Some(TEXT.into()), pace: Pace { pause_ms: 5_000, gap_ms: 15_000, per_hour: 2, ..Default::default() }, ..Default::default() };
     host.set_now("2026-11-23T10:40:00.000Z");
     assert!(matches!(live_review(&workspace, &model, "m", &settings, &mut own, &text(1)).await.unwrap(), LiveOutcome::Reviewed { .. }));
     host.set_now("2026-11-23T10:40:10.000Z");

@@ -73,7 +73,7 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
         &file,
         json!({
             "backend": "anthropic", "model": "m", "somethingNewer": true,
-            "preferences": { "theme": "neon", "lightScheme": "slate", "darkScheme": "lagoon", "accent": "red; } body { display: none", "textSize": 400, "uiSize": "huge", "livePauseSeconds": 0, "liveGapSeconds": 1, "livePerHour": 100000, "autosaveSeconds": 1,
+            "preferences": { "theme": "neon", "lightScheme": "slate", "darkScheme": "lagoon", "accent": "red; } body { display: none", "textSize": 400, "uiSize": "huge", "livePauseSeconds": 0, "liveGapSeconds": 1, "livePerHour": 100000, "liveHints": 500, "autosaveSeconds": 1,
                              "textFont": "other", "textFontName": "Iowan Old Style\"; } body { display: none" }
         })
         .to_string(),
@@ -86,7 +86,9 @@ fn a_file_from_an_older_version_or_one_edited_by_hand_still_reads() {
     assert_eq!(read.accent, "", "an accent that is no colour is none");
     assert_eq!(Preferences { accent: "#D6336C".into(), ..Default::default() }.within_limits().accent, "#d6336c");
     assert_eq!(Preferences { accent: "#d6336".into(), ..Default::default() }.within_limits().accent, "");
-    assert_eq!((read.live_pause_seconds, read.live_gap_seconds, read.live_per_hour), (5, 15, 120));
+    assert_eq!((read.live_pause_seconds, read.live_gap_seconds, read.live_per_hour, read.live_hints), (5, 15, 120, 10));
+    assert_eq!(Preferences { live_hints: 0, ..Default::default() }.within_limits().pace().most_hints, 1);
+    assert_eq!(Preferences::default().pace().most_hints, 3, "with nothing set, a review is asked for three hints at most, as before");
     assert_eq!(read.text_font_name, "Iowan Old Style  body  display none", "a font's name cannot carry style rules");
     SettingsFile::save_preferences(&file, read).unwrap();
     assert_eq!(on_disk(&file)["somethingNewer"], true);

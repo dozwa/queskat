@@ -1589,6 +1589,7 @@ impl Session {
             project.live_pause_seconds = overrides.live_pause_seconds;
             project.live_gap_seconds = overrides.live_gap_seconds;
             project.live_per_hour = overrides.live_per_hour;
+            project.live_hints = overrides.live_hints;
             project.ai = match overrides.ai {
                 Some(ai) if !["anthropic", "openai-compatible", "claude-code"].contains(&ai.backend.as_str()) => {
                     return Err(said!("ai.provider-unknown", "The editor knows no provider “{provider}”.", provider = ai.backend.to_string()))
@@ -1622,6 +1623,7 @@ impl Session {
         here.live_pause_seconds = project.live_pause_seconds.unwrap_or(here.live_pause_seconds);
         here.live_gap_seconds = project.live_gap_seconds.unwrap_or(here.live_gap_seconds);
         here.live_per_hour = project.live_per_hour.unwrap_or(here.live_per_hour);
+        here.live_hints = project.live_hints.unwrap_or(here.live_hints);
         here.within_limits()
     }
 

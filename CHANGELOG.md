@@ -13,7 +13,15 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+### Added
+
+- **How many hints one live review may bring** can be set (Settings ▸ Live review, 1 to 10, for every document or for one alone). The AI is told the number as a ceiling and to choose the hints that matter most. With nothing set it is asked for three at most, as before (#80).
+
+### Changed
+
+- **A live review shows every hint the AI sent.** Until now the editor kept the first three and dropped the rest unseen; the number is now a request to the AI, and what it sends beyond it is shown and logged all the same (#80).
+- **`DEVELOPING.md` says where a document's data lives** (the `.queskat` folder, a project's settings, a project of several files, the keys) and how a report of the Rust side is made so that the window can say it in two languages.
+- **`DEVELOPING.md` says that the wiki describes the released state only:** a change on `dev` gets a note on its issue naming the pages that are due, and they are written when its alpha is made. It said before that the wiki is written with every change and marked.
 
 ## Releases
 

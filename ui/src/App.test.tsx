@@ -2373,6 +2373,41 @@ test('the author links a file as background, says whom it is for, and rewords an
   screen.getByText('No background files linked.')
 })
 
+test('how many hints one live review may bring is set in the settings, for every document or for this one alone', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const liveReview = async () => {
+    await user.click(screen.getByRole('button', { name: 'Settings…' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Settings' }))
+    await user.click(dialog.getByRole('tab', { name: 'Live review' }))
+    return dialog
+  }
+  let dialog = await liveReview()
+  const field = () => dialog.getByLabelText(/^Hints from one review/) as HTMLInputElement
+  expect(field().value).toBe('3')
+  // what the number does and does not do stands at the field
+  expect(dialog.getByText(/If it sends more all the same, you see them all/)).toBeTruthy()
+  // a number outside what the editor takes is brought back into it
+  await user.clear(field())
+  await user.type(field(), '40{Enter}')
+  expect(field().value).toBe('10')
+  await user.clear(field())
+  await user.type(field(), '5{Enter}')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.preferences.at(-1)).toMatchObject({ liveHints: 5 }))
+
+  // for this document alone: kept with it, and the general number stays
+  dialog = await liveReview()
+  await user.click(dialog.getByRole('checkbox', { name: /Only for thesis.md/ }))
+  await user.clear(field())
+  await user.type(field(), '1{Enter}')
+  await user.click(dialog.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.project.at(-1)).toEqual(['set', expect.objectContaining({ liveHints: 1 })]))
+  expect(calls.preferences.at(-1)).toMatchObject({ liveHints: 5 })
+})
+
 test('languages can be set for one document alone, and distraction-free hides the explanations until it is turned off', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()

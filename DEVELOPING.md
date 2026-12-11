@@ -29,16 +29,13 @@ A change to the window is checked against `docs/INTERFACE.md` before it is commi
 a thing takes (inline, dialog, message, explanation, tooltip) is decided there, not anew each time.
 What departs from it is fixed, or the rule is changed in the same commit with the reason.
 
-**The user guide in the wiki is written with the change, and says what is on `dev` only.** A
-change on `dev` that an author would notice gets its wiki text in the same piece of work, as it
-gets its changelog entry: a new page begins with a note "On `dev`, in no release yet", a part of
-an existing page carries that mark at its heading or in a note of its own, and the sidebar marks
-a page that is on `dev` only. What is not marked describes the last release. The marks come off
-when the alpha that carries the change is made (see below). The window
-leads to wiki pages from "More" ("In the guide"), by a list of pages fixed in the app
-(`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page added to the wiki is
-added to that list with the change, and a page is never renamed or
-removed while a released version still leads to it.
+**The user guide in the wiki describes the released state only**, never what is on `dev` alone.
+A change on `dev` that an author would notice gets no wiki text yet: its issue gets a note naming
+the wiki pages that are due, and they are written when the alpha that carries the change is made
+(see below). The window leads to wiki pages from "More" ("In the guide"), by a list of pages
+fixed in the app (`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page the
+wiki is to get is added to that list with the change, and a page is never renamed or removed
+while a released version still leads to it.
 
 A push is checked and tested by CI (types, formatting, clippy, the tests); **no app is built**.
 To have the dev app:
@@ -77,11 +74,10 @@ The merge starts `.github/workflows/release.yml`, which does the rest:
   **draft** pre-release, with those changelog entries as its notes.
 - **On `dev`:** `main` is merged back and the version becomes `0.1.2-dev`.
 
-**Before the draft is published, the wiki's marks for `dev` come off**: what this alpha brings
-was written into the wiki with each change and marked "On `dev`, in no release yet". Search the
-wiki for that mark (`git clone https://github.com/dozwa/queskat.wiki.git`), take it off or put
-the alpha's number in its place, check the pages against the changelog entries of this alpha,
-and push. The wiki and the release then say the same thing on the day testers get it.
+**Before the draft is published, the wiki is brought up to this alpha**: go through the
+changelog entries of this alpha and the notes on their issues, write the pages that are due
+(`git clone https://github.com/dozwa/queskat.wiki.git`), and push. The wiki and the release then
+say the same thing on the day testers get it.
 
 Testers see nothing until the draft is published on GitHub: look at the installers first, then
 publish. Afterwards `git pull` on `dev` before going on: the workflow has added commits to it.
@@ -190,7 +186,7 @@ language are set apart in the settings, and each has its own places:
   `queskat_core::turn::Languages`. It is a pair of `Lang`, and `Lang` has two members.
 - **The disclosure.** `queskat_core::disclosure::Lang` (`En`, `De`) and every sentence of
   `crates/core/src/disclosure.rs` in both. A third language is added under `Profile::Editor`
-  only: the plugin's profile is frozen (see `CLAUDE.md`). The dialog offers the two
+  only: the plugin's profile is frozen (`fixtures/goldens` holds its output, and CI compares). The dialog offers the two
   (`ui/src/dialogs.tsx`).
 
 And besides those: the experts that come with the editor (`crates/core/src/personas.rs`, English
@@ -201,6 +197,29 @@ the tour, and the user guide in the wiki.
 What stays English whatever the window shows: the AI log and what is kept in it (an answer, the
 reason it was cut off), the technical log, the experts' names in the log and the disclosure, and
 what a program or a provider said itself, which a report passes on as it came.
+
+## Where a document's data lives
+
+For `thesis.md`: the folder `.queskat/thesis.md/` beside it holds the log
+(`ai-log/YYYY-MM.jsonl`), snapshots, the AI's notes, the disclosure and the last reference check,
+so the record travels with the text. (`.cowriting` is the folder's old name and is still read.)
+An export or a preview writes nothing into it: what pandoc needs besides the document goes to
+temporary files.
+
+Per-project settings (experts, plan, bibliography files, linked background files, the layout of
+its exports) are in the editor's configuration folder under `projects/<file name>-<fingerprint>/`,
+beside the one `settings.json`; layouts kept under a name are in `layouts/` there.
+
+A project of several files is a file `<name>.queskat.json` beside them that lists them
+(`core::project_file`, `app::project_files`; `.cowriting.json` is the old ending). A document it
+lists has its shared settings in `projects/project-<id>/` (`Sidecar::settings_dir`) and only its
+plan in its own folder (`Sidecar::own_dir`); log, notes and snapshots stay per document in
+`.queskat`. `project_files::whole` joins the files into one text for an export of the whole
+project, and `Session::whole_record` reads all their logs for its disclosure, kept in
+`.queskat/<project file>/`.
+
+API keys are in the system's key store only, under a service name taken from the app's
+identifier, so the dev app and the alpha do not share keys.
 
 ## Layout of the code
 
@@ -217,6 +236,12 @@ what a program or a provider said itself, which a report passes on as it came.
   `part.rs` is a review of a part of the document: the sections with their lines, and the part
   the author marked. The question's log entry keeps it under `part`; a part sent alone is all
   `read_document` and `search_document` give of the open document.
+  `said.rs` is what the Rust side reports (errors about files, providers, export): a `Said` is
+  made with `said!("part.what-it-says", "English with {value}.", value = …)` and handed on as
+  `Result<_, Said>`. The window says it in its language from `ui/src/i18n/<language>/said.ts`
+  (`ui/src/said.ts`). After adding or changing one, `UPDATE_SAID=1 cargo test -p queskat-core --test said`
+  writes `fixtures/said.json`, and the window's test then names the sentence each language lacks.
+  A plain `String` error still works and is shown in English; many are left (#67).
 - `crates/backends`: the Claude API, OpenAI-compatible APIs, Claude Code, a scripted stand-in, and the lookups
   at Crossref and in Zotero.
 - `crates/app`: one open document, as the window uses it; the export through pandoc. `build.rs`
@@ -233,7 +258,9 @@ what a program or a provider said itself, which a report passes on as it came.
 - `src-tauri`: the window's commands, settings, key store. Its icons are made from `branding/`
   (see `branding/LIESMICH.md`).
 - `ui`: editor and panels (TypeScript, React, CodeMirror). No file or network access.
-- `suites`: the behaviour rules and the runner that asks real models.
+- `suites`: the behaviour rules (`suites/behaviour/cases.json`) and the runner that asks real
+  models whether they keep to them; results go to `tested-models.json`. Its `bridge` binary is
+  the Rust side of the window in a browser.
 - `fixtures/goldens`: the plugin's own output over `fixtures/`, which the core must reproduce
   byte for byte. `scripts/make-goldens.py --plugin <plugin repo> [--check]` regenerates or checks them.
 - `branding`: the logo in every size, the app icons and favicons.

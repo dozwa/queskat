@@ -252,7 +252,7 @@ type Props = {
 }
 
 const LANGUAGES_OF_A_PROJECT = ['writingLanguage', 'aiLanguage', 'disclosureLanguage'] as const
-const PACE_OF_A_PROJECT = ['livePauseSeconds', 'liveGapSeconds', 'livePerHour'] as const
+const PACE_OF_A_PROJECT = ['livePauseSeconds', 'liveGapSeconds', 'livePerHour', 'liveHints'] as const
 const REPORTS_OF_A_PROJECT = ['reportExtent', 'reportThreshold', 'reportDetail'] as const
 
 export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onTour, onUpdate }: Props) {
@@ -397,6 +397,9 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                 {m.settings.livePerHourHint}
               </NumberField>
               <p className="muted" role="status">{m.settings.liveSum(perHour)}</p>
+              <NumberField label={m.settings.liveHints} value={draft.liveHints} limits={LIMITS.liveHints} unit={m.settings.atMost} onChange={v => set('liveHints', v)}>
+                {m.settings.liveHintsHint}
+              </NumberField>
             </>
           )}
 

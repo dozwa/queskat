@@ -5,7 +5,7 @@ use queskat_core::briefs::parse_briefs;
 use queskat_core::disclosure::Lang;
 use queskat_core::personas::Party;
 use queskat_core::scope::{is_empty_plan, numbered_text, parse_check, parse_scope, scope_check_system, scope_progress, Checked, WORDS_PER_PAGE};
-use queskat_core::watch::{parse_hints, watch_excerpt, watch_system, PAUSE_MS, WATCH_DEFAULT};
+use queskat_core::watch::{parse_hints, watch_excerpt, watch_system, MOST_HINTS, PAUSE_MS, WATCH_DEFAULT};
 use queskat_core::words::Paragraph;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -87,7 +87,7 @@ fn live_review_is_asked_and_read_as_the_plugin_does() {
     let ids = |case: &Value| -> Vec<String> { case["personas"].as_array().unwrap().iter().map(|id| id.as_str().unwrap().to_string()).collect() };
     for (i, case) in cases["hints"].as_array().unwrap().iter().enumerate() {
         let ids = ids(case);
-        same(parse_hints(text(case, "text"), &ids.iter().map(String::as_str).collect::<Vec<_>>()), &goldens["hints"][i], &format!("hints {i}"));
+        same(parse_hints(text(case, "text"), &ids.iter().map(String::as_str).collect::<Vec<_>>(), MOST_HINTS), &goldens["hints"][i], &format!("hints {i}"));
     }
     for (i, case) in cases["excerpt"].as_array().unwrap().iter().enumerate() {
         let parts: Vec<(String, Vec<Paragraph>)> = case["parts"]
@@ -111,7 +111,8 @@ fn live_review_is_asked_and_read_as_the_plugin_does() {
         let personas: Vec<_> = ids.iter().map(|id| party.by_id(id).unwrap()).collect();
         let language = if text(case, "language") == "de" { Lang::De } else { Lang::En };
         // the editor names itself (QuesKat) where the plugin names itself (CoWriting); the rest is the plugin's byte for byte
-        let system = watch_system(&personas, Some(language), text(case, "profile"), &parse_briefs(text(case, "briefs"), &party)).replace("of QuesKat,", "of CoWriting,");
+        let system =
+            watch_system(&personas, Some(language), text(case, "profile"), &parse_briefs(text(case, "briefs"), &party), MOST_HINTS).replace("of QuesKat,", "of CoWriting,");
         assert_eq!(json!(system), goldens["system"][i], "system {i}");
     }
 }
