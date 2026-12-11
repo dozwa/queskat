@@ -13,7 +13,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+#### Changed
+
+- **Usage figures are sealed for the key of the server that now runs.** The key pair was made on that server, and its private half has never been anywhere else. Nothing changes for an author: the editor still asks for nothing and sends nothing, since it has no address of the server yet (#63).
 
 ## Releases
 
