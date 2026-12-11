@@ -20,6 +20,7 @@ to a new heading with its version and date; the release workflow does that (see 
 ### Changed
 
 - **A live review shows every hint the AI sent.** Until now the editor kept the first three and dropped the rest unseen; the number is now a request to the AI, and what it sends beyond it is shown and logged all the same (#80).
+- **`DEVELOPING.md` says where a document's data lives** (the `.queskat` folder, a project's settings, a project of several files, the keys) and how a report of the Rust side is made so that the window can say it in two languages.
 
 ## Releases
 
