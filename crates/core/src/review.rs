@@ -204,13 +204,22 @@ pub async fn live_review(
     let file = workspace.sidecar.name.as_str();
     let watching: Vec<&str> = personas.iter().map(|p| p.id.as_str()).collect();
     let knowledge = crate::project::knowledge_for(host, &workspace.sidecar, Some(&watching));
-    let answer = ask_once(backend, watch_system(&personas, workspace.answer_language(), "", &briefs) + &knowledge.section, watch_excerpt(&[(file, &changed)], 4000), model).await;
+    let answer = ask_once(
+        backend,
+        watch_system(&personas, workspace.answer_language(), "", &briefs, state.pace.most_hints) + &knowledge.section,
+        watch_excerpt(&[(file, &changed)], 4000),
+        model,
+    )
+    .await;
     let (answer, answered_by) = match answer {
         Ok(answer) => answer,
         Err(error) => return Ok(LiveOutcome::Failed { message: error.to_string() }),
     };
     let ids: Vec<&str> = personas.iter().map(|p| p.id.as_str()).collect();
-    let hints = parse_hints(&answer, &ids);
+    // The number set is a ceiling the model is told, not a cut made here: a model that brings more is shown with all
+    // it brought, and each is logged, so that nothing the author paid for is dropped unseen. Only an answer that runs
+    // away is cut, at what the list of hints holds.
+    let hints = parse_hints(&answer, &ids, KEEP_HINTS);
 
     // One entry of the log for each hint: a hint is feedback of its own, and the author says of each what became of it.
     // A review that found nothing is one entry all the same, since the text was sent.

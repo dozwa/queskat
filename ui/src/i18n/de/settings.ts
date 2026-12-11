@@ -74,6 +74,8 @@ export const settings: typeof pattern = {
   liveGapHint: 'Auch bei häufigen Pausen wird ein Review nicht früher als so lange nach dem letzten gesendet.',
   livePerHour: 'Reviews in einer Stunde',
   livePerHourHint: 'Nach so vielen wartet das Live-Review, bis die Stunde vorbei ist.',
+  liveHints: 'Hinweise aus einem Review',
+  liveHintsHint: 'Die KI wird angewiesen, die wichtigsten auszuwählen. Sendet sie trotzdem mehr, sehen Sie alle.',
   seconds: 'Sekunden',
   atMost: 'höchstens',
   liveSum: (perHour: number) => `Mit diesen Zahlen ${perHour === 1 ? 'wird höchstens 1 Review' : `werden höchstens ${perHour} Reviews`} in einer Stunde gesendet. Jedes ist eine Anfrage an Ihren Anbieter und ein Eintrag im Protokoll.`,

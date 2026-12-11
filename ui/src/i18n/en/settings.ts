@@ -73,6 +73,8 @@ export const settings = {
   liveGapHint: 'However often you pause, a review is not sent sooner than this after the last one.',
   livePerHour: 'Reviews in an hour',
   livePerHourHint: 'After that many, live review waits until the hour has passed.',
+  liveHints: 'Hints from one review',
+  liveHintsHint: 'The AI is told to choose the ones that matter most. If it sends more all the same, you see them all.',
   seconds: 'seconds',
   atMost: 'at most',
   liveSum: (perHour: number) => `With these numbers, at most ${perHour} ${perHour === 1 ? 'review is' : 'reviews are'} sent in an hour. Each one is a request to your provider and an entry in the log.`,

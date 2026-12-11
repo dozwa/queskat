@@ -386,7 +386,7 @@ async fn the_author_plans_checks_the_points_and_lets_experts_watch() {
     assert_eq!((live.is_on, live.personas.as_slice(), live.pause_ms), (false, ["grammar-guy", "terminologist", "style-coach", "architect"].map(String::from).as_slice(), 20_000));
     assert_eq!((live.gap_ms, live.per_hour), (60_000, 20));
     // the author's own pace is what the tab is told, and it goes back to the standard
-    session.set_pace(queskat_core::watch::Pace { pause_ms: 45_000, gap_ms: 120_000, per_hour: 6 });
+    session.set_pace(queskat_core::watch::Pace { pause_ms: 45_000, gap_ms: 120_000, per_hour: 6, ..Default::default() });
     let slower = session.live_view();
     assert_eq!((slower.pause_ms, slower.gap_ms, slower.per_hour), (45_000, 120_000, 6));
     session.set_pace(Default::default());

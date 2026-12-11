@@ -171,7 +171,7 @@ export type Expert = {
 /** A file of the author's that the AI is given as background knowledge. `personas` empty: for everyone. */
 export type LinkedFile = { path: string; name: string; personas: string[]; isMissing: boolean; chars: number; isCut: boolean; isConverted: boolean }
 /** What a project sets differently from the general settings; what is absent is as there. */
-export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'reportExtent' | 'reportThreshold' | 'reportDetail' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour'>> & { /** The document's own provider and model. */ ai?: Settings }
+export type ProjectOverrides = Partial<Pick<Preferences, 'writingLanguage' | 'aiLanguage' | 'disclosureLanguage' | 'reportExtent' | 'reportThreshold' | 'reportDetail' | 'livePauseSeconds' | 'liveGapSeconds' | 'livePerHour' | 'liveHints'>> & { /** The document's own provider and model. */ ai?: Settings }
 export type ProjectView = { files: LinkedFile[]; overrides: ProjectOverrides; folder: string }
 
 export type PartyView = { experts: Expert[]; everyone: string; sharedPalette: Record<string, string> }

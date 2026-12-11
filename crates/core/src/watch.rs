@@ -21,7 +21,9 @@ pub const PAUSE_MS: u64 = 20_000;
 pub const GAP_MS: u64 = 60_000;
 /// At most this many reviews in an hour.
 pub const PER_HOUR: usize = 20;
-/// How often live review asks the model. The standard is the plugin's; the author can change it.
+/// At most this many hints from one review.
+pub const MOST_HINTS: usize = 3;
+/// How often live review asks the model and how much it may bring. The standard is the plugin's; the author can change it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Pace {
     /// A review waits until the author has paused this long.
@@ -30,11 +32,13 @@ pub struct Pace {
     pub gap_ms: u64,
     /// At most this many reviews in an hour.
     pub per_hour: usize,
+    /// The ceiling the model is told for the hints of one review.
+    pub most_hints: usize,
 }
 
 impl Default for Pace {
     fn default() -> Self {
-        Pace { pause_ms: PAUSE_MS, gap_ms: GAP_MS, per_hour: PER_HOUR }
+        Pace { pause_ms: PAUSE_MS, gap_ms: GAP_MS, per_hour: PER_HOUR, most_hints: MOST_HINTS }
     }
 }
 
@@ -64,13 +68,19 @@ pub fn watch_excerpt(parts: &[(&str, &[Paragraph])], max_chars: usize) -> String
 }
 
 /// What the live reviewer is told. `language`: the plugin knows its paper's language; the editor
-/// does not, and asks for the manuscript's (`None`).
-pub fn watch_system(personas: &[&Persona], language: Option<Lang>, style_profile: &str, briefs: &BTreeMap<String, String>) -> String {
+/// does not, and asks for the manuscript's (`None`). `most` is the ceiling for the hints of this
+/// review: with the plugin's 3 the text is the plugin's, with any other number the model is also
+/// told to choose, so that it does not simply stop at the number.
+pub fn watch_system(personas: &[&Persona], language: Option<Lang>, style_profile: &str, briefs: &BTreeMap<String, String>, most: usize) -> String {
     let one_line = |text: &str| WHITESPACE.replace_all(text, " ").into_owned();
+    let ceiling = match most {
+        MOST_HINTS => "Give at most 3 short hints in total, only where it matters.".to_string(),
+        0 | 1 => "Give at most 1 short hint, the one that matters most, and only where it matters.".to_string(),
+        most => format!("Give at most {most} short hints in total, the ones that matter most, and only where it matters."),
+    };
     let mut lines = vec![
         "You are the live review party of QuesKat, watching a researcher write. The researcher is the sole author (DFG good scientific practice).".to_string(),
-        "You see only the paragraphs they just wrote or changed, with line numbers. Give at most 3 short hints in total, only where it matters. An empty list is a good answer."
-            .to_string(),
+        format!("You see only the paragraphs they just wrote or changed, with line numbers. {ceiling} An empty list is a good answer."),
         "Each hint: at most 25 words, about one line, from exactly one of these personas:".to_string(),
     ];
     for p in personas {
@@ -120,8 +130,9 @@ fn line_of(value: &Value) -> usize {
     }
 }
 
-/// The hints in a live-review answer: at most three, from the personas that watch.
-pub fn parse_hints(text: &str, personas: &[&str]) -> Vec<ParsedHint> {
+/// The hints in a live-review answer, from the personas that watch: the first `most` of them
+/// (the plugin keeps three; the editor shows what it received, see `live_review`).
+pub fn parse_hints(text: &str, personas: &[&str], most: usize) -> Vec<ParsedHint> {
     let (Some(from), Some(to)) = (text.find('['), text.rfind(']')) else { return Vec::new() };
     if to <= from {
         return Vec::new();
@@ -136,6 +147,6 @@ pub fn parse_hints(text: &str, personas: &[&str]) -> Vec<ParsedHint> {
         }
         out.push(ParsedHint { persona: persona.to_string(), line: item.get("line").map_or(0, line_of), hint: slice_utf16(&hint, 240).to_string() });
     }
-    out.truncate(3);
+    out.truncate(most);
     out
 }

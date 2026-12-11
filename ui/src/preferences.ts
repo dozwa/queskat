@@ -46,6 +46,8 @@ export type Preferences = {
   livePauseSeconds: number
   liveGapSeconds: number
   livePerHour: number
+  /** At most this many hints from one live review. */
+  liveHints: number
   /** A report of an expert: how many points it may hold, from which weight on it names something, and how much a point says. */
   reportExtent: 'few' | 'several' | 'all'
   reportThreshold: 'major' | 'medium' | 'all'
@@ -98,6 +100,7 @@ export const STANDARD: Preferences = {
   livePauseSeconds: 20,
   liveGapSeconds: 60,
   livePerHour: 20,
+  liveHints: 3,
   reportExtent: 'several',
   reportThreshold: 'all',
   reportDetail: 'hint',
@@ -113,6 +116,7 @@ export const LIMITS = {
   livePauseSeconds: [5, 600],
   liveGapSeconds: [15, 3600],
   livePerHour: [1, 120],
+  liveHints: [1, 10],
   keptStates: [1, 50],
 } as const
 
