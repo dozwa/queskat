@@ -7,16 +7,24 @@ use queskat_core::host::{DiskHost, Host, MemoryHost};
 use queskat_core::project_file::ProjectFile;
 use std::sync::Arc;
 
+mod memory;
+use memory::Memory;
+
+/// What `begin` made, by one spelling of its path: on Windows the editor names it with backslashes.
+fn one(path: String) -> String {
+    path.replace('\\', "/")
+}
+
 fn names(names: &[&str]) -> Vec<String> {
     names.iter().map(|name| name.to_string()).collect()
 }
 
 #[test]
 fn a_new_latex_document_has_its_title_its_language_and_a_first_section() {
-    let host = MemoryHost::default();
+    let host = Memory(MemoryHost::default());
     let asked = Begin { kind: Kind::Latex, title: "Walking & Sitting".into(), author: names(&["Ada Lovelace", " ", "Max_Muster"]), language: "de".into(), ..Default::default() };
     // a name without an ending gets the one of its kind
-    assert_eq!(begin(&host, "/work/paper", &asked).unwrap(), "/work/paper.tex");
+    assert_eq!(one(begin(&host, "/work/paper", &asked).unwrap()), "/work/paper.tex");
     let expected = "\\documentclass{article}\n\n\\usepackage[ngerman]{babel}\n\n\\title{Walking \\& Sitting}\n\\author{Ada Lovelace \\and Max\\_Muster}\n\\date{\\today}\n\n\\begin{document}\n\n\\maketitle\n\n\\section{Einleitung}\n\n\n\n\\end{document}\n";
     assert_eq!(host.read("/work/paper.tex").unwrap(), expected);
     assert!(!host.exists("/work/references.bib"), "no file of sources unless it was asked for");
@@ -30,7 +38,7 @@ fn a_new_latex_document_has_its_title_its_language_and_a_first_section() {
 
 #[test]
 fn a_new_latex_document_that_cites_gets_a_file_of_sources_and_keeps_one_that_is_there() {
-    let host = MemoryHost::default();
+    let host = Memory(MemoryHost::default());
     begin(&host, "/work/a.tex", &Begin { kind: Kind::Latex, bibliography: Citing::Bibtex, ..Default::default() }).unwrap();
     let text = host.read("/work/a.tex").unwrap();
     assert!(text.contains("\\usepackage{natbib}") && text.contains("\\bibliographystyle{plainnat}\n\\bibliography{references}\n\n\\end{document}"), "{text}");
@@ -44,8 +52,8 @@ fn a_new_latex_document_that_cites_gets_a_file_of_sources_and_keeps_one_that_is_
 
 #[test]
 fn a_new_markdown_document_begins_with_its_title_and_authors_or_with_nothing() {
-    let host = MemoryHost::default();
-    assert_eq!(begin(&host, "/work/notes", &Begin::default()).unwrap(), "/work/notes.md");
+    let host = Memory(MemoryHost::default());
+    assert_eq!(one(begin(&host, "/work/notes", &Begin::default()).unwrap()), "/work/notes.md");
     assert_eq!(host.read("/work/notes.md").unwrap(), "");
     // markdown cites by its own means: nothing of LaTeX's is written beside it
     begin(&host, "/work/essay.md", &Begin { title: "On \"Rest\"".into(), author: names(&["Ada"]), bibliography: Citing::Bibtex, ..Default::default() }).unwrap();
@@ -55,7 +63,7 @@ fn a_new_markdown_document_begins_with_its_title_and_authors_or_with_nothing() {
 
 #[test]
 fn a_file_or_a_folder_that_is_there_is_never_written_over() {
-    let host = MemoryHost::default();
+    let host = Memory(MemoryHost::default());
     host.write("/work/paper.tex", "mine").unwrap();
     host.write("/work/thesis/old.md", "mine").unwrap();
     let refused = begin(&host, "/work/paper.tex", &Begin { kind: Kind::Latex, ..Default::default() }).unwrap_err();
@@ -74,7 +82,7 @@ fn a_file_or_a_folder_that_is_there_is_never_written_over() {
 
 #[test]
 fn a_new_latex_project_is_a_main_file_that_takes_in_its_chapters() {
-    let host = MemoryHost::default();
+    let host = Memory(MemoryHost::default());
     let asked = Begin {
         kind: Kind::LatexProject,
         title: "Thesis".into(),
@@ -84,7 +92,7 @@ fn a_new_latex_project_is_a_main_file_that_takes_in_its_chapters() {
         bibliography: Citing::Bibtex,
         language: "en".into(),
     };
-    assert_eq!(begin(&host, "/work/thesis", &asked).unwrap(), "/work/thesis/main.tex");
+    assert_eq!(one(begin(&host, "/work/thesis", &asked).unwrap()), "/work/thesis/main.tex");
     let main = host.read("/work/thesis/main.tex").unwrap();
     let expected = "\\maketitle\n\n\\tableofcontents\n\n\\input{chapters/01-einfuehrung}\n\\input{chapters/02-methods-data}\n\\input{chapters/03-chapter}\n\n\\bibliographystyle{plainnat}\n\\bibliography{references}\n\n\\end{document}\n";
     assert!(main.starts_with("\\documentclass{report}\n") && main.ends_with(expected), "{main}");
@@ -105,7 +113,7 @@ fn a_new_latex_project_is_a_main_file_that_takes_in_its_chapters() {
 
 #[test]
 fn a_new_markdown_project_lists_its_chapters_and_has_its_title_page() {
-    let host = Arc::new(MemoryHost::default());
+    let host = Arc::new(Memory(MemoryHost::default()));
     let asked = Begin {
         kind: Kind::MarkdownProject,
         title: "A Book".into(),
@@ -114,7 +122,7 @@ fn a_new_markdown_project_lists_its_chapters_and_has_its_title_page() {
         bibliography: Citing::Biblatex,
         ..Default::default()
     };
-    assert_eq!(begin(host.as_ref(), "/work/My Book", &asked).unwrap(), "/work/My Book/chapters/01-intro.md");
+    assert_eq!(one(begin(host.as_ref(), "/work/My Book", &asked).unwrap()), "/work/My Book/chapters/01-intro.md");
     assert_eq!(host.read("/work/My Book/chapters/02-method.md").unwrap(), "# Method\n\n");
     let project = ProjectFile::load(host.as_ref(), "/work/My Book/My Book.queskat.json").unwrap();
     assert_eq!(project.files, names(&["chapters/01-intro.md", "chapters/02-method.md"]));
@@ -124,7 +132,7 @@ fn a_new_markdown_project_lists_its_chapters_and_has_its_title_page() {
     let (session, opened) = Session::open(host.clone(), "/work/My Book/chapters/01-intro.md").unwrap();
     assert_eq!(session.project_overview(&opened.text).unwrap().unwrap().files.len(), 2);
     // without chapters it is one empty file named after the project
-    assert_eq!(begin(host.as_ref(), "/work/Über uns", &Begin { kind: Kind::MarkdownProject, ..Default::default() }).unwrap(), "/work/Über uns/ueber-uns.md");
+    assert_eq!(one(begin(host.as_ref(), "/work/Über uns", &Begin { kind: Kind::MarkdownProject, ..Default::default() }).unwrap()), "/work/Über uns/ueber-uns.md");
     assert_eq!(ProjectFile::load(host.as_ref(), "/work/Über uns/Über uns.queskat.json").unwrap().files, names(&["ueber-uns.md"]));
 }
 
