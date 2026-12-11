@@ -1,23 +1,23 @@
 {
-  "version": "0.3.0-alpha",
-  "notes": "#### Changed\n\n- **Usage figures are sealed for the key of the server that now runs.** The key pair was made on that server, and its private half has never been anywhere else (#63).\n- **The editor asks at its first start for agreement to the terms of use, and separately whether it may send usage figures.** The terms and the privacy statement are complete and in force as of 2026-12-11: they name the provider, the server (Hetzner in Germany, behind Cloudflare's network), what Cloudflare sees of a message, the storage period of 365 days and the 14 days more that encrypted backups hold the figures. The agreement is a tick the author sets (\"I have read … and I agree to the terms of use\"), and only then does \"Agree and go on\" work; the two buttons stand on one line. The question about the figures follows the agreement at once, before the tour and before the AI is set up. Nothing is ticked in advance, a no changes nothing in what the editor can do, and without consent nothing is sent (#63, #14, #15).",
-  "pub_date": "2026-12-11T18:26:34Z",
+  "version": "0.3.1-alpha",
+  "notes": "#### Added\n\n- **A third, separate consent: which functions of the editor are used.** With it the editor counts, while it is open, how often each of a fixed list of its own functions was used (the markdown and LaTeX buttons, the switches of the view such as \"Calm\", the tabs and dialogs shown, and commands such as saving, exporting or asking), and sends the counts to its maker when it closes. Nothing that is not on the list is counted, and no text, file name or time is part of it; \"Show what would be sent\" shows the message. The question now says why it is asked (the editor is free, and what is used much is what gets developed further) and that the maker cannot tell whose figures they are. Who answered the question before is asked once more, with their earlier answers as they gave them and the new part unticked; the privacy statement has the third part (#94).",
+  "pub_date": "2026-12-11T21:16:49Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNnBuU2dFeXNSZGNkL1RKQnZXOXhSSVoxZllXZlRVWHFaQlBsMzIrZHJGVTNSSzdOWEsvOFBBVmVWbGlQQzE5cExIYU5lSHJVOE1TSFdHOFUrNW9HUkF3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEzNTE4CWZpbGU6UXVlc0thdC5hcHAudGFyLmd6CXZlcnNpb246MC4zLjAtYWxwaGEKVC9LT251dUV5aTBpeEEyRG16aVUxUEp2MDBWZkoySlhVWnMrZE5vTEtSNzZvVWpIVTdwY3YyOWxma1pzWjE1K3ludzZmRXhpZ2xkUGhLaGRjVmU0Q1E9PQo=",
-      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0-alpha/QuesKat.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNmcvV0lOS1Q2V0FLU1JSakNsSWVuVnBzNHV1akZHWC9ZOXBOWk1TLzR6OUZjcnZTbHBYSDJzZlFVbWNqNmc0Z1VBTW8yeUFtTXdINUVsREwvbmM5V2dvPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDIzNjYzCWZpbGU6UXVlc0thdC5hcHAudGFyLmd6CXZlcnNpb246MC4zLjEtYWxwaGEKMjJiaW9XOC9TeUhxMytuNmZBSEpubkV0ekxaeXBWaHpNeUI5NE1nSGZBNXFHN3h6SnpBdGlQNStJQmt3eTF2bW53R1Z1c2Z0ZU0wSC9VcVFFTER3Q2c9PQo=",
+      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.1-alpha/QuesKat.app.tar.gz"
     },
     "linux-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNnU5bUVSY3lBbzhITkdTY0hKcGloVHNWY2NFT0FxYnBYUldGVHVBOXRaVk9Rb21TaHFVaXVkUktneXVSUThNbHV6WlEyaVlGQmpSM2w3OFVqcWRKR1FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEzNTQwCWZpbGU6UXVlc0thdF8wLjMuMC1hbHBoYV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMy4wLWFscGhhCjBRWTBiWHRXaEQ2NGFHTkpoVVhTRGUzMXpldHdHYUVvK2t4SVJwOVpRbys4enJVQWk0YjF0Q2J3K3hCZGdEbEhZbDhkeEdxRitnYjdOOWNIOWV2QkJnPT0K",
-      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0-alpha/QuesKat_0.3.0-alpha_amd64.AppImage"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNmxUejdINjFEbFhEV3psTDFDRGEybml4c2hzTDRkY0U0ZnI4L1ZZQUYrWG50VW5HVWJCRmZieThUUzBqOUxWOTA1dkxYRGFaaUI4OUtwa2F3RDA3M3djPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDIzNjY1CWZpbGU6UXVlc0thdF8wLjMuMS1hbHBoYV9hbWQ2NC5BcHBJbWFnZQl2ZXJzaW9uOjAuMy4xLWFscGhhCllyTWwrVjdjUXNUZHpPUjMzL1QyUFFteXlMMjNWaEw3MVUzdzhKQkdJRDVWYWVYNnNzU3ZacVFjaHFxSmRYVC9pazkxR1U0ZVZDazlyZDByUlBsSUJBPT0K",
+      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.1-alpha/QuesKat_0.3.1-alpha_amd64.AppImage"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNm12Ly9Ib2x2amVPdTRoTDZUelY5RUZaT1kway9YdXU2bE9XdVZHSGthS3E5ckZaUlVjejVRSmNsWHhhYWExOWxGNG9EbVp4d2hmR3MwR1pPTmhNR0FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEzNTQwCWZpbGU6UXVlc0thdF8wLjMuMC1hbHBoYV9hbWQ2NC5kZWIJdmVyc2lvbjowLjMuMC1hbHBoYQpvWjNaelR5RUN5YWEwNVFGbjEwbzNjcUVsUnRBRjlrV1pXeDdmS3pmWi9kdGI3TnVTZnBhT0V6eTdBNTVFalVHWDZrdXk5VjhWZlhXOXFTWmU5WXZDdz09Cg==",
-      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0-alpha/QuesKat_0.3.0-alpha_amd64.deb"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNm83aldxNTNFZ0pyYXd2M2lCcnJnL0dqclF3NG4yV2M5T2FNUUxRdUFJUjYvL0syRnBSSzR6ejlBWXY4QUo0dHFCMXJVYVFyWG9KbG5KU2NhZ2dQV2dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDIzNjY1CWZpbGU6UXVlc0thdF8wLjMuMS1hbHBoYV9hbWQ2NC5kZWIJdmVyc2lvbjowLjMuMS1hbHBoYQp0QUxMb2E2d0tJVnZlUUNma3hpbXZwaTRoVWJuQVV1QUVpT3ZjVmhxZ01iRFk3dVlubnVqN2F3RjkvOFhqckxoOFo1cjZabEVSbTRpbHhnRGIvazVCUT09Cg==",
+      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.1-alpha/QuesKat_0.3.1-alpha_amd64.deb"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNnFzR3lRMkhyY0dVQjViKzRPUHEweU5IcDFTY0ZSbG1rNTgrS0dUYlFlb1ZaSjdka0RsN1krclhNU2poZGt0MUg0K1QxeW80RGtOY2U4YVpJeXUybUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDEzNTMzCWZpbGU6UXVlc0thdF8wLjMuMC1hbHBoYV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjAtYWxwaGEKNGtJUFVlUVByWFFsT0I4QmIvK1FkSmJUTVAxNXFvYWlHeFpGR004djNDYVVhdTVONjA5M2pxR0tNeXlhTnVzRTN0K09Ib0s2eS93Qzc4MHRGTW1zQVE9PQo=",
-      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.0-alpha/QuesKat_0.3.0-alpha_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVSbmZMOGVGSHArNmd5L0pHTnNUNEVnZ1lTV1B6Mzk2Z1pBc3FYRi9hcU5URFY2MVNkM3czaFlrZ0xZSDZkckp6Z3prWGUxcTlKTzVpY0V5T3o3NXJWY1hWRFprNU9NR3dRPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MDIzNzgzCWZpbGU6UXVlc0thdF8wLjMuMS1hbHBoYV94NjQtc2V0dXAuZXhlCXZlcnNpb246MC4zLjEtYWxwaGEKT3RoVUE5U21iN1k5Tm4zZlNuUGZQUmxSZERrL0RCZkRiVU5TZ3k2eWNoeDErS3BoR3ZkWjhpUFQ2ZEx3QVJTYU5paXhLZDdEUndwd1JweEJlLzE2Qmc9PQo=",
+      "url": "https://github.com/dozwa/queskat/releases/download/v0.3.1-alpha/QuesKat_0.3.1-alpha_x64-setup.exe"
     }
   }
 }
