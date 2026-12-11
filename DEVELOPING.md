@@ -29,16 +29,13 @@ A change to the window is checked against `docs/INTERFACE.md` before it is commi
 a thing takes (inline, dialog, message, explanation, tooltip) is decided there, not anew each time.
 What departs from it is fixed, or the rule is changed in the same commit with the reason.
 
-**The user guide in the wiki is written with the change, and says what is on `dev` only.** A
-change on `dev` that an author would notice gets its wiki text in the same piece of work, as it
-gets its changelog entry: a new page begins with a note "On `dev`, in no release yet", a part of
-an existing page carries that mark at its heading or in a note of its own, and the sidebar marks
-a page that is on `dev` only. What is not marked describes the last release. The marks come off
-when the alpha that carries the change is made (see below). The window
-leads to wiki pages from "More" ("In the guide"), by a list of pages fixed in the app
-(`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page added to the wiki is
-added to that list with the change, and a page is never renamed or
-removed while a released version still leads to it.
+**The user guide in the wiki describes the released state only**, never what is on `dev` alone.
+A change on `dev` that an author would notice gets no wiki text yet: its issue gets a note naming
+the wiki pages that are due, and they are written when the alpha that carries the change is made
+(see below). The window leads to wiki pages from "More" ("In the guide"), by a list of pages
+fixed in the app (`GUIDE_PAGES` in `crates/app/src/feedback.rs` and `ui/src/api.ts`): a page the
+wiki is to get is added to that list with the change, and a page is never renamed or removed
+while a released version still leads to it.
 
 A push is checked and tested by CI (types, formatting, clippy, the tests); **no app is built**.
 To have the dev app:
@@ -77,11 +74,10 @@ The merge starts `.github/workflows/release.yml`, which does the rest:
   **draft** pre-release, with those changelog entries as its notes.
 - **On `dev`:** `main` is merged back and the version becomes `0.1.2-dev`.
 
-**Before the draft is published, the wiki's marks for `dev` come off**: what this alpha brings
-was written into the wiki with each change and marked "On `dev`, in no release yet". Search the
-wiki for that mark (`git clone https://github.com/dozwa/queskat.wiki.git`), take it off or put
-the alpha's number in its place, check the pages against the changelog entries of this alpha,
-and push. The wiki and the release then say the same thing on the day testers get it.
+**Before the draft is published, the wiki is brought up to this alpha**: go through the
+changelog entries of this alpha and the notes on their issues, write the pages that are due
+(`git clone https://github.com/dozwa/queskat.wiki.git`), and push. The wiki and the release then
+say the same thing on the day testers get it.
 
 Testers see nothing until the draft is published on GitHub: look at the installers first, then
 publish. Afterwards `git pull` on `dev` before going on: the workflow has added commits to it.
