@@ -88,6 +88,34 @@ fn a_chapter_is_read_with_the_bibliography_its_main_file_names() {
 }
 
 #[test]
+fn the_hints_on_a_chapter_know_the_labels_of_the_other_files_the_bibliography_and_what_is_on_disk() {
+    let host = thesis();
+    host.write("/work/thesis/chapters/two.tex", "\\chapter{Two}\\label{ch:two}\nThree more words.\n").unwrap();
+    host.write("/work/thesis/figures/plot.pdf", "%PDF").unwrap();
+    let chapter = "/work/thesis/chapters/one.tex";
+    let text = "\\chapter{One}\\label{ch:two}\nSee~\\ref{ch:two} and \\ref{ch:three}; we cite~\\cite{smith2020, ghost1999}.\n\\includegraphics{figures/plot}\n\\includegraphics{figures/gone.png}\n\\begin{itemize}\n";
+    host.write(chapter, text).unwrap();
+    let (session, _) = Session::open(host.clone(), chapter).unwrap();
+    let found = session.latex_hints(text, false).unwrap();
+    assert_eq!(found.chktex, "off");
+    assert_eq!(
+        found.hints.iter().map(|hint| (hint.rule, hint.line, hint.name.as_str(), hint.more.as_str())).collect::<Vec<_>>(),
+        [
+            // the label is the second chapter's too; a picture is looked for from the main file's folder, with the endings LaTeX tries
+            ("labelTwice", 1, "ch:two", "chapters/two.tex"),
+            ("refNothing", 2, "ch:three", ""),
+            ("citeNothing", 2, "ghost1999", ""),
+            ("pictureMissing", 4, "figures/gone.png", ""),
+            ("beginOpen", 5, "itemize", ""),
+        ]
+    );
+
+    // a markdown document has none
+    host.write("/work/notes.md", "# Notes\n").unwrap();
+    assert!(Session::open(host.clone(), "/work/notes.md").unwrap().0.latex_hints("# Notes\n", true).is_none());
+}
+
+#[test]
 fn the_whole_document_is_its_main_file_and_what_that_takes_in_with_all_their_words() {
     let host = thesis();
     let (session, opened) = Session::open(host.clone(), "/work/thesis/chapters/two.tex").unwrap();

@@ -45,6 +45,8 @@ pub struct Preferences {
     pub spellcheck: bool,
     /// The export check names lines of a paragraph that the export runs together. Off for an author who breaks lines on purpose, say after each sentence.
     pub check_line_breaks: bool,
+    /// Among the hints on a LaTeX text are ChkTeX's remarks, where ChkTeX is installed with the author's LaTeX.
+    pub latex_chktex: bool,
     /// The styled view runs the lines of a paragraph together, as the export does. Off, the author's own line breaks stay.
     pub join_lines: bool,
     /// Distraction-free: the explanations and hints around the controls are hidden.
@@ -115,6 +117,7 @@ impl Default for Preferences {
             ui_size: "standard".into(),
             spellcheck: true,
             check_line_breaks: true,
+            latex_chktex: true,
             join_lines: false,
             calm: false,
             // the four a first document needs are in the row; the others the author adds in the settings

@@ -536,6 +536,10 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
               </label>
               <p className="muted">{m.settings.checkLineBreaksHint}</p>
               <label className="check">
+                <input type="checkbox" checked={draft.latexChktex} onChange={e => set('latexChktex', e.target.checked)} /> {m.settings.latexChktex}
+              </label>
+              <p className="muted">{m.settings.latexChktexHint}</p>
+              <label className="check">
                 <input type="checkbox" checked={draft.joinLines} onChange={e => set('joinLines', e.target.checked)} /> {m.settings.joinLines}
               </label>
               <p className="muted">{m.settings.joinLinesHint}</p>

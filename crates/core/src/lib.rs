@@ -11,6 +11,7 @@ pub mod disclosure;
 pub mod guard;
 pub mod host;
 pub mod latex;
+pub mod latexcheck;
 pub mod log;
 pub mod part;
 pub mod paste_tracking;

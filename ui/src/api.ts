@@ -46,6 +46,11 @@ export type Counted = { words: number; chars: { withSpaces: number; withoutSpace
 export type Picture = { path: string; name: string; isInside: boolean }
 /** A LaTeX document as a whole: its main file (by its way from the open document), the files that one takes in, and their words together. */
 export type LatexView = { main: string; isMain: boolean; files: string[]; missing: string[]; words: number; /** No file loads graphicx, which \includegraphics needs. */ needsGraphicx: boolean }
+/** A hint on a LaTeX text: its rule, its line, what is marked (places in the text), what it is about (`name`), and what else there is to say (`more`: the other file of a label; ChkTeX's sentence). */
+export type LatexRule = 'braceOpen' | 'braceClose' | 'beginOpen' | 'endAlone' | 'labelTwice' | 'refNothing' | 'citeNothing' | 'fileMissing' | 'pictureMissing' | 'chktex'
+export type LatexHint = { rule: LatexRule; line: number; from: number; to: number; name: string; more: string }
+/** The hints on the open LaTeX file; `chktex` says whether ChkTeX's remarks are among them ('ran'), are switched off ('off'), or ChkTeX is not installed ('none'). */
+export type LatexHints = { hints: LatexHint[]; chktex: 'ran' | 'off' | 'none' }
 /** What there is to build a LaTeX document's PDF with: the engines found, the one the document asks for, and where the PDF goes. */
 export type BuildSetup = { tools: { engines: string[]; hasLatexmk: boolean }; engine: string | null; pdf: string; document: LatexView }
 /** What a build made: the PDF beside the main file, and what LaTeX could not resolve. `log` is LaTeX's own record. */
@@ -670,6 +675,8 @@ export const api = {
   exportDocument: (format: FileFormat, target: string, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('export_document', { format, target, documentText, pdf }),
   /** A LaTeX document as a whole, with the text as it is in the window; null for markdown. */
   latexView: (documentText: string) => invoke<LatexView | null>('latex_view', { documentText }),
+  /** The hints on the open LaTeX file; null for a markdown document. */
+  latexHints: (documentText: string) => invoke<LatexHints | null>('latex_hints', { documentText }),
   /** What there is to build the open LaTeX document's PDF with. */
   buildSetup: (documentText: string) => invoke<BuildSetup>('build_setup', { documentText }),
   /** What LaTeX is on this computer and whether it starts. */

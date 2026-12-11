@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { NewWork, Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { LatexHint, NewWork, Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -12,7 +12,7 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; /** The packages the editor was asked to load. */ packages: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
+type Seen = { /** The hints on a LaTeX text the window had marked last. */ hints: { from: number; to: number }[];  /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; /** The packages the editor was asked to load. */ packages: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
 
 /** A LaTeX document as the stand-in opens it. */
 const LATEX = '\\documentclass{article}\n\\begin{document}\n\\section{Method}\nWe recruited 48 subjects.\n\\end{document}\n'
@@ -32,7 +32,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (lastEditor.hints = hints), hints: [], check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -74,7 +74,7 @@ function reportOf(points: ReportPoint[]): Report {
   return { verdict: 'The argument holds, the evidence does not.', points, rest: '', counts: { problems: points.filter(point => point.kind === 'problem').length, observations: points.filter(point => point.kind === 'observation').length, adopted: count('adopted'), adapted: count('adapted'), rejected: count('rejected'), open: count('') } }
 }
 
-function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** Why the LaTeX found there does not start. */ latexBroken?: string; /** The folder in which a LaTeX the editor did not find is. */ latexIsIn?: string; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** The hints on the LaTeX file the stand-in finds; ChkTeX's only while they are switched on. */ latexHints?: LatexHint[]; /** Why the LaTeX found there does not start. */ latexBroken?: string; /** The folder in which a LaTeX the editor did not find is. */ latexIsIn?: string; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -448,6 +448,11 @@ function standIn(options: { /** The points an expert's first answer is a report 
       return { path: `/tmp/queskat-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
     },
     latexView: async documentText => (openPath.endsWith('.tex') ? { ...latexWhole(), needsGraphicx: options.latex?.needsGraphicx ?? !documentText.includes('graphicx') } : null),
+    latexHints: async () => {
+      if (!openPath.endsWith('.tex')) return null
+      const withChktex = settings.preferences.latexChktex
+      return { hints: (options.latexHints ?? []).filter(hint => withChktex || hint.rule !== 'chktex'), chktex: withChktex ? 'ran' : 'off' }
+    },
     latexHere: async () => {
       calls.latex.push('looked')
       const engines = settings.preferences.latexFolder !== '' ? ['pdflatex'] : (options.latexEngines ?? ['pdflatex', 'xelatex'])
@@ -3790,6 +3795,41 @@ test('a LaTeX that is found and does not start is said with its reason; one that
   expect(await here.findByText('Found and started: pdfLaTeX, XeLaTeX, in /Library/TeX/texbin.')).toBeTruthy()
   await user.click(here.getByRole('button', { name: 'Done' }))
   expect(await screen.findByRole('dialog', { name: 'Build PDF' })).toBeTruthy()
+})
+
+test('a LaTeX document has its hints in the status bar and marked in the text, and ChkTeX\'s go when they are switched off', async () => {
+  const user = userEvent.setup()
+  const hints: LatexHint[] = [
+    { rule: 'beginOpen', line: 3, from: 40, to: 55, name: 'itemize', more: '' },
+    { rule: 'labelTwice', line: 5, from: 70, to: 75, name: 'sec:a', more: 'chapters/two.tex' },
+    { rule: 'chktex', line: 9, from: 90, to: 93, name: '11', more: 'You should use \\ldots to achieve an ellipsis.' },
+  ]
+  const { api } = standIn({ settings: { openAtStart: '/work/paper.tex' }, latexHints: hints })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  const opener = await screen.findByRole('button', { name: '3 hints on the LaTeX' })
+  // the same places are underlined in the text
+  expect(lastEditor.hints).toEqual(hints)
+  await user.click(opener)
+  const panel = within(screen.getByRole('group', { name: 'Hints on the LaTeX' }))
+  expect(panel.getByText('\\begin{itemize} has no \\end{itemize}.')).toBeTruthy()
+  expect(panel.getByText('The label sec:a is also given in chapters/two.tex.')).toBeTruthy()
+  expect(panel.getByText('ChkTeX 11: You should use \\ldots to achieve an ellipsis.')).toBeTruthy()
+  expect(panel.getByText(/Those named ChkTeX come from the checker of your LaTeX and are in English/)).toBeTruthy()
+  await user.click(panel.getByRole('button', { name: 'Line 5' }))
+  expect(lastEditor.jumps).toEqual([5])
+  // the underlines are switched like the export's hints in a markdown document, under LaTeX's name
+  await user.click(screen.getByRole('button', { name: 'LaTeX hints' }))
+  expect(lastEditor.view?.exportMarks).toBe(false)
+
+  // without ChkTeX the editor's own two remain
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(settings.getByRole('tab', { name: 'Text and look' }))
+  await user.click(settings.getByRole('checkbox', { name: 'Show ChkTeX’s remarks among the hints on a LaTeX text' }))
+  await user.click(settings.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: '2 hints on the LaTeX' })).toBeTruthy()
+  expect(lastEditor.hints).toEqual(hints.slice(0, 2))
 })
 
 test('a picture is placed in a LaTeX document, and where the document does not load graphicx the author is told and can have it added', async () => {

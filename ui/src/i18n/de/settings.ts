@@ -115,6 +115,8 @@ export const settings: typeof pattern = {
   spellcheck: 'Rechtschreibfehler unterstreichen, wie dieser Computer sie findet',
   joinLines: 'Zeilen eines Absatzes zusammen zeigen, wie der Export sie setzt',
   joinLinesHint: 'Die Ansicht setzt den Text, so weit es sich absehen lässt, wie der Export: Bilder als Bilder mit Bildunterschrift, Tabellen als Tabellen, Kommentare nur als Hinweis, Zitate und Fußnoten hervorgehoben, Listen so nummeriert wie im Export. Das bleibt eine Annäherung: Seitenumbrüche, die Schriften der Vorlage und wo Abbildungen stehen, zeigt sie nicht. Wo der Cursor steht, bleibt das Markdown sichtbar.',
+  latexChktex: 'Anmerkungen von ChkTeX unter den Hinweisen zu einem LaTeX-Text zeigen',
+  latexChktexHint: 'ChkTeX ist ein Prüfprogramm, das mit TeX Live und MiKTeX kommt; wo es nicht installiert ist, bewirkt dies nichts. Seine Anmerkungen betreffen Stil und Typografie und sind englisch. Die eigenen Hinweise des Editors bleiben in jedem Fall.',
   checkLineBreaks: 'Zeilenumbrüche im Absatz als Export-Hinweis zeigen',
   checkLineBreaksHint: 'Der Export setzt Zeilen ohne Leerzeile dazwischen als einen Absatz. Wer Zeilen bewusst umbricht, etwa nach jedem Satz, schaltet diesen Hinweis ab; die übrigen Export-Hinweise bleiben.',
   lookNote: 'Hier geht es nur darum, wie der Text beim Schreiben aussieht; eine exportierte Datei hat ihre eigene Schrift.',

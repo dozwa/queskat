@@ -125,6 +125,7 @@ export const bridgeApi: Api = {
   previewDocument: (format, documentText, pdf) => call('preview_document', { format, documentText, pdf }),
   exportDocument: (format, target, documentText, pdf) => call('export_document', { format, target, documentText, pdf }),
   latexView: documentText => call('latex_view', { documentText }),
+  latexHints: documentText => call('latex_hints', { documentText }),
   buildSetup: documentText => call('build_setup', { documentText }),
   latexHere: () => call('latex_here'),
   latexIn: folder => call('latex_in', { folder }),

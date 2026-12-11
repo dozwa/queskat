@@ -248,7 +248,9 @@ identifier, so the dev app and the alpha do not share keys.
   builds a LaTeX document's PDF with the LaTeX installed on the computer (latexmk, else the engine
   with BibTeX or Biber, or Tectonic), beside the main file; its head says what it never does
   (install, fetch, set TeX's variables). Its tests in `tests/latex.rs` build real documents and
-  are passed over where there is no pdfLaTeX. `latex_here` in it looks for a LaTeX and starts it
+  are passed over where there is no pdfLaTeX. The hints on a LaTeX text are `crates/core/src/latexcheck.rs` (the editor's own rules, on the
+  open file) and `Session::latex_hints`, which gives them what the other files and the
+  bibliography hold and adds ChkTeX's remarks (`build::chktex`). `latex_here` in it looks for a LaTeX and starts it
   once, for the dialog that opens at the first LaTeX document where none works; where programs
   are looked for, and the folder an author names for their LaTeX, is `program_dirs` in
   `export.rs`. `begin.rs` makes what the dialog "New" asks for: a single

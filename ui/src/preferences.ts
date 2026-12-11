@@ -22,6 +22,8 @@ export type Preferences = {
   spellcheck: boolean
   /** The export check names lines of a paragraph that the export runs together; off for an author who breaks lines on purpose. */
   checkLineBreaks: boolean
+  /** Among the hints on a LaTeX text are ChkTeX's remarks, where it is installed. */
+  latexChktex: boolean
   /** The styled view runs the lines of a paragraph together, as the export does; off keeps the author's own breaks. */
   joinLines: boolean
   /** Distraction-free: explanations and hints around the controls are hidden. */
@@ -85,6 +87,7 @@ export const STANDARD: Preferences = {
   uiSize: 'standard',
   spellcheck: true,
   checkLineBreaks: true,
+  latexChktex: true,
   joinLines: false,
   calm: false,
   // the four a first document needs are in the row; the others the author adds in the settings

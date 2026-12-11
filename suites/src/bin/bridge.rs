@@ -377,6 +377,7 @@ impl Bridge {
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
                 Ok(runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))?)
             }
+            "latex_hints" => Ok(json!(self.session()?.latex_hints(&text("documentText"), self.preferences.lock().unwrap().latex_chktex))),
             "latex_view" => Ok(json!(self.session()?.latex_view(&text("documentText")))),
             "latex_here" => Ok(json!(queskat_app::build::latex_here())),
             "latex_in" => Ok(queskat_app::build::latex_in(&text("folder")).map(|here| json!(here))?),

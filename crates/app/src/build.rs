@@ -8,6 +8,7 @@
 //! Biber), else the engine itself with BibTeX or Biber between its runs, or Tectonic.
 
 use crate::export::{find_program, program_dirs};
+use queskat_core::latexcheck::Hint;
 use queskat_core::said;
 use queskat_core::said::Said;
 use regex::Regex;
@@ -122,6 +123,63 @@ pub fn latex_in(folder: &str) -> Result<LatexHere, Said> {
     }
     let has_chktex = dirs.iter().any(|dir| dir.join("chktex").is_file() || dir.join("chktex.exe").is_file());
     Ok(here(found, has_chktex))
+}
+
+/// ChkTeX's warnings the editor's own hints say already (what does not match): not said twice.
+const CHKTEX_SAID_ALREADY: [&str; 4] = ["9", "10", "15", "17"];
+
+/// What ChkTeX, the checker that comes with a LaTeX, remarks on `text`: each warning as a hint
+/// with its number and its sentence, which is English. None where ChkTeX is not installed or did
+/// not answer; the text is handed to it, no file is read or written, and it follows no `\input`.
+/// It reads its own settings (`chktexrc`), so an author who has switched warnings off there
+/// does not get them here.
+pub fn chktex(text: &str, folder: &str) -> Option<Vec<Hint>> {
+    use std::io::Write;
+    let program = find_program("chktex")?;
+    let mut command = Command::new(program);
+    // line, column, length, number, sentence: one warning a line
+    command.args(["-q", "-v0", "-I0", "-f", "%l\t%c\t%d\t%n\t%m\n"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    if Path::new(folder).is_dir() {
+        command.current_dir(folder);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000); // no console window
+    }
+    let mut child = command.spawn().ok()?;
+    let mut stdin = child.stdin.take()?;
+    let handed = text.to_string();
+    // written beside the reading: a long text fills the pipe before ChkTeX has read it all
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(handed.as_bytes());
+    });
+    let mut out = String::new();
+    let read = child.stdout.take()?.read_to_string(&mut out);
+    let _ = writer.join();
+    let _ = child.wait();
+    read.ok()?;
+    let lines: Vec<&str> = text.split('\n').collect();
+    let starts: Vec<usize> = lines.iter().scan(0, |at, line| Some(std::mem::replace(at, *at + line.len() + 1))).collect();
+    let mut found = Vec::new();
+    for warning in out.lines() {
+        let fields: Vec<&str> = warning.splitn(5, '\t').collect();
+        let [line, column, length, number, sentence] = fields[..] else { continue };
+        let (Ok(line), Ok(column), Ok(length)) = (line.parse::<usize>(), column.parse::<usize>(), length.parse::<usize>()) else { continue };
+        let Some(its) = lines.get(line.wrapping_sub(1)) else { continue };
+        if CHKTEX_SAID_ALREADY.contains(&number) {
+            continue;
+        }
+        // ChkTeX counts a column in bytes; a place that is none in this line marks the line
+        let from = column.saturating_sub(1);
+        let (from, to) =
+            if its.is_char_boundary(from) && its.is_char_boundary(from + length) && from + length <= its.len() && length > 0 { (from, from + length) } else { (0, its.len()) };
+        found.push(queskat_core::latexcheck::hint(text, starts[line - 1] + from, starts[line - 1] + to, "chktex", number.to_string(), sentence.trim().to_string()));
+        if found.len() >= queskat_core::latexcheck::MOST {
+            break;
+        }
+    }
+    Some(found)
 }
 
 static PROGRAM: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?mi)^[ \t]*%+[ \t]*!\s*TEX\s+(?:TS-)?program\s*=[ \t]*([A-Za-z]+)").unwrap());
@@ -566,5 +624,19 @@ mod tests {
             assert_eq!(latex_in(&folder).unwrap_err().name, "latex.none-in-folder");
         }
         let _ = std::fs::remove_dir_all(empty);
+    }
+
+    #[test]
+    fn chktex_remarks_come_as_hints_at_their_places_without_what_the_editor_says_itself() {
+        // passed over where there is no ChkTeX
+        let text = "\\documentclass{article}\n\\begin{document}\nFür Figure \\ref{x} ...\n\\begin{itemize}\n\\item x\n\\end{enumerate}\n\\end{document}\n";
+        let Some(found) = chktex(text, "/no/such/folder") else { return };
+        let units: Vec<u16> = text.encode_utf16().collect();
+        let marked = |hint: &Hint| String::from_utf16(&units[hint.from..hint.to]).unwrap();
+        let dots = found.iter().find(|hint| hint.name == "11").expect("the ellipsis is remarked on");
+        assert_eq!((dots.rule, dots.line, marked(dots).as_str()), ("chktex", 3, "..."));
+        assert!(dots.more.contains("\\ldots"), "{}", dots.more);
+        // the environment that does not match is the editor's own hint
+        assert!(found.iter().all(|hint| hint.name != "9"), "{found:?}");
     }
 }

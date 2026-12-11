@@ -1418,6 +1418,14 @@ async fn latex_view(editor: State<'_, Editor>, document_text: String) -> Result<
     Ok(tauri::async_runtime::spawn_blocking(move || session.latex_view(&document_text)).await.map_err(|e| e.to_string())?)
 }
 
+/// The hints on the open LaTeX file: the editor's own, and ChkTeX's where the author has them on; null for markdown.
+#[tauri::command]
+async fn latex_hints(app: tauri::AppHandle, editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::LatexHints>, Said> {
+    let session = editor.session()?;
+    let with_chktex = read_file(&app).preferences.latex_chktex;
+    Ok(tauri::async_runtime::spawn_blocking(move || session.latex_hints(&document_text, with_chktex)).await.map_err(|e| e.to_string())?)
+}
+
 /// What there is to build a LaTeX document's PDF with, and where the PDF would go.
 #[tauri::command]
 async fn build_setup(editor: State<'_, Editor>, document_text: String) -> Result<queskat_app::BuildSetup, Said> {
@@ -1749,6 +1757,7 @@ fn main() {
             export_layout,
             export_document,
             latex_view,
+            latex_hints,
             build_setup,
             build_pdf,
             stop_build,

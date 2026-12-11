@@ -10,6 +10,7 @@ import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, Fe
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
+import type { LatexHints } from './api'
 import { FormatBar, MarkdownHelp } from './formatbar'
 import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
@@ -140,6 +141,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
   /** The places the export will read differently from the view, and what opens their list from the export dialog. */
   const [differs, setDiffers] = useState<Finding[]>([])
   const [differsOpened, setDiffersOpened] = useState(0)
+  /** The hints on the open LaTeX file, as the app last found them. */
+  const [latexHints, setLatexHints] = useState<LatexHints | null>(null)
+  const hinting = useRef<number | undefined>(undefined)
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
@@ -453,6 +457,24 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
 
+  /** Asks for the hints on the LaTeX text as it is now, and marks them; an answer to a text that has changed meanwhile is dropped. */
+  const lookForHints = useCallback(() => {
+    const asked = editor.current?.getText() ?? ''
+    void api.latexHints(asked).then(
+      found => {
+        if ((editor.current?.getText() ?? '') !== asked) return
+        setLatexHints(found)
+        editor.current?.markHints(found?.hints ?? [])
+      },
+      () => {},
+    )
+  }, [api])
+  /** The same once the author has paused: the look reads the document's other files and may run ChkTeX. */
+  const hintLater = useRef(() => {})
+  hintLater.current = () => {
+    window.clearTimeout(hinting.current)
+    if (doc?.format === 'latex') hinting.current = window.setTimeout(lookForHints, 900)
+  }
   /** The dialog about a missing LaTeX opened by itself in this window already. */
   const latexAsked = useRef(false)
   /** The dialog about LaTeX was opened from the build's dialog, and leads back to it. */
@@ -518,6 +540,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         setDirty(true)
         window.clearTimeout(counting.current)
         counting.current = window.setTimeout(() => void refreshRef.current(), 600)
+        hintLater.current()
         // saving by itself, if the author wants that: once they have paused
         window.clearTimeout(autosaving.current)
         const pause = preferencesRef.current.autosaveSeconds
@@ -549,6 +572,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setDirty(false)
     editor.current.focus()
   }, [doc, makeEditor])
+
+  // a LaTeX document is looked at when it is opened, and again when ChkTeX is switched on or off
+  useEffect(() => {
+    window.clearTimeout(hinting.current)
+    setLatexHints(null)
+    editor.current?.markHints([])
+    if (doc?.format === 'latex') lookForHints()
+  }, [doc?.path, doc?.format, preferences.latexChktex, lookForHints])
 
   useEffect(() => {
     editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks, joinLines: (preview ?? preferences).joinLines })
@@ -1302,6 +1333,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           {/* a LaTeX document is its source, and has no export of the editor's to give hints for */}
           {!isLatex && <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>}
           {!isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>}
+          {isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.latexMarksTitle}>{m.app.latexMarks}</button>}
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (
@@ -1313,6 +1345,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
                   <button className="link" onClick={() => editor.current?.jumpToLine(finding.line)}>{m.app.exportDiffersLine(finding.line)}</button>
                   <span>{m.app.exportDiffersRule[finding.rule](finding.count ?? 0)}</span>
                   {finding.fix !== undefined && <button onClick={() => editor.current?.mend(finding)}>{m.app.exportDiffersMend(finding.fix.length)}</button>}
+                </li>
+              ))}
+            </ul>
+          </Popover>
+        )}
+        {doc !== null && isLatex && latexHints !== null && latexHints.hints.length > 0 && (
+          <Popover className="differs" label={m.app.latexHintsLabel} title={m.app.latexHintsTitle} opener={m.app.latexHints(latexHints.hints.length)}>
+            <p className="muted">{m.app.latexHintsIntro}{latexHints.hints.some(hint => hint.rule === 'chktex') && <> {m.app.latexHintsChktex}</>}</p>
+            <ul>
+              {latexHints.hints.map((hint, n) => (
+                <li key={`${hint.rule}-${hint.from}-${n}`}>
+                  <button className="link" onClick={() => editor.current?.jumpToLine(hint.line)}>{m.app.exportDiffersLine(hint.line)}</button>
+                  <span>{m.app.latexHintRule[hint.rule](hint.name, hint.more)}</span>
                 </li>
               ))}
             </ul>
