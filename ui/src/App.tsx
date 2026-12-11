@@ -6,7 +6,7 @@ import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
-import { BuildDialog, DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
+import { BuildDialog, DisclosureDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
@@ -102,7 +102,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -608,14 +608,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  // something new is begun in a dialog of its own (#87); what the window holds unsaved is asked about first
   const create = async () => {
-    if (!(await leaveIsFine())) return
-    try {
-      const path = await api.pickNewDocument(preferences.documentsFolder)
-      if (path !== null) await show(await api.newDocument(path))
-    } catch (e) {
-      fail(e)
-    }
+    if (await leaveIsFine()) setDialog('new')
   }
 
   const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part, readsProject?: boolean) => {
@@ -979,6 +974,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     <TermsDialog api={api} isChange={settings.terms.isChange} onAgreed={termsAgreed} />
   ) : settings !== null && (
     <>
+      {dialog === 'new' && <NewDialog api={api} folder={preferences.documentsFolder} writing={preferences.writingLanguage !== 'document' ? preferences.writingLanguage : shownLanguage} onOpened={async opened => (await show(opened), setDialog(null))} onClose={() => setDialog(null)} />}
       {(dialog === 'feedback' || dialog === 'bug') && <FeedbackDialog api={api} settings={settings} kind={dialog === 'bug' ? 'bug' : 'idea'} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
       {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
@@ -1021,7 +1017,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <p className="promise">{m.app.welcomePromise}</p>
         <div className="row">
           <button className="primary" data-tour="open" onClick={open}>{m.app.openFile}</button>
-          <button data-tour="open" onClick={create}>{m.app.newDocument}</button>
+          <button data-tour="open" onClick={create}>{m.app.new}</button>
         </div>
         {settings !== null && !settings.isReady && (
           <p className="muted">{m.app.notSetUp(<button className="link" onClick={() => setDialog('settings')}>{m.app.setItUp}</button>)}</p>

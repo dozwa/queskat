@@ -59,12 +59,6 @@ fn the_disclosure_beside_a_tex_file_is_named_after_it_without_its_ending() {
     assert_eq!(targets[0].replace('\\', "/"), "/work/paper.ai-register.en.tex");
 }
 
-#[test]
-fn a_new_latex_document_starts_with_what_latex_needs_and_a_markdown_one_empty() {
-    assert_eq!(queskat_app::new_document_text("/work/new.tex"), "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n");
-    assert_eq!(queskat_app::new_document_text("/work/new.md"), "");
-}
-
 // ------------------------------------------------------------ a document of several files
 
 fn thesis() -> Arc<Memory> {
@@ -277,7 +271,8 @@ fn a_document_that_names_its_sources_and_cites_nothing_yet_is_built_all_the_same
     let built = queskat_app::build::build_with(&main, "pdflatex", false, false, &Default::default()).unwrap();
     assert!(std::fs::read(&built.path).unwrap().starts_with(b"%PDF"));
     // a file of sources BibTeX cannot find is still said
-    let broken = folder.write("broken/main.tex", "\\documentclass{article}\n\\begin{document}\nWe cite~\\cite{a}.\n\\bibliographystyle{plain}\n\\bibliography{nowhere}\n\\end{document}\n");
+    let broken =
+        folder.write("broken/main.tex", "\\documentclass{article}\n\\begin{document}\nWe cite~\\cite{a}.\n\\bibliographystyle{plain}\n\\bibliography{nowhere}\n\\end{document}\n");
     assert!(queskat_app::build::build_with(&broken, "pdflatex", false, false, &Default::default()).unwrap_err().contains("could not read the references"));
 }
 

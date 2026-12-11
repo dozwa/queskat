@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { NewWork, Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -85,7 +85,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -345,7 +345,13 @@ function standIn(options: { /** The points an expert's first answer is a report 
       calls.moved.push(pictures === undefined ? [target, text] : [target, text, pictures])
       return { path: target, name: 'chapter-1.md', text, format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
-    newDocument: async path => ({ path, name: 'new.md', text: '', format: 'markdown', language: 'en', orphans: [], notices: [] }),
+    // the system's dialog proposes the name it was given; "nowhere" stands for an author who cancels it
+    pickNew: async (kind, folder, name) => (calls.picked.push(`new ${kind} in ${folder} as ${name}`), name === 'nowhere' ? null : `/work/${name}`),
+    beginWork: async (path, work) => {
+      if (path.endsWith('taken')) throw `${path} is there already and holds files.`
+      calls.begun.push([path, work])
+      return { path: `${path}/main.tex`, name: 'main.tex', text: '', format: work.kind.startsWith('latex') ? 'latex' : 'markdown', language: 'en', orphans: [], notices: [] }
+    },
     saveDocument: async text => {
       // a file someone else wrote is not written over
       if (disk.theirs !== null) return { found: [], changedOutside: true }
@@ -4063,4 +4069,66 @@ test('an expert is asked to review a part from the Experts tab: the Ask tab open
   await waitFor(() => expect(calls.asked).toHaveLength(1))
   expect(calls.asked[0]!.persona).not.toBeNull()
   expect(calls.asked[0]).toMatchObject({ part: { ranges: [[1, 1]], sections: [], alone: false } })
+})
+
+test('"New" asks what to begin, and a LaTeX project is made with its chapters where the author says', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+
+  // a single markdown document asks for a title and names, and for nothing of LaTeX or of a project
+  expect((dialog.getByRole('radio', { name: 'Markdown document' }) as HTMLInputElement).checked).toBe(true)
+  dialog.getByText('One .md file. Title and authors are written at its head.')
+  for (const field of ['Kind of document', 'Chapters', 'Sources']) expect(dialog.queryByLabelText(field)).toBeNull()
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX document' }))
+  expect(dialog.queryByLabelText('Chapters')).toBeNull()
+  await user.selectOptions(dialog.getByLabelText('Sources'), 'biblatex with Biber')
+  dialog.getByText('A file references.bib is made beside it. Biber must be installed with your LaTeX.')
+  await user.click(dialog.getByRole('radio', { name: 'Markdown project' }))
+  expect(dialog.queryByLabelText('Sources')).toBeNull()
+  dialog.getByLabelText(/^Chapters/)
+
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX project' }))
+  dialog.getByText('A folder of its own with main.tex, which takes in one .tex file per chapter from "chapters".')
+  await user.type(dialog.getByLabelText('Title'), 'My: Thesis')
+  await user.type(dialog.getByLabelText(/^Authors/), 'Ada{Enter}{Enter}Max ')
+  await user.selectOptions(dialog.getByLabelText('Kind of document'), 'Book (chapters)')
+  await user.type(dialog.getByLabelText(/^Chapters/), 'Intro{Enter}Method')
+  await user.selectOptions(dialog.getByLabelText(/^Sources/), 'BibTeX with natbib')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+
+  // the title is the name proposed for the folder, without what a name cannot hold
+  await waitFor(() => expect(calls.begun).toEqual([['/work/My Thesis', { kind: 'latexProject', title: 'My: Thesis', author: ['Ada', 'Max'], documentClass: 'book', chapters: ['Intro', 'Method'], bibliography: 'bibtex', language: 'en' }]]))
+  expect(calls.picked).toEqual(['new latexProject in  as My Thesis'])
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New' })).toBeNull())
+})
+
+test('a new project that cannot be made is said in the dialog, which stays for another name', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+  await user.click(dialog.getByRole('radio', { name: 'Markdown project' }))
+
+  // the author leaves the system's dialog: nothing is made, and what was typed is kept
+  await user.type(dialog.getByLabelText('Title'), 'nowhere')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  expect(calls.begun).toEqual([])
+  expect((dialog.getByLabelText('Title') as HTMLInputElement).value).toBe('nowhere')
+
+  await user.clear(dialog.getByLabelText('Title'))
+  await user.type(dialog.getByLabelText('Title'), 'taken')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('/work/taken is there already and holds files.')
+  expect(calls.begun).toEqual([])
+
+  // with nothing typed the proposed name is "untitled", and "Cancel" leaves everything as it was
+  await user.clear(dialog.getByLabelText('Title'))
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  await waitFor(() => expect(calls.begun.map(([path, work]) => [path, work.kind, work.chapters])).toEqual([['/work/untitled', 'markdownProject', []]]))
 })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
-import type { Api, BuildSetup, Built, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
+import type { Api, NewKind, NewWork, Opened, BuildSetup, Built, UpdateFound, UpdateProgress, SettingsView, ExportOptions, Exported, DocumentExport, ExportTools, FileFormat, KeptLayout, PageNumbers, PdfChoice, PdfLayout, WholeExport } from './api'
 import { language, m } from './i18n'
 import type { Preferences } from './preferences'
 import { More } from './more'
@@ -14,6 +14,100 @@ const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
 /** "Show in Finder", in the word of the system the editor runs on. */
 export const showInFolder = () => (/Mac/i.test(navigator.platform) ? m.dialogs.showInFinder : /Win/i.test(navigator.platform) ? m.dialogs.showInExplorer : m.dialogs.showInFolder)
+
+/**
+ * Beginning something new (#87): a single document or a project, markdown or LaTeX. A task with
+ * a beginning and an end and several fields, so a dialog; "Create…" leads to the system's dialog
+ * for the place, and what was made opens. Nothing that is there already is written over: the
+ * editor refuses in words, and the dialog stays for another name.
+ */
+export function NewDialog({ api, folder, writing, onOpened, onClose }: { api: Api; /** Where the system's dialog starts. */ folder: string; /** The language the author writes in. */ writing: 'en' | 'de'; onOpened(opened: Opened): void | Promise<void>; onClose(): void }) {
+  const t = m.dialogs
+  const [kind, setKind] = useState<NewKind>('markdown')
+  const [draft, setDraft] = useState({ title: '', author: '', documentClass: 'report' as NewWork['documentClass'], chapters: '', bibliography: 'none' as NewWork['bibliography'] })
+  const [error, setError] = useState('')
+  const [isBusy, setBusy] = useState(false)
+  const set = (changed: Partial<typeof draft>) => setDraft({ ...draft, ...changed })
+  const isLatex = kind === 'latex' || kind === 'latexProject'
+  const isProject = kind === 'markdownProject' || kind === 'latexProject'
+  const lines = (text: string) => text.split('\n').map(line => line.trim()).filter(line => line !== '')
+  const create = async () => {
+    setError('')
+    try {
+      // the title is the name the system's dialog proposes, without what a file's name cannot hold
+      const name = draft.title.replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim()
+      const path = await api.pickNew(kind, folder, name === '' ? t.newUntitled : name)
+      if (path === null) return
+      setBusy(true)
+      await onOpened(await api.beginWork(path, { kind, title: draft.title, author: lines(draft.author), documentClass: draft.documentClass, chapters: lines(draft.chapters), bibliography: draft.bibliography, language: writing }))
+    } catch (e) {
+      setError(sayReport(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog title={t.newTitle} onClose={onClose}>
+      <form
+        onSubmit={e => {
+          e.preventDefault()
+          void create()
+        }}
+      >
+        <div className="choice pairs" role="radiogroup" aria-label={t.newKindLabel}>
+          {(['markdown', 'latex', 'markdownProject', 'latexProject'] as const).map(k => (
+            <label key={k}>
+              <input type="radio" name="new-kind" checked={kind === k} onChange={() => (setKind(k), setError(''))} /> {t.newKinds[k]}
+            </label>
+          ))}
+        </div>
+        <p className="muted stays">{t.newMakes[kind]}</p>
+        <label>
+          {m.project.title}
+          <input value={draft.title} onChange={e => set({ title: e.target.value })} />
+        </label>
+        <label>
+          {m.project.authors}
+          <textarea rows={2} value={draft.author} onChange={e => set({ author: e.target.value })} />
+          <small>{m.project.authorsHint}</small>
+        </label>
+        {kind === 'latexProject' && (
+          <label>
+            {t.newClass}
+            <select value={draft.documentClass} onChange={e => set({ documentClass: e.target.value as NewWork['documentClass'] })}>
+              {(['article', 'report', 'book'] as const).map(value => (
+                <option key={value} value={value}>{t.newClasses[value]}</option>
+              ))}
+            </select>
+          </label>
+        )}
+        {isProject && (
+          <label>
+            {t.newChapters}
+            <textarea rows={4} value={draft.chapters} onChange={e => set({ chapters: e.target.value })} />
+            <small>{t.newChaptersHint}</small>
+          </label>
+        )}
+        {isLatex && (
+          <label>
+            {t.newSources}
+            <select value={draft.bibliography} onChange={e => set({ bibliography: e.target.value as NewWork['bibliography'] })}>
+              {(['none', 'bibtex', 'biblatex'] as const).map(value => (
+                <option key={value} value={value}>{t.newCiting[value]}</option>
+              ))}
+            </select>
+            {draft.bibliography !== 'none' && <small>{t.newSourcesHint[draft.bibliography]}</small>}
+          </label>
+        )}
+        {error !== '' && <p className="error" role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" onClick={onClose}>{m.project.cancel}</button>
+          <button className="primary" type="submit" disabled={isBusy}>{t.newCreate}</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
 
 /** A chosen picture lies outside the document's folder: copy it beside the document, or name it where it is. */
 export function PictureDialog({ name, linkedAs, folder, onCopy, onLink, onClose }: { name: string; linkedAs: string; /** The project's folder for copies. */ folder: string; onCopy(into: string): void; onLink(): void; onClose(): void }) {

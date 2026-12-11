@@ -2,6 +2,7 @@
 //! export the disclosure. The window (`src-tauri`) only passes these on, so everything here runs
 //! and is tested without one.
 
+pub mod begin;
 pub mod build;
 pub mod diagnostics;
 pub mod disk;
@@ -115,18 +116,6 @@ pub struct BuildSetup {
 /// Classes that load graphicx themselves.
 const CLASSES_WITH_GRAPHICX: [&str; 12] =
     ["beamer", "elsarticle", "acmart", "revtex4", "revtex4-1", "revtex4-2", "svjour3", "sn-jnl", "mdpi", "frontiersSCNS", "copernicus", "tufte-handout"];
-
-/// What a new LaTeX document starts with, so that it is one LaTeX can set at once.
-pub const NEW_LATEX: &str = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
-
-/// What a new document starts with, by its name: nothing for markdown.
-pub fn new_document_text(path: &str) -> &'static str {
-    if Format::of(path) == Format::Latex {
-        NEW_LATEX
-    } else {
-        ""
-    }
-}
 
 /// What a save did.
 #[derive(Debug, Clone, Serialize)]

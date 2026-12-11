@@ -814,14 +814,11 @@ fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> 
     Ok(opened)
 }
 
-/// A new document at a path the author chose in the save dialog: empty, or for a name that ends in `.tex` the few lines a LaTeX document needs.
+/// Begins what the dialog "New" asked for at the place the author chose (a file, or a project's folder) and opens it.
 #[tauri::command]
-fn new_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> Result<Opened, Said> {
-    if !std::path::Path::new(&path).exists() {
-        std::fs::write(&path, queskat_app::new_document_text(&path))
-            .map_err(|e| said!("files.not-created", "{file} could not be created: {why}", file = path.to_string(), why = e))?;
-    }
-    open_document(app, editor, path)
+fn begin_work(app: tauri::AppHandle, editor: State<Editor>, path: String, work: queskat_app::begin::Begin) -> Result<Opened, Said> {
+    let document = queskat_app::begin::begin(&DiskHost, &path, &work)?;
+    open_document(app, editor, document)
 }
 
 /// Opens a page or a folder with the program the system has for it.
@@ -1624,7 +1621,7 @@ fn main() {
             show_settings_folder,
             test_connection,
             open_document,
-            new_document,
+            begin_work,
             save_document,
             document_on_disk,
             reload_document,

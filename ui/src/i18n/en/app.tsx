@@ -6,7 +6,6 @@ export const app = {
   welcomeMargin: 'The AI reads along and answers here, in the margin: feedback, questions, explanations. It cannot change your text.',
   welcomePromise: 'Everything it says is logged, and the log becomes your disclosure of AI use.',
   openFile: 'Open a document…',
-  newDocument: 'New document…',
   notSetUp: (link: ReactNode) => <>The AI is not set up yet. {link}</>,
   setItUp: 'Set it up',
   takeTour: 'Take the tour',

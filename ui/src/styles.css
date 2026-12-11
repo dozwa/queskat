@@ -812,6 +812,8 @@ dialog.done .again { margin-top: 12px; font-size: var(--size-aside); color: var(
 }
 .choice { display: grid; gap: 6px; margin: 14px 0; }
 .choice.across { grid-auto-flow: column; grid-auto-columns: 1fr; }
+/* four choices of two kinds each (a document or a project, markdown or LaTeX): two beside two */
+.choice.pairs { grid-template-columns: 1fr 1fr; }
 .with-preview { display: flex; gap: 10px; align-items: flex-end; margin: 14px 0; }
 .with-preview label { flex: 1; min-width: 0; margin: 0; }
 .with-preview.accent { align-items: flex-start; }

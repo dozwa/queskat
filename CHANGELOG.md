@@ -13,6 +13,15 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+### Added
+
+- **"New…" asks what to begin: a markdown or LaTeX document, or a markdown or LaTeX project.** A dialog takes the title and the authors, and for a project the names of its chapters; for LaTeX also how it cites (not yet, BibTeX with natbib, biblatex with Biber) and, for a project, whether it is an article, a report or a book. A LaTeX project is a folder of its own with `main.tex`, one file per chapter in `chapters/` and `references.bib`, and its PDF builds as it is made; a markdown project is a folder with its chapters and the project's file. A file or a folder that holds something is never written over (#87).
+
+### Changed
+
+- **A new LaTeX document begins with more than its class:** the language you write in (babel), title and authors where you gave them, and a first section. Until now a `.tex` file could only be made by typing that ending into the save dialog (#87).
+- **The button on the start page is called "New…"** like the one at the top of the window, since both open the same dialog.
+
 ### Fixed
 
 - **A LaTeX document that names its file of sources and cites nothing yet builds.** Where the editor runs LaTeX itself (no latexmk on the computer), BibTeX's "I found no \citation commands" stopped the build with "bibtex could not read the references"; with latexmk it built.

@@ -6,7 +6,6 @@ export const app: typeof pattern = {
   welcomeMargin: 'Die KI liest mit und antwortet hier am Rand: Rückmeldungen, Fragen, Erklärungen. Ihren Text kann sie nicht ändern.',
   welcomePromise: 'Alles, was sie sagt, wird protokolliert, und aus dem Protokoll wird Ihre Offenlegung der KI-Nutzung.',
   openFile: 'Dokument öffnen…',
-  newDocument: 'Neues Dokument…',
   notSetUp: (link: ReactNode) => <>Die KI ist noch nicht eingerichtet. {link}</>,
   setItUp: 'Einrichten',
   takeTour: 'Rundgang ansehen',

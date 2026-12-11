@@ -340,6 +340,11 @@ export interface ProjectOverview {
   files: ProjectFileRow[]
 }
 
+/** What the dialog "New" begins: a single document, or a project in a folder of its own. */
+export type NewKind = 'markdown' | 'latex' | 'markdownProject' | 'latexProject'
+/** What the dialog "New" asked. Everything but the kind may be empty. */
+export type NewWork = { kind: NewKind; title: string; author: string[]; /** For a LaTeX project. */ documentClass: 'article' | 'report' | 'book'; /** For a project: its chapters by name. */ chapters: string[]; /** For LaTeX: how it cites. */ bibliography: 'none' | 'bibtex' | 'biblatex'; /** The language the author writes in. */ language: 'en' | 'de' }
+
 const markdown = () => [{ name: m.dialogs.fileMarkdown, extensions: ['md', 'markdown'] }]
 const latex = () => [{ name: m.dialogs.fileLatex, extensions: ['tex'] }]
 /** Every file the editor opens as a document, as one kind: a dialog for opening shows them together. */
@@ -434,7 +439,16 @@ export const api = {
   setProjectTitlePage: (titlePage: TitlePage) => invoke<void>('set_project_title_page', { titlePage }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
-  /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */
+  /** Asks where what the dialog "New" begins is to go: a file of its kind, or for a project the folder it gets. Null when they cancel. */
+  pickNew: (kind: NewKind, folder: string, name: string) => {
+    const defaultPath = (ending: string) => (folder === '' ? `${name}${ending}` : `${folder}${folder.includes('\\') ? '\\' : '/'}${name}${ending}`)
+    if (kind === 'markdown') return save({ filters: markdown(), defaultPath: defaultPath('.md') })
+    if (kind === 'latex') return save({ filters: latex(), defaultPath: defaultPath('.tex') })
+    return save({ title: m.dialogs.newProjectFolder, defaultPath: defaultPath('') })
+  },
+  /** Makes what was asked for at `path` and opens it: the new file, a LaTeX project's main file, a markdown project's first chapter. */
+  beginWork: (path: string, work: NewWork) => invoke<Opened>('begin_work', { path, work }),
+  /** Asks where a new file of a project goes. A name that ends in `.tex` makes a LaTeX document. */
   pickNewDocument: (folder = '') => save({ filters: [...markdown(), ...latex()], defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
@@ -452,7 +466,6 @@ export const api = {
     return chosen === buttons.yes || chosen === 'Yes' ? 'save' : chosen === buttons.no || chosen === 'No' ? 'discard' : 'stay'
   },
   openDocument: (path: string) => invoke<Opened>('open_document', { path }),
-  newDocument: (path: string) => invoke<Opened>('new_document', { path }),
   /** The author says this document is the renamed one that log was kept for. */
   /** Opens a report as a new issue in the browser or a new mail, filled in; the author sends it. Where it goes is fixed in the app. */
   sendFeedback: (way: 'issue' | 'mail', title: string, text: string) => invoke<void>('send_feedback', { way, title, text }),
