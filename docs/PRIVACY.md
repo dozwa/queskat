@@ -82,7 +82,7 @@ Framework, under which GitHub is certified.
 ## Legal basis, storage, recipients
 
 Legal basis is your consent (Art. 6 (1) (a) GDPR; for reading the installation's number from your computer § 25 (1) TDDDG).
-The figures are stored at [[hosting provider and country]] for [[storage period]] and are passed on to nobody else.
+The figures are stored on a server of Hetzner Online GmbH in Germany for 365 days, after which they are deleted, and are passed on to nobody else.
 
 ## Your rights
 

@@ -18,8 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
-/// Where the figures go. Empty: the editor asks for nothing and sends nothing.
-pub const SERVER: &str = "";
+/// Where the figures go: the maker's service on its server at Hetzner, behind Cloudflare. Empty: the editor asks for nothing and sends nothing.
+pub const SERVER: &str = "https://usage-queskat.dorianzwanzig.de/usage";
 
 const STATEMENT_EN: &str = include_str!("../../../docs/PRIVACY.md");
 const STATEMENT_DE: &str = include_str!("../../../docs/DATENSCHUTZ.md");

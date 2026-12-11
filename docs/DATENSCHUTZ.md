@@ -87,7 +87,7 @@ Data Privacy Framework, unter dem GitHub zertifiziert ist.
 ## Rechtsgrundlage, Speicherung, Empfänger
 
 Rechtsgrundlage ist Ihre Einwilligung (Art. 6 Abs. 1 lit. a DSGVO; für das Auslesen der Nummer der Installation von Ihrem Computer § 25 Abs. 1 TDDDG).
-Die Zahlen werden bei [[Hosting-Anbieter und Land]] für [[Speicherdauer]] gespeichert und an niemanden sonst weitergegeben.
+Die Zahlen werden auf einem Server der Hetzner Online GmbH in Deutschland 365 Tage lang gespeichert, danach gelöscht, und an niemanden sonst weitergegeben.
 
 ## Ihre Rechte
 
