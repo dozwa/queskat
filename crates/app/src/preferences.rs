@@ -45,6 +45,8 @@ pub struct Preferences {
     pub spellcheck: bool,
     /// The export check names lines of a paragraph that the export runs together. Off for an author who breaks lines on purpose, say after each sentence.
     pub check_line_breaks: bool,
+    /// Among the hints on a LaTeX text are ChkTeX's remarks, where ChkTeX is installed with the author's LaTeX.
+    pub latex_chktex: bool,
     /// The styled view runs the lines of a paragraph together, as the export does. Off, the author's own line breaks stay.
     pub join_lines: bool,
     /// Distraction-free: the explanations and hints around the controls are hidden.
@@ -61,6 +63,8 @@ pub struct Preferences {
     pub documents_folder: String,
     /// Where exports to PDF and Word go; empty for beside the document.
     pub export_folder: String,
+    /// The folder the author's LaTeX is in, for one the editor does not find by itself; empty to look where the installers put it.
+    pub latex_folder: String,
     /// Open the last document again when the editor starts.
     pub reopen_last: bool,
     /// The language of the editor's own buttons and messages: 'system' (as the computer is set), 'en' or 'de'.
@@ -113,6 +117,7 @@ impl Default for Preferences {
             ui_size: "standard".into(),
             spellcheck: true,
             check_line_breaks: true,
+            latex_chktex: true,
             join_lines: false,
             calm: false,
             // the four a first document needs are in the row; the others the author adds in the settings
@@ -122,6 +127,7 @@ impl Default for Preferences {
             kept_states: 10,
             documents_folder: String::new(),
             export_folder: String::new(),
+            latex_folder: String::new(),
             reopen_last: false,
             interface_language: "system".into(),
             writing_language: "document".into(),
@@ -188,6 +194,7 @@ impl Preferences {
         self.kept_states = self.kept_states.clamp(1, 50);
         self.documents_folder = self.documents_folder.trim().to_string();
         self.export_folder = self.export_folder.trim().to_string();
+        self.latex_folder = self.latex_folder.trim().to_string();
         self.interface_language = one_of(&self.interface_language, &["system", "en", "de"], &standard.interface_language);
         self.writing_language = one_of(&self.writing_language, &["document", "en", "de"], &standard.writing_language);
         self.ai_language = one_of(&self.ai_language, &["auto", "en", "de"], &standard.ai_language);
@@ -317,6 +324,17 @@ pub fn is_tour_due(file: &Path) -> bool {
 pub fn tour_seen(file: &Path) {
     let mut json = read_json(file, &stored::STATE);
     json["tourSeen"] = json!(true);
+    let _ = write_json(file, &stored::STATE, &json);
+}
+
+/// Whether a LaTeX document that is opened with no working LaTeX on the computer still leads to the dialog about it: once, not at every document.
+pub fn is_latex_check_due(file: &Path) -> bool {
+    read_json(file, &stored::STATE)["latexAsked"] != json!(true)
+}
+
+pub fn latex_asked(file: &Path) {
+    let mut json = read_json(file, &stored::STATE);
+    json["latexAsked"] = json!(true);
     let _ = write_json(file, &stored::STATE, &json);
 }
 

@@ -114,6 +114,8 @@ export const settings = {
   spellcheck: 'Underline spelling mistakes, as this computer finds them',
   joinLines: 'Show the lines of a paragraph run together, as the export sets them',
   joinLinesHint: 'The view sets the text, as far as it can be foreseen, the way the export will: pictures as pictures with their caption, tables as tables, comments only as a hint, citations and footnotes marked, lists numbered as the export numbers them. It stays an approximation: page breaks, the template’s typefaces and where figures stand are not shown. Where the cursor is, the markdown stays visible.',
+  latexChktex: 'Show ChkTeX’s remarks among the hints on a LaTeX text',
+  latexChktexHint: 'ChkTeX is a checker that comes with TeX Live and MiKTeX; where it is not installed, this does nothing. Its remarks are on style and typography and are in English. The editor’s own hints stay either way.',
   checkLineBreaks: 'Show line breaks inside a paragraph as an export hint',
   checkLineBreaksHint: 'The export sets lines with no empty line between them as one paragraph. If you break lines on purpose, say after each sentence, switch this hint off; the other export hints stay.',
   lookNote: 'This is only how you see the text while writing; an exported file has its own typeface.',

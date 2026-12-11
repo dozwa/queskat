@@ -279,7 +279,7 @@ fn folder_of(path: &str) -> &str {
 }
 
 /// A way from a folder as a path of its own, with `/` between its parts: `..` goes up.
-fn joined(folder: &str, way: &str) -> String {
+pub fn joined(folder: &str, way: &str) -> String {
     let parts_of = |path: &'_ str| path.split(['/', '\\']).filter(|part| !part.is_empty() && *part != ".").map(str::to_string).collect::<Vec<_>>();
     let stands_alone = way.starts_with(['/', '\\']) || way.as_bytes().get(1) == Some(&b':');
     let from = if stands_alone { way } else { folder };

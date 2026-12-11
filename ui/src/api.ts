@@ -46,6 +46,11 @@ export type Counted = { words: number; chars: { withSpaces: number; withoutSpace
 export type Picture = { path: string; name: string; isInside: boolean }
 /** A LaTeX document as a whole: its main file (by its way from the open document), the files that one takes in, and their words together. */
 export type LatexView = { main: string; isMain: boolean; files: string[]; missing: string[]; words: number; /** No file loads graphicx, which \includegraphics needs. */ needsGraphicx: boolean }
+/** A hint on a LaTeX text: its rule, its line, what is marked (places in the text), what it is about (`name`), and what else there is to say (`more`: the other file of a label; ChkTeX's sentence). */
+export type LatexRule = 'braceOpen' | 'braceClose' | 'beginOpen' | 'endAlone' | 'labelTwice' | 'refNothing' | 'citeNothing' | 'fileMissing' | 'pictureMissing' | 'chktex'
+export type LatexHint = { rule: LatexRule; line: number; from: number; to: number; name: string; more: string }
+/** The hints on the open LaTeX file; `chktex` says whether ChkTeX's remarks are among them ('ran'), are switched off ('off'), or ChkTeX is not installed ('none'). */
+export type LatexHints = { hints: LatexHint[]; chktex: 'ran' | 'off' | 'none' }
 /** What there is to build a LaTeX document's PDF with: the engines found, the one the document asks for, and where the PDF goes. */
 export type BuildSetup = { tools: { engines: string[]; hasLatexmk: boolean }; engine: string | null; pdf: string; document: LatexView }
 /** What a build made: the PDF beside the main file, and what LaTeX could not resolve. `log` is LaTeX's own record. */
@@ -298,7 +303,7 @@ export type AskResult = { id: string; answer: string; isAiText: boolean; refused
 export type Settings = { backend: string; model: string; baseUrl: string; maxTokens: number }
 /** Whether a model kept to the assist-only rules in the behaviour suite. */
 export type ModelStatus = 'tested' | 'failed' | 'untested'
-export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
+export type SettingsView = Settings & { /** The general AI settings; the fields above are what holds for the open document, which can have its own. */ general: Settings; isAiOwn: boolean; hasKey: boolean; isReady: boolean; modelStatus: ModelStatus; isFirstRun: boolean; openAtStart: string | null; preferences: Preferences; version: string; settingsFolder: string; system: string; feedbackByMail: boolean; contact: string; repository: string; asking: { isDue: boolean; withStar: boolean }; showTour: boolean; /** The author was not yet told that no working LaTeX is here. */ askAboutLatex: boolean; usage: { isAvailable: boolean; isAsked: boolean; installation: string | null }; /** The terms of use: whether the author has to agree before anything else, and whether they agreed to an earlier version. */ terms: { isDue: boolean; isChange: boolean; version: string }; /** This version can ask whether a newer one exists. */ canCheckForUpdate: boolean; notices: StoredNotice[] }
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
 /** Where the disclosure goes: beside the document (or the project's file), named after it. */
@@ -340,10 +345,18 @@ export interface ProjectOverview {
   files: ProjectFileRow[]
 }
 
+/** What the dialog "New" begins: a single document, or a project in a folder of its own. */
+export type NewKind = 'markdown' | 'latex' | 'markdownProject' | 'latexProject'
+/** What the dialog "New" asked. Everything but the kind may be empty. */
+export type NewWork = { kind: NewKind; title: string; author: string[]; /** For a LaTeX project. */ documentClass: 'article' | 'report' | 'book'; /** For a project: its chapters by name. */ chapters: string[]; /** For LaTeX: how it cites. */ bibliography: 'none' | 'bibtex' | 'biblatex'; /** The language the author writes in. */ language: 'en' | 'de' }
+
 const markdown = () => [{ name: m.dialogs.fileMarkdown, extensions: ['md', 'markdown'] }]
 const latex = () => [{ name: m.dialogs.fileLatex, extensions: ['tex'] }]
 /** Every file the editor opens as a document, as one kind: a dialog for opening shows them together. */
 const documents = () => [{ name: m.dialogs.fileDocuments, extensions: ['md', 'markdown', 'tex'] }]
+
+/** What a look for LaTeX on this computer found: the engines, the folder of the first, and whether it started. */
+export type LatexHere = { engines: string[]; folder: string; works: boolean; /** what happened where it did not start */ why: string; hasChktex: boolean }
 
 /** The pages the editor can show in the browser; the addresses here are for reading, the app has its own. */
 export const GUIDES = {
@@ -365,6 +378,23 @@ export const GUIDES = {
     },
     address: 'zotero.org/styles',
   },
+  latex: {
+    get name(): string {
+      return m.formatbar.guides.latex
+    },
+    address: 'learnlatex.org',
+  },
+  latexFirst: {
+    get name(): string {
+      return m.formatbar.guides.latexFirst
+    },
+    address: 'overleaf.com/learn',
+  },
+  // where a LaTeX is fetched from; the names are their makers'
+  mactex: { name: 'MacTeX', address: 'tug.org/mactex' },
+  miktex: { name: 'MiKTeX', address: 'miktex.org/download' },
+  texlive: { name: 'TeX Live', address: 'tug.org/texlive' },
+  tectonic: { name: 'Tectonic', address: 'tectonic-typesetting.github.io' },
 }
 export type Guide = keyof typeof GUIDES
 /** The pages of the user guide (the repository's wiki) an explanation can lead to; the app has the same list and the address. */
@@ -434,7 +464,16 @@ export const api = {
   setProjectTitlePage: (titlePage: TitlePage) => invoke<void>('set_project_title_page', { titlePage }),
   /** Whether the AI may read the project's other files when it is asked in one of them. */
   setProjectAiReadsFiles: (may: boolean) => invoke<void>('set_project_ai_reads_files', { may }),
-  /** Asks where a new document goes. A name that ends in `.tex` makes a LaTeX document. */
+  /** Asks where what the dialog "New" begins is to go: a file of its kind, or for a project the folder it gets. Null when they cancel. */
+  pickNew: (kind: NewKind, folder: string, name: string) => {
+    const defaultPath = (ending: string) => (folder === '' ? `${name}${ending}` : `${folder}${folder.includes('\\') ? '\\' : '/'}${name}${ending}`)
+    if (kind === 'markdown') return save({ filters: markdown(), defaultPath: defaultPath('.md') })
+    if (kind === 'latex') return save({ filters: latex(), defaultPath: defaultPath('.tex') })
+    return save({ title: m.dialogs.newProjectFolder, defaultPath: defaultPath('') })
+  },
+  /** Makes what was asked for at `path` and opens it: the new file, a LaTeX project's main file, a markdown project's first chapter. */
+  beginWork: (path: string, work: NewWork) => invoke<Opened>('begin_work', { path, work }),
+  /** Asks where a new file of a project goes. A name that ends in `.tex` makes a LaTeX document. */
   pickNewDocument: (folder = '') => save({ filters: [...markdown(), ...latex()], defaultPath: folder === '' ? 'untitled.md' : `${folder}${folder.includes('\\') ? '\\' : '/'}untitled.md` }),
   /** Asks before unsaved changes are left behind. */
   confirmLeave: () => confirm(m.dialogs.leaveQuestion, { title: m.dialogs.leaveTitle, kind: 'warning' }),
@@ -452,7 +491,6 @@ export const api = {
     return chosen === buttons.yes || chosen === 'Yes' ? 'save' : chosen === buttons.no || chosen === 'No' ? 'discard' : 'stay'
   },
   openDocument: (path: string) => invoke<Opened>('open_document', { path }),
-  newDocument: (path: string) => invoke<Opened>('new_document', { path }),
   /** The author says this document is the renamed one that log was kept for. */
   /** Opens a report as a new issue in the browser or a new mail, filled in; the author sends it. Where it goes is fixed in the app. */
   sendFeedback: (way: 'issue' | 'mail', title: string, text: string) => invoke<void>('send_feedback', { way, title, text }),
@@ -637,8 +675,16 @@ export const api = {
   exportDocument: (format: FileFormat, target: string, documentText: string, pdf: PdfChoice) => invoke<DocumentExport>('export_document', { format, target, documentText, pdf }),
   /** A LaTeX document as a whole, with the text as it is in the window; null for markdown. */
   latexView: (documentText: string) => invoke<LatexView | null>('latex_view', { documentText }),
+  /** The hints on the open LaTeX file; null for a markdown document. */
+  latexHints: (documentText: string) => invoke<LatexHints | null>('latex_hints', { documentText }),
   /** What there is to build the open LaTeX document's PDF with. */
   buildSetup: (documentText: string) => invoke<BuildSetup>('build_setup', { documentText }),
+  /** What LaTeX is on this computer and whether it starts. */
+  latexHere: () => invoke<LatexHere>('latex_here'),
+  /** What LaTeX is in a folder the author chose; refused when there is none. */
+  latexIn: (folder: string) => invoke<LatexHere>('latex_in', { folder }),
+  /** The dialog about a missing LaTeX was seen: it does not open by itself again. */
+  latexAsked: () => invoke<void>('latex_asked'),
   /** Builds the PDF with the LaTeX on this computer, from the saved files. `engine` is the author's choice; null for the one the document asks for. */
   buildPdf: (documentText: string, engine: string | null) => invoke<Built>('build_pdf', { documentText, engine }),
   /** Stops the build that is running. */

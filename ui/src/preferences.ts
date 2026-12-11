@@ -22,6 +22,8 @@ export type Preferences = {
   spellcheck: boolean
   /** The export check names lines of a paragraph that the export runs together; off for an author who breaks lines on purpose. */
   checkLineBreaks: boolean
+  /** Among the hints on a LaTeX text are ChkTeX's remarks, where it is installed. */
+  latexChktex: boolean
   /** The styled view runs the lines of a paragraph together, as the export does; off keeps the author's own breaks. */
   joinLines: boolean
   /** Distraction-free: explanations and hints around the controls are hidden. */
@@ -35,6 +37,8 @@ export type Preferences = {
   keptStates: number
   documentsFolder: string
   exportFolder: string
+  /** The folder the author's LaTeX is in, where the editor does not find it by itself; '' to look where the installers put it. */
+  latexFolder: string
   reopenLast: boolean
   /** The editor's own words: as the computer is set, or one of the languages it has. */
   interfaceLanguage: 'system' | LanguageId
@@ -83,6 +87,7 @@ export const STANDARD: Preferences = {
   uiSize: 'standard',
   spellcheck: true,
   checkLineBreaks: true,
+  latexChktex: true,
   joinLines: false,
   calm: false,
   // the four a first document needs are in the row; the others the author adds in the settings
@@ -92,6 +97,7 @@ export const STANDARD: Preferences = {
   keptStates: 10,
   documentsFolder: '',
   exportFolder: '',
+  latexFolder: '',
   reopenLast: false,
   interfaceLanguage: 'system',
   writingLanguage: 'document',

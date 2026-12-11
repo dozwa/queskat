@@ -6,10 +6,11 @@ import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeView } from './diagnostics'
 import { Confirmed, Popover } from './parts'
-import { BuildDialog, DisclosureDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
+import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
+import type { LatexHints } from './api'
 import { FormatBar, MarkdownHelp } from './formatbar'
 import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
@@ -102,7 +103,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'disclosure' | 'export' | 'build' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -140,6 +141,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
   /** The places the export will read differently from the view, and what opens their list from the export dialog. */
   const [differs, setDiffers] = useState<Finding[]>([])
   const [differsOpened, setDiffersOpened] = useState(0)
+  /** The hints on the open LaTeX file, as the app last found them. */
+  const [latexHints, setLatexHints] = useState<LatexHints | null>(null)
+  const hinting = useRef<number | undefined>(undefined)
+  /** The document the hints shown are of. */
+  const hintsOf = useRef<string | undefined>(undefined)
   /** The preferences as the settings dialog has them while it is open, to show at once. */
   const [preview, setPreview] = useState<Preferences | null>(null)
   const preferences = settings?.preferences ?? STANDARD
@@ -453,6 +459,36 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [figures, setFigures] = useState<Figures | null>(null)
   const autosaving = useRef<number | undefined>(undefined)
 
+  /** Asks for the hints on the LaTeX text as it is now, and marks them; an answer to a text that has changed meanwhile is dropped. */
+  const lookForHints = useCallback(() => {
+    const asked = editor.current?.getText() ?? ''
+    void api.latexHints(asked).then(
+      found => {
+        if ((editor.current?.getText() ?? '') !== asked) return
+        setLatexHints(found)
+        editor.current?.markHints(found?.hints ?? [])
+      },
+      () => {},
+    )
+  }, [api])
+  /** The same once the author has paused: the look reads the document's other files and may run ChkTeX. */
+  const hintLater = useRef(() => {})
+  hintLater.current = () => {
+    window.clearTimeout(hinting.current)
+    if (doc?.format === 'latex') hinting.current = window.setTimeout(lookForHints, 900)
+  }
+  /** The dialog about a missing LaTeX opened by itself in this window already. */
+  const latexAsked = useRef(false)
+  /** No working LaTeX was found for a LaTeX document just opened: the dialog about it opens once no other dialog is in the way (the one that made the document, the question about a repository). */
+  const [latexDue, setLatexDue] = useState(false)
+  useEffect(() => {
+    if (!latexDue || dialog !== null) return
+    setLatexDue(false)
+    setLatexFromBuild(false)
+    setDialog('latex')
+  }, [latexDue, dialog])
+  /** The dialog about LaTeX was opened from the build's dialog, and leads back to it. */
+  const [latexFromBuild, setLatexFromBuild] = useState(false)
   const show = useCallback(
     async (opened: Opened) => {
       setDoc(opened)
@@ -475,7 +511,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setParty(await api.party())
       setProject(await api.project())
       // a document can have an AI of its own: what holds now is asked for again
-      setSettings(await api.getSettings())
+      const settingsNow = await api.getSettings()
+      setSettings(settingsNow)
+      // the first LaTeX document looks for LaTeX: who has none learns it now, not at the first build
+      if (opened.format === 'latex' && settingsNow.askAboutLatex && !latexAsked.current) {
+        void api.latexHere().then(
+          here => {
+            if (here.engines.length > 0 && here.works) return
+            latexAsked.current = true
+            setLatexDue(true)
+          },
+          () => {},
+        )
+      }
       setWatching(await api.liveView())
       setScope(await api.scope(opened.text))
       setSources(await api.sources(opened.text))
@@ -501,6 +549,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         setDirty(true)
         window.clearTimeout(counting.current)
         counting.current = window.setTimeout(() => void refreshRef.current(), 600)
+        hintLater.current()
         // saving by itself, if the author wants that: once they have paused
         window.clearTimeout(autosaving.current)
         const pause = preferencesRef.current.autosaveSeconds
@@ -532,6 +581,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setDirty(false)
     editor.current.focus()
   }, [doc, makeEditor])
+
+  // a LaTeX document is looked at when it is opened, and again when ChkTeX is switched on or off
+  useEffect(() => {
+    window.clearTimeout(hinting.current)
+    // another document's hints go at once; the same document keeps its own until the new look has answered
+    if (hintsOf.current !== doc?.path || doc?.format !== 'latex') {
+      setLatexHints(null)
+      editor.current?.markHints([])
+    }
+    hintsOf.current = doc?.path
+    if (doc?.format === 'latex') lookForHints()
+    // a look that was waiting for a pause does not outlive the document or the window
+    return () => window.clearTimeout(hinting.current)
+  }, [doc?.path, doc?.format, preferences.latexChktex, lookForHints])
 
   useEffect(() => {
     editor.current?.setView({ lineNumbers: look.lineNumbers, source: look.source, spellcheck: (preview ?? preferences).spellcheck, language: writing, exportMarks: look.exportMarks, checkLineBreaks: (preview ?? preferences).checkLineBreaks, joinLines: (preview ?? preferences).joinLines })
@@ -608,14 +671,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  // something new is begun in a dialog of its own (#87); what the window holds unsaved is asked about first
   const create = async () => {
-    if (!(await leaveIsFine())) return
-    try {
-      const path = await api.pickNewDocument(preferences.documentsFolder)
-      if (path !== null) await show(await api.newDocument(path))
-    } catch (e) {
-      fail(e)
-    }
+    if (await leaveIsFine()) setDialog('new')
   }
 
   const ask = async (text: string, replyTo: string | null, persona: string | null, command?: string, form?: FormChoice, part?: Part, readsProject?: boolean) => {
@@ -979,6 +1037,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     <TermsDialog api={api} isChange={settings.terms.isChange} onAgreed={termsAgreed} />
   ) : settings !== null && (
     <>
+      {dialog === 'new' && <NewDialog api={api} folder={preferences.documentsFolder} writing={preferences.writingLanguage !== 'document' ? preferences.writingLanguage : shownLanguage} onOpened={async opened => (await show(opened), setDialog(null))} onClose={() => setDialog(null)} />}
       {(dialog === 'feedback' || dialog === 'bug') && <FeedbackDialog api={api} settings={settings} kind={dialog === 'bug' ? 'bug' : 'idea'} getText={doc === null ? undefined : () => editor.current?.getText() ?? ''} onClose={() => setDialog(null)} />}
       {tourStep !== null && dialog === null && <Tour step={tourStep} hasDocument={doc !== null} isReady={settings.isReady} onStep={toStep} onSettings={() => setDialog('settings')} onEnd={endTour} />}
       {isUsageDue && <UsageDialog api={api} onAnswered={saved => (setSettings({ ...settings, preferences: saved ?? settings.preferences, usage: { ...settings.usage, isAsked: true } }), void api.getSettings().then(now => setSettings({ ...now, usage: { ...now.usage, isAsked: true } }), () => {}))} />}
@@ -1021,7 +1080,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <p className="promise">{m.app.welcomePromise}</p>
         <div className="row">
           <button className="primary" data-tour="open" onClick={open}>{m.app.openFile}</button>
-          <button data-tour="open" onClick={create}>{m.app.newDocument}</button>
+          <button data-tour="open" onClick={create}>{m.app.new}</button>
         </div>
         {settings !== null && !settings.isReady && (
           <p className="muted">{m.app.notSetUp(<button className="link" onClick={() => setDialog('settings')}>{m.app.setItUp}</button>)}</p>
@@ -1289,6 +1348,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           {/* a LaTeX document is its source, and has no export of the editor's to give hints for */}
           {!isLatex && <button aria-pressed={look.source} onClick={() => turn('source')} title={m.app.sourceTitle}>{m.app.source}</button>}
           {!isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.exportMarksTitle}>{m.app.exportMarks}</button>}
+          {isLatex && <button aria-pressed={look.exportMarks} onClick={() => turn('exportMarks')} title={m.app.latexMarksTitle}>{m.app.latexMarks}</button>}
           <button data-tour="around" aria-pressed={preferences.calm} onClick={() => void setCalm(!preferences.calm)} title={m.app.calmTitle}>{m.app.calm}</button>
         </span>
         {doc !== null && differs.length > 0 && (
@@ -1300,6 +1360,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
                   <button className="link" onClick={() => editor.current?.jumpToLine(finding.line)}>{m.app.exportDiffersLine(finding.line)}</button>
                   <span>{m.app.exportDiffersRule[finding.rule](finding.count ?? 0)}</span>
                   {finding.fix !== undefined && <button onClick={() => editor.current?.mend(finding)}>{m.app.exportDiffersMend(finding.fix.length)}</button>}
+                </li>
+              ))}
+            </ul>
+          </Popover>
+        )}
+        {doc !== null && isLatex && latexHints !== null && latexHints.hints.length > 0 && (
+          <Popover className="differs" label={m.app.latexHintsLabel} title={m.app.latexHintsTitle} opener={m.app.latexHints(latexHints.hints.length)}>
+            <p className="muted">{m.app.latexHintsIntro}{latexHints.hints.some(hint => hint.rule === 'chktex') && <> {m.app.latexHintsChktex}</>}</p>
+            <ul>
+              {latexHints.hints.map((hint, n) => (
+                <li key={`${hint.rule}-${hint.from}-${n}`}>
+                  <button className="link" onClick={() => editor.current?.jumpToLine(hint.line)}>{m.app.exportDiffersLine(hint.line)}</button>
+                  <span>{m.app.latexHintRule[hint.rule](hint.name, hint.more)}</span>
                 </li>
               ))}
             </ul>
@@ -1327,8 +1400,20 @@ export function App({ api, makeEditor = createEditor }: Props) {
           onClose={() => (setDialog(null), void lookAtGit())}
         />
       )}
-      {dialog === 'markdown' && <MarkdownHelp onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
-      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onClose={() => setDialog(null)} />}
+      {dialog === 'markdown' && <MarkdownHelp writing={doc?.format} onOpen={which => void api.openGuide(which).catch(fail)} onClose={() => setDialog(null)} />}
+      {dialog === 'build' && <BuildDialog api={api} getText={() => editor.current?.getText() ?? ''} onSave={save} onLatex={() => (setLatexFromBuild(true), setDialog('latex'))} onClose={() => setDialog(null)} />}
+      {dialog === 'latex' && settings !== null && (
+        <LatexDialog
+          api={api}
+          system={settings.system}
+          folder={preferences.latexFolder}
+          onFolder={async latexFolder => {
+            await api.setPreferences({ ...preferences, latexFolder })
+            setSettings(await api.getSettings())
+          }}
+          onClose={() => setDialog(latexFromBuild ? 'build' : null)}
+        />
+      )}
       {dialog === 'export' && <ExportDialog api={api} getText={() => editor.current?.getText() ?? ''} differs={look.exportMarks ? differs.length : 0} onShowDiffers={() => (setDialog(null), setDiffersOpened(n => n + 1))} onClose={() => setDialog(null)} />}
       {dialog === 'disclosure' && <DisclosureDialog api={api} nothing={nothingToDisclose ? m.app.nothingToDisclose : ''} language={here.disclosureLanguage !== 'document' ? here.disclosureLanguage : writing} open={open_} hasOutside={log.external.some(stated => stated.attachments.length > 0)} project={files === null ? null : { name: files.name, files: files.files.length }} onClose={() => setDialog(null)} />}
     </div>

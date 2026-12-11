@@ -4,7 +4,7 @@ import type { Finding } from './exportcheck'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
+import type { LatexHint, NewWork, Part, TitlePage, LatexView, GitConflict, GitState, Synced, Writing, CheckedRef, ExternalUse, ProjectView, AiTextRow, Api, AskEvent, Expert, LiveHint, LiveOutcome, ScopeProgress, LogView, Settings, SettingsView, ThreadMessage, TurnRow, Use, BibFile, Orphan, KeptLayout, PdfChoice, SourcesView, StoredNotice, PicturesToMove, UpdateFound, UpdateProgress, ExportOptions, FormChoice, Report, ReportPoint } from './api'
 import { App, shownVersion } from './App'
 import { layoutInFrontMatter } from './dialogs'
 import type { Editor, EditorHandlers, Format, View } from './editor'
@@ -12,7 +12,7 @@ import { type Preferences, STANDARD } from './preferences'
 import { linkLines } from './text'
 
 /** What the stand-in editor was told, for the tests to read. */
-type Seen = { /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; /** The packages the editor was asked to load. */ packages: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
+type Seen = { /** The hints on a LaTeX text the window had marked last. */ readonly hints: { from: number; to: number }[];  /** What the editor was last told the document is written in. */ writing?: Writing; jumps: number[]; formats: Format[]; pictures: string[]; /** The packages the editor was asked to load. */ packages: string[]; finds: number[]; view: View | null; cursors: [number, number][]; /** Where the mark of a drop was shown, null where it was taken away. */ drops: ({ x: number; y: number } | null)[]; /** What the real editor says when the selection changes. */ select(from: number, to: number): void; /** What the real editor says when a picture is pasted or dropped. */ picture(file: File): void; /** What the real editor says it found that the export reads differently, and what it was asked to mend. */ check(found: Finding[]): void; mends: Finding[] }
 
 /** A LaTeX document as the stand-in opens it. */
 const LATEX = '\\documentclass{article}\n\\begin{document}\n\\section{Method}\nWe recruited 48 subjects.\n\\end{document}\n'
@@ -32,7 +32,9 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const jumps: number[] = []
   const formats: Format[] = []
   const pictures: string[] = []
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  // kept by this editor itself: a late answer to an earlier test's window must not write into the editor of the test that runs now
+  const own: { hints: { from: number; to: number }[] } = { hints: [] }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -74,7 +76,7 @@ function reportOf(points: ReportPoint[]): Report {
   return { verdict: 'The argument holds, the evidence does not.', points, rest: '', counts: { problems: points.filter(point => point.kind === 'problem').length, observations: points.filter(point => point.kind === 'observation').length, adopted: count('adopted'), adapted: count('adapted'), rejected: count('rejected'), open: count('') } }
 }
 
-function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** The hints on the LaTeX file the stand-in finds; ChkTeX's only while they are switched on. */ latexHints?: LatexHint[]; /** Why the LaTeX found there does not start. */ latexBroken?: string; /** The folder in which a LaTeX the editor did not find is. */ latexIsIn?: string; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -85,7 +87,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[] } = { points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[]; /** Each look for LaTeX ('looked') and that the dialog about it was seen ('asked'). */ latex: string[] } = { latex: [], points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -139,7 +141,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
     chars: { withSpaces: 12345, withoutSpaces: 10321 },
     savedStates: states.length,
   })
-  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/queskat', asking: { isDue: false, withStar: true }, showTour: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/queskat', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
+  let settings: SettingsView = { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0, general: { backend: 'anthropic', model: 'claude-opus-5-5', baseUrl: '', maxTokens: 0 }, isAiOwn: false, preferences: { ...STANDARD }, version: '0.1.0', system: 'macos aarch64', feedbackByMail: true, contact: 'me@example.org', repository: 'https://github.com/dozwa/queskat', asking: { isDue: false, withStar: true }, showTour: false, askAboutLatex: false, usage: { isAvailable: false, isAsked: false, installation: null }, terms: { isDue: false, isChange: false, version: '2026-11-28' }, canCheckForUpdate: options.update !== undefined, notices: [], settingsFolder: '/home/me/.config/queskat', hasKey: options.isReady ?? true, isReady: options.isReady ?? true, modelStatus: 'tested', isFirstRun: false, openAtStart: '/work/thesis.md', ...options.settings }
   const api: Api = {
     sendFeedback: async (way, title, text) => void calls.feedback.push([way, title, text]),
     termsText: async language => (language === 'de' ? '# Nutzungsbedingungen\n\nDer Anbieter haftet nicht.' : '# Terms of use\n\nThe provider is not liable.'),
@@ -345,7 +347,13 @@ function standIn(options: { /** The points an expert's first answer is a report 
       calls.moved.push(pictures === undefined ? [target, text] : [target, text, pictures])
       return { path: target, name: 'chapter-1.md', text, format: 'markdown', language: 'en', orphans: [], notices: [] }
     },
-    newDocument: async path => ({ path, name: 'new.md', text: '', format: 'markdown', language: 'en', orphans: [], notices: [] }),
+    // the system's dialog proposes the name it was given; "nowhere" stands for an author who cancels it
+    pickNew: async (kind, folder, name) => (calls.picked.push(`new ${kind} in ${folder} as ${name}`), name === 'nowhere' ? null : `/work/${name}`),
+    beginWork: async (path, work) => {
+      if (path.endsWith('taken')) throw `${path} is there already and holds files.`
+      calls.begun.push([path, work])
+      return { path: `${path}/main.tex`, name: 'main.tex', text: '', format: work.kind.startsWith('latex') ? 'latex' : 'markdown', language: 'en', orphans: [], notices: [] }
+    },
     saveDocument: async text => {
       // a file someone else wrote is not written over
       if (disk.theirs !== null) return { found: [], changedOutside: true }
@@ -442,6 +450,21 @@ function standIn(options: { /** The points an expert's first answer is a report 
       return { path: `/tmp/queskat-preview/thesis.${format}`, cited: 2, fromZotero: 0, missing: [], warnings: [], missingFonts: [] }
     },
     latexView: async documentText => (openPath.endsWith('.tex') ? { ...latexWhole(), needsGraphicx: options.latex?.needsGraphicx ?? !documentText.includes('graphicx') } : null),
+    latexHints: async () => {
+      if (!openPath.endsWith('.tex')) return null
+      const withChktex = settings.preferences.latexChktex
+      return { hints: (options.latexHints ?? []).filter(hint => withChktex || hint.rule !== 'chktex'), chktex: withChktex ? 'ran' : 'off' }
+    },
+    latexHere: async () => {
+      calls.latex.push('looked')
+      const engines = settings.preferences.latexFolder !== '' ? ['pdflatex'] : (options.latexEngines ?? ['pdflatex', 'xelatex'])
+      return { engines, folder: engines.length === 0 ? '' : settings.preferences.latexFolder || '/Library/TeX/texbin', works: options.latexBroken === undefined, why: options.latexBroken ?? '', hasChktex: false }
+    },
+    latexIn: async folder => {
+      if (folder !== options.latexIsIn) throw { name: 'latex.none-in-folder', values: { folder }, english: `No LaTeX was found in ${folder}. Choose the folder that holds pdflatex.` }
+      return { engines: ['pdflatex'], folder, works: true, why: '', hasChktex: false }
+    },
+    latexAsked: async () => void calls.latex.push('asked'),
     buildSetup: async () => ({ tools: { engines: options.latexEngines ?? ['pdflatex', 'xelatex'], hasLatexmk: true }, engine: (options.latexEngines ?? ['pdflatex'])[0] ?? null, pdf: '/work/paper.pdf', document: latexWhole() }),
     buildPdf: async (documentText, engine) => {
       calls.built.push([documentText, engine])
@@ -3621,14 +3644,26 @@ test('a LaTeX document is shown as LaTeX: the buttons write LaTeX, a source cite
   // the editor is told what it shows
   await waitFor(() => expect(lastEditor.writing).toBe('latex'))
 
-  // the buttons are LaTeX's: fewer, and each says what it writes
+  // the buttons are LaTeX's: all but the link, which needs a package, and each says what it writes
   const bar = within(screen.getByRole('toolbar', { name: 'LaTeX' }))
-  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Section', 'Subsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Picture', 'Citation', 'Footnote', 'Comment out'])
+  expect(bar.getAllByRole('button').map(button => button.getAttribute('aria-label')).filter(name => name !== null)).toEqual(['Section', 'Subsection', 'Subsubsection', 'Bold', 'Emphasis', 'List', 'Numbered list', 'Quotation', 'Picture', 'Table', 'Citation', 'Footnote', 'Comment out'])
   expect(bar.getByRole('button', { name: 'Emphasis' }).getAttribute('title')).toContain('\\emph{emphasised}')
   expect(bar.getByRole('button', { name: 'Picture' }).getAttribute('title')).toContain('It needs the graphicx package')
   expect(screen.queryByRole('button', { name: 'How markdown works' })).toBeNull()
   await user.click(bar.getByRole('button', { name: 'Section' }))
-  expect(lastEditor.formats).toEqual(['heading'])
+  expect(lastEditor.formats).toEqual(['title'])
+
+  // and the help is LaTeX's, with its own guides
+  const opened: string[] = []
+  api.openGuide = async which => void opened.push(which)
+  await user.click(bar.getByRole('button', { name: 'How LaTeX works' }))
+  const help = screen.getByRole('dialog', { name: 'How LaTeX works' })
+  for (const typed of ['\\documentclass{article}', '\\subsection{Heading}', '\\cite{smith2020}', '\\label{sec:method}', '$a^2 + b^2 = c^2$']) expect(help.textContent).toContain(typed)
+  expect(help.textContent).not.toContain('## Heading')
+  await user.click(within(help).getByRole('button', { name: 'LaTeX step by step, with examples to try' }))
+  expect(opened).toEqual(['latex'])
+  await user.click(within(help).getByRole('button', { name: 'Close' }))
+  expect(screen.queryByRole('dialog', { name: 'How LaTeX works' })).toBeNull()
 
   // the source view and the export's hints are markdown's, and so is the export: LaTeX builds its own PDF
   expect(screen.queryByRole('button', { name: 'Source' })).toBeNull()
@@ -3704,6 +3739,115 @@ test('a build that fails says what LaTeX said, a running one can be stopped, and
   const none = within(await screen.findByRole('dialog', { name: 'Build PDF' }))
   expect(await none.findByText(/No LaTeX was found on this computer\..*The editor does not bring a LaTeX along\./)).toBeTruthy()
   expect((none.getByRole('button', { name: 'Build' }) as HTMLButtonElement).disabled).toBe(true)
+})
+
+test('the first LaTeX document on a computer without LaTeX says so at once, leads to one, and takes the folder of one that was not found', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { openAtStart: '/work/paper.tex', askAboutLatex: true }, latexEngines: [], latexIsIn: '/work/exports' })
+  const opened: string[] = []
+  api.openGuide = async which => void opened.push(which)
+  let picked = '/somewhere/else'
+  api.pickFolder = async () => picked
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  const dialog = within(await screen.findByRole('dialog', { name: 'LaTeX on this computer' }))
+  expect(await dialog.findByText(/No LaTeX was found on this computer\. You can write without it/)).toBeTruthy()
+  // seen once: it does not open by itself again
+  expect(calls.latex).toContain('asked')
+  // the one that is usual on this system, by its page; the others one step away
+  await user.click(dialog.getByRole('button', { name: 'MacTeX' }))
+  expect(opened).toEqual(['mactex'])
+  expect(dialog.queryByRole('button', { name: 'Tectonic' })).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'More' }))
+  await user.click(dialog.getByRole('button', { name: 'Tectonic' }))
+  expect(opened).toEqual(['mactex', 'tectonic'])
+
+  // a folder without a LaTeX is refused at the field and not kept
+  await user.click(dialog.getByRole('button', { name: 'Choose folder…' }))
+  expect((await dialog.findByText(/No LaTeX was found in \/somewhere\/else/)).getAttribute('role')).toBe('alert')
+  expect(calls.preferences).toEqual([])
+  // one with a LaTeX is kept at once, and looked in
+  picked = '/work/exports'
+  await user.click(dialog.getByRole('button', { name: 'Choose folder…' }))
+  expect(await dialog.findByText('Found and started: pdfLaTeX, in /work/exports.')).toBeTruthy()
+  expect(calls.preferences.at(-1)).toMatchObject({ latexFolder: '/work/exports' })
+  expect(dialog.queryByText(/No LaTeX was found/)).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'Done' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a LaTeX document begun with "New" on a computer without LaTeX says so once the dialog that made it has closed', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { askAboutLatex: true }, latexEngines: [] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  // a markdown document asks nothing about LaTeX
+  expect(calls.latex).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX document' }))
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  const said = within(await screen.findByRole('dialog', { name: 'LaTeX on this computer' }))
+  expect(await said.findByText(/No LaTeX was found on this computer\./)).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: 'New' })).toBeNull()
+})
+
+test('a LaTeX that is found and does not start is said with its reason; one that works opens no dialog, and the build leads to it', async () => {
+  const user = userEvent.setup()
+  const broken = standIn({ settings: { openAtStart: '/work/paper.tex', askAboutLatex: true }, latexBroken: 'kpathsea: cannot find texmf.cnf' })
+  const first = render(<App api={broken.api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  const said = within(await screen.findByRole('dialog', { name: 'LaTeX on this computer' }))
+  expect((await said.findByRole('alert')).textContent).toBe('pdfLaTeX is in /Library/TeX/texbin but could not be started: kpathsea: cannot find texmf.cnf. Repair or reinstall that LaTeX, or choose the folder of another one.')
+  first.unmount()
+
+  const fine = standIn({ settings: { openAtStart: '/work/paper.tex', askAboutLatex: true } })
+  render(<App api={fine.api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  await waitFor(() => expect(fine.calls.latex).toEqual(['looked']))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // from the build's dialog, and back to it
+  await user.click(screen.getByRole('button', { name: 'Build PDF…' }))
+  await user.click(await within(await screen.findByRole('dialog', { name: 'Build PDF' })).findByRole('button', { name: 'LaTeX on this computer…' }))
+  const here = within(await screen.findByRole('dialog', { name: 'LaTeX on this computer' }))
+  expect(await here.findByText('Found and started: pdfLaTeX, XeLaTeX, in /Library/TeX/texbin.')).toBeTruthy()
+  await user.click(here.getByRole('button', { name: 'Done' }))
+  expect(await screen.findByRole('dialog', { name: 'Build PDF' })).toBeTruthy()
+})
+
+test('a LaTeX document has its hints in the status bar and marked in the text, and ChkTeX\'s go when they are switched off', async () => {
+  const user = userEvent.setup()
+  const hints: LatexHint[] = [
+    { rule: 'beginOpen', line: 3, from: 40, to: 55, name: 'itemize', more: '' },
+    { rule: 'labelTwice', line: 5, from: 70, to: 75, name: 'sec:a', more: 'chapters/two.tex' },
+    { rule: 'chktex', line: 9, from: 90, to: 93, name: '11', more: 'You should use \\ldots to achieve an ellipsis.' },
+  ]
+  const { api } = standIn({ settings: { openAtStart: '/work/paper.tex' }, latexHints: hints })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened('paper.tex')
+  const opener = await screen.findByRole('button', { name: '3 hints on the LaTeX' })
+  // the same places are underlined in the text
+  await waitFor(() => expect(lastEditor.hints).toEqual(hints))
+  await user.click(opener)
+  const panel = within(screen.getByRole('group', { name: 'Hints on the LaTeX' }))
+  expect(panel.getByText('\\begin{itemize} has no \\end{itemize}.')).toBeTruthy()
+  expect(panel.getByText('The label sec:a is also given in chapters/two.tex.')).toBeTruthy()
+  expect(panel.getByText('ChkTeX 11: You should use \\ldots to achieve an ellipsis.')).toBeTruthy()
+  expect(panel.getByText(/Those named ChkTeX come from the checker of your LaTeX and are in English/)).toBeTruthy()
+  await user.click(panel.getByRole('button', { name: 'Line 5' }))
+  expect(lastEditor.jumps).toEqual([5])
+  // the underlines are switched like the export's hints in a markdown document, under LaTeX's name
+  await user.click(screen.getByRole('button', { name: 'LaTeX hints' }))
+  expect(lastEditor.view?.exportMarks).toBe(false)
+
+  // without ChkTeX the editor's own two remain
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  await user.click(settings.getByRole('tab', { name: 'Text and look' }))
+  await user.click(settings.getByRole('checkbox', { name: 'Show ChkTeX’s remarks among the hints on a LaTeX text' }))
+  await user.click(settings.getByRole('button', { name: 'Save' }))
+  expect(await screen.findByRole('button', { name: '2 hints on the LaTeX' })).toBeTruthy()
+  await waitFor(() => expect(lastEditor.hints).toEqual(hints.slice(0, 2)))
 })
 
 test('a picture is placed in a LaTeX document, and where the document does not load graphicx the author is told and can have it added', async () => {
@@ -4063,4 +4207,66 @@ test('an expert is asked to review a part from the Experts tab: the Ask tab open
   await waitFor(() => expect(calls.asked).toHaveLength(1))
   expect(calls.asked[0]!.persona).not.toBeNull()
   expect(calls.asked[0]).toMatchObject({ part: { ranges: [[1, 1]], sections: [], alone: false } })
+})
+
+test('"New" asks what to begin, and a LaTeX project is made with its chapters where the author says', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+
+  // a single markdown document asks for a title and names, and for nothing of LaTeX or of a project
+  expect((dialog.getByRole('radio', { name: 'Markdown document' }) as HTMLInputElement).checked).toBe(true)
+  dialog.getByText('One .md file. Title and authors are written at its head.')
+  for (const field of ['Kind of document', 'Chapters', 'Sources']) expect(dialog.queryByLabelText(field)).toBeNull()
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX document' }))
+  expect(dialog.queryByLabelText('Chapters')).toBeNull()
+  await user.selectOptions(dialog.getByLabelText('Sources'), 'biblatex with Biber')
+  dialog.getByText('A file references.bib is made beside it. Biber must be installed with your LaTeX.')
+  await user.click(dialog.getByRole('radio', { name: 'Markdown project' }))
+  expect(dialog.queryByLabelText('Sources')).toBeNull()
+  dialog.getByLabelText(/^Chapters/)
+
+  await user.click(dialog.getByRole('radio', { name: 'LaTeX project' }))
+  dialog.getByText('A folder of its own with main.tex, which takes in one .tex file per chapter from "chapters".')
+  await user.type(dialog.getByLabelText('Title'), 'My: Thesis')
+  await user.type(dialog.getByLabelText(/^Authors/), 'Ada{Enter}{Enter}Max ')
+  await user.selectOptions(dialog.getByLabelText('Kind of document'), 'Book (chapters)')
+  await user.type(dialog.getByLabelText(/^Chapters/), 'Intro{Enter}Method')
+  await user.selectOptions(dialog.getByLabelText(/^Sources/), 'BibTeX with natbib')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+
+  // the title is the name proposed for the folder, without what a name cannot hold
+  await waitFor(() => expect(calls.begun).toEqual([['/work/My Thesis', { kind: 'latexProject', title: 'My: Thesis', author: ['Ada', 'Max'], documentClass: 'book', chapters: ['Intro', 'Method'], bibliography: 'bibtex', language: 'en' }]]))
+  expect(calls.picked).toEqual(['new latexProject in  as My Thesis'])
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'New' })).toBeNull())
+})
+
+test('a new project that cannot be made is said in the dialog, which stays for another name', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'New' }))
+  await user.click(dialog.getByRole('radio', { name: 'Markdown project' }))
+
+  // the author leaves the system's dialog: nothing is made, and what was typed is kept
+  await user.type(dialog.getByLabelText('Title'), 'nowhere')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  expect(calls.begun).toEqual([])
+  expect((dialog.getByLabelText('Title') as HTMLInputElement).value).toBe('nowhere')
+
+  await user.clear(dialog.getByLabelText('Title'))
+  await user.type(dialog.getByLabelText('Title'), 'taken')
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  expect((await dialog.findByRole('alert')).textContent).toBe('/work/taken is there already and holds files.')
+  expect(calls.begun).toEqual([])
+
+  // with nothing typed the proposed name is "untitled", and "Cancel" leaves everything as it was
+  await user.clear(dialog.getByLabelText('Title'))
+  await user.click(dialog.getByRole('button', { name: 'Create…' }))
+  await waitFor(() => expect(calls.begun.map(([path, work]) => [path, work.kind, work.chapters])).toEqual([['/work/untitled', 'markdownProject', []]]))
 })

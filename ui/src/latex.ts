@@ -20,13 +20,15 @@ export const latexStyles = HighlightStyle.define([
 ])
 
 /** What the format buttons write in a LaTeX document: fewer than in markdown, see `LATEX_FORMATS`. */
-export type LatexFormat = 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'image' | 'citation' | 'footnote' | 'comment'
-export const LATEX_FORMATS: LatexFormat[] = ['heading', 'subheading', 'bold', 'italic', 'bullets', 'numbers', 'image', 'citation', 'footnote', 'comment']
+export type LatexFormat = 'title' | 'heading' | 'subheading' | 'bold' | 'italic' | 'bullets' | 'numbers' | 'quote' | 'image' | 'table' | 'citation' | 'footnote' | 'comment'
+export const LATEX_FORMATS: LatexFormat[] = ['title', 'heading', 'subheading', 'bold', 'italic', 'bullets', 'numbers', 'quote', 'image', 'table', 'citation', 'footnote', 'comment']
 
 /** A command around what is selected, with the text it takes: `\emph{…}`. */
 const AROUND: Partial<Record<LatexFormat, [command: string, placeholder: string]>> = {
-  heading: ['\\section', 'Heading'],
-  subheading: ['\\subsection', 'Heading'],
+  // the three levels every class has, in the order of markdown's three buttons and their shortcuts
+  title: ['\\section', 'Heading'],
+  heading: ['\\subsection', 'Heading'],
+  subheading: ['\\subsubsection', 'Heading'],
   bold: ['\\textbf', 'bold text'],
   italic: ['\\emph', 'emphasised text'],
   footnote: ['\\footnote', 'note'],
@@ -69,6 +71,40 @@ function list(view: EditorView, environment: string) {
   const inner = items.length === 0 ? '\\item ' : items.join('\n')
   // the cursor ends after the last item, where the author goes on writing
   view.dispatch({ changes: { from: first.from, to: last.to, insert: `${begin}${inner}${end}` }, selection: { anchor: first.from + begin.length + inner.length }, userEvent: 'input.format', scrollIntoView: true })
+}
+
+/** The selected lines as a quotation set off from the text, or an empty one to write in. */
+function quotation(view: EditorView) {
+  const { state } = view
+  const { from, to, empty } = state.selection.main
+  const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)]
+  const [begin, end] = ['\\begin{quote}\n', '\n\\end{quote}']
+  if (empty && first.text.trim() !== '') {
+    // in a line of text: the quotation goes after it, on lines of its own
+    return view.dispatch({ changes: { from: first.to, insert: `\n${begin}${end}` }, selection: { anchor: first.to + 1 + begin.length }, userEvent: 'input.format', scrollIntoView: true })
+  }
+  const inner = state.sliceDoc(first.from, last.to)
+  view.dispatch({ changes: { from: first.from, to: last.to, insert: `${begin}${inner}${end}` }, selection: { anchor: first.from + begin.length + inner.length }, userEvent: 'input.format', scrollIntoView: true })
+}
+
+/**
+ * A table of two columns with its caption and a label to refer to, on lines of its own: what
+ * LaTeX itself sets, with no package. What is selected becomes the caption; the label is an
+ * example the author renames, since two tables must not share one.
+ */
+function table(view: EditorView) {
+  const { state } = view
+  const { from, to } = state.selection.main
+  const [first, last] = [state.doc.lineAt(from), state.doc.lineAt(to)]
+  const chosen = state.sliceDoc(from, to).replace(/\s+/g, ' ').trim()
+  const caption = chosen === '' ? 'Caption' : chosen
+  const head = '\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{ll}\n    \\hline\n    '
+  const text = `${head}Column & Column \\\\\n    \\hline\n    cell & cell \\\\\n    \\hline\n  \\end{tabular}\n  \\caption{${caption}}\n  \\label{tab:name}\n\\end{table}`
+  const before = state.sliceDoc(first.from, from).trim() === '' ? '' : '\n'
+  const after = state.sliceDoc(to, last.to).trim() === '' ? '' : '\n'
+  const start = from + before.length + head.length
+  // the first cell is what is written first
+  view.dispatch({ changes: { from, to, insert: `${before}${text}${after}` }, selection: { anchor: start, head: start + 'Column'.length }, userEvent: 'input.format', scrollIntoView: true })
 }
 
 /** A `%` before every selected line, which takes it out of what LaTeX sets; a second time takes the marks off. */
@@ -146,5 +182,7 @@ export function formatLatex(view: EditorView, kind: string, picture?: string) {
   else if (kind === 'citation') view.dispatch({ changes: { from, to, insert: '\\cite{}' }, selection: { anchor: from + '\\cite{'.length }, userEvent: 'input.format', scrollIntoView: true })
   else if (kind === 'comment') comment(view)
   else if (kind === 'image') figure(view, picture)
+  else if (kind === 'quote') quotation(view)
+  else if (kind === 'table') table(view)
   view.focus()
 }

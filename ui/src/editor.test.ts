@@ -9,14 +9,30 @@ Range.prototype.getBoundingClientRect = () => new DOMRect()
 
 // An editor answers a change of focus a moment later, by a timer. Without this wait the last
 // test's timer can run when the test window is gone already, and the run fails on a slow computer.
-afterAll(() => new Promise(done => setTimeout(done, 50)))
+/** Every editor a test made: each is taken down at the end, since one left alive keeps timers that fire when the page is gone. */
+const editors: ReturnType<typeof createEditor>[] = []
+const madeEditor: typeof createEditor = (...given) => {
+  const editor = createEditor(...given)
+  editors.push(editor)
+  return editor
+}
+afterAll(() => {
+  for (const editor of editors) {
+    try {
+      editor.destroy()
+    } catch {
+      // taken down by its test already
+    }
+  }
+  return new Promise(done => setTimeout(done, 50))
+})
 
 /** The real editor on a text, with `[` and `]` in it marking what is selected (`[]` is the cursor). */
 function editing(marked: string) {
   const parent = document.createElement('div')
   document.body.append(parent)
   const changes: number[] = []
-  const editor = createEditor(parent, { onChange: () => void changes.push(1), onPaste: () => {} })
+  const editor = madeEditor(parent, { onChange: () => void changes.push(1), onPaste: () => {} })
   const [from, to] = [marked.indexOf('['), marked.indexOf(']') - 1]
   editor.setText(marked.replace('[', '').replace(']', ''))
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
@@ -143,7 +159,7 @@ test('the view sets the text as the export will: a picture with its caption, com
   const parent = document.createElement('div')
   document.body.append(parent)
   const asked: string[] = []
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, loadPicture: async way => (asked.push(way), way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {}, loadPicture: async way => (asked.push(way), way === 'images/cat.png' ? 'data:image/png;base64,iVBORw==' : null) })
   editor.setText('Start.\n\n![A cat](images/cat.png){width=60%}\n\n![](plan.pdf)\n\nAs [@smith2020, p. 3] says, @doe2019 agrees.[^1] Mail me@example.org.\n\n<!-- to do:\ncheck this -->\n\nInline <!-- later --> here.\n\n3. three\n1. four\n1. five\n\n[^1]: The note.\n')
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
   view.dispatch({ selection: { anchor: 0 } })
@@ -169,7 +185,7 @@ test('the view sets the text as the export will: a picture with its caption, com
 test('the lines of a paragraph run together in the view only when the author wants it, and a break written as one stays (#72)', () => {
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {} })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {} })
   editor.setText('Start.\n\nOne sentence.\nAnother one.  \nA third.\n')
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
   view.dispatch({ selection: { anchor: 0 } })
@@ -188,7 +204,7 @@ function finding(marked: string) {
   const pasted: string[] = []
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text) })
   const [from, to] = [marked.indexOf('['), marked.indexOf(']') - 1]
   editor.setText(marked.replace('[', '').replace(']', ''))
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
@@ -268,7 +284,7 @@ test('a picture that is pasted or dropped is handed on and not typed in, and tex
   const pasted: string[] = []
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onPicture: file => void pictures.push(file) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onPicture: file => void pictures.push(file) })
   editor.setText('One line.\nAnother line.')
   const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
   const picture = new File([new Uint8Array([137, 80, 78, 71])], 'shot.png', { type: 'image/png' })
@@ -317,7 +333,7 @@ test('what the export will read differently is marked in the text and told whene
   const pasted: string[] = []
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: text => void pasted.push(text), onChecked: found => void told.push(found.map(finding => finding.rule)) })
   expect(told).toEqual([[]])
   editor.setText('Some text.\n- one\n- two\n')
   expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
@@ -343,7 +359,7 @@ test('lines that run together are no export hint for an author who switched that
   const told: string[][] = []
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
   editor.setText('A first paragraph that is long enough to say how wide the lines are.\n\nHere the line\nbreaks.\nSome text.\n- one\n')
   expect(told.at(-1)).toEqual(['linesRunTogether', 'listNeedsEmptyLine'])
   editor.setView({ lineNumbers: false, source: false, spellcheck: true, language: 'en', exportMarks: true, checkLineBreaks: false, joinLines: false })
@@ -418,15 +434,27 @@ test('in a LaTeX document the buttons write LaTeX, and a second press takes it o
   expect(parent.querySelector('.cm-latex')).not.toBeNull()
   expect(parent.querySelector('.tex-command')!.textContent).toBe('\\emph')
 
-  expect(editingLatex('Text.\n[]\n').after('heading')).toBe('Text.\n\\section{[Heading]}\n')
+  // three levels of heading, as markdown's three buttons have them
+  expect(editingLatex('Text.\n[]\n').after('title')).toBe('Text.\n\\section{[Heading]}\n')
+  expect(editingLatex('[]').after('heading')).toBe('\\subsection{[Heading]}')
+  expect(editingLatex('[Aims]').after('subheading')).toBe('\\subsubsection{[Aims]}')
   // the example goes with its command
   const section = editingLatex('[]')
   section.after('subheading')
   expect(section.after('subheading')).toBe('[]')
   expect(editingLatex('See[].').after('citation')).toBe('See\\cite{[]}.')
   // what markdown has and LaTeX does not writes nothing
-  expect(editingLatex('A [word].').after('table')).toBe('A [word].')
-  expect(editingLatex('A [word].').after('title')).toBe('A [word].')
+  expect(editingLatex('A [word].').after('link')).toBe('A [word].')
+})
+
+test('in a LaTeX document a quotation is an environment around the lines, and a table is one LaTeX sets without a package', () => {
+  expect(editingLatex('[One line.\nA second.]\n').after('quote')).toBe('\\begin{quote}\nOne line.\nA second.[]\n\\end{quote}\n')
+  expect(editingLatex('Some text.[]\n').after('quote')).toBe('Some text.\n\\begin{quote}\n[]\n\\end{quote}\n')
+  const table = (first: string, caption: string) =>
+    `\\begin{table}[htbp]\n  \\centering\n  \\begin{tabular}{ll}\n    \\hline\n    ${first} & Column \\\\\n    \\hline\n    cell & cell \\\\\n    \\hline\n  \\end{tabular}\n  \\caption{${caption}}\n  \\label{tab:name}\n\\end{table}`
+  // the first cell is what is written first; what was selected is the caption
+  expect(editingLatex('Text.\n[]\nMore.').after('table')).toBe(`Text.\n${table('[Column]', 'Caption')}\nMore.`)
+  expect(editingLatex('See [the means] here.').after('table')).toBe(`See \n${table('[Column]', 'the means')}\n here.`)
 })
 
 test('in a LaTeX document a picture is a figure on lines of its own, with a caption to write and a label made of its name', () => {
@@ -468,7 +496,7 @@ test('a LaTeX document has no places the export reads differently, and a markdow
   const told: string[][] = []
   const parent = document.createElement('div')
   document.body.append(parent)
-  const editor = createEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {}, onChecked: found => void told.push(found.map(finding => finding.rule)) })
   editor.setText('Some text.\n- one\n- two\n')
   expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
   editor.setFormat('latex')

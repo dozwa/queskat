@@ -256,6 +256,20 @@ const exportDifferences = StateField.define<Finding[]>({
 /** The underlines of those places; the author can switch them off (#72). */
 const differsMarked = EditorView.decorations.from(exportDifferences, found => Decoration.set(found.filter(finding => finding.to > finding.from).map(finding => differs.range(finding.from, finding.to)), true))
 
+/** The hints on a LaTeX text, which the app finds and the window hands in: they move with the text until the next look replaces them. */
+const hintsFound = StateEffect.define<{ from: number; to: number }[]>()
+const latexHints = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    for (const effect of transaction.effects) {
+      if (effect.is(hintsFound)) return Decoration.set(effect.value.filter(hint => hint.to > hint.from && hint.to <= transaction.state.doc.length).map(hint => differs.range(hint.from, hint.to)), true)
+    }
+    return transaction.docChanged ? marks.map(transaction.changes) : marks
+  },
+})
+/** Their underlines, the same as a place the export reads differently has: both are hints, switched by one button. */
+const hintsMarked = EditorView.decorations.from(latexHints)
+
 /** The picture in what was pasted or dropped, when that is a picture and not text that happens to come with one. */
 function pictureIn(carried: DataTransfer | null): File | null {
   const picture = [...(carried?.files ?? [])].find(file => file.type.startsWith('image/') || file.type === 'application/pdf')
@@ -343,6 +357,8 @@ export type Editor = {
   dropAt(point: { x: number; y: number } | null): void
   /** Mends a place the export reads differently, where one click can: writes the empty lines it lacks. The author's own edit. */
   mend(finding: Finding): void
+  /** Marks the hints on a LaTeX text, in place of those marked before. */
+  markHints(hints: { from: number; to: number }[]): void
   focus(): void
   destroy(): void
 }
@@ -403,7 +419,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         dropPlace,
         lining.of(linesChecked.of(true)),
         exportDifferences,
-        marking.of(differsMarked),
+        latexHints,
+        marking.of([differsMarked, hintsMarked]),
         // a picture from the clipboard or dropped as a file is no text: it is handed on, and nothing is typed here
         EditorView.domEventHandlers({
           paste(event) {
@@ -475,7 +492,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     setView: ({ lineNumbers: isNumbered, source, spellcheck, language, exportMarks, checkLineBreaks, joinLines }) => {
       isSource = source
       view.dispatch({
-        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(styledNow()), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? differsMarked : []), lining.reconfigure(linesChecked.of(checkLineBreaks)), setting.reconfigure(viewSetting(joinLines))],
+        effects: [numbering.reconfigure(isNumbered ? lineNumbers() : []), styling.reconfigure(styledNow()), spelling.reconfigure(attributes(spellcheck, language)), marking.reconfigure(exportMarks ? [differsMarked, hintsMarked] : []), lining.reconfigure(linesChecked.of(checkLineBreaks)), setting.reconfigure(viewSetting(joinLines))],
       })
     },
     cursorAt: (x, y) => {
@@ -486,6 +503,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       const place = point === null ? null : (view.posAtCoords(point) ?? view.state.selection.main.head)
       if (place !== view.state.field(dropPlace)) view.dispatch({ effects: setDrop.of(place) })
     },
+    markHints: hints => view.dispatch({ effects: hintsFound.of(hints) }),
     mend: finding => {
       view.dispatch({ changes: mended(finding), userEvent: 'input.format' })
       view.focus()

@@ -2,6 +2,7 @@
 //! export the disclosure. The window (`src-tauri`) only passes these on, so everything here runs
 //! and is tested without one.
 
+pub mod begin;
 pub mod build;
 pub mod diagnostics;
 pub mod disk;
@@ -100,6 +101,15 @@ pub struct LatexView {
     pub needs_graphicx: bool,
 }
 
+/// The hints on the open LaTeX file, for the window.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct LatexHints {
+    pub hints: Vec<queskat_core::latexcheck::Hint>,
+    /// ChkTeX's remarks are among them ('ran'), were not asked for ('off'), or ChkTeX is not installed ('none').
+    pub chktex: &'static str,
+}
+
 /// What a build of the PDF would do, before it is asked for.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -115,18 +125,6 @@ pub struct BuildSetup {
 /// Classes that load graphicx themselves.
 const CLASSES_WITH_GRAPHICX: [&str; 12] =
     ["beamer", "elsarticle", "acmart", "revtex4", "revtex4-1", "revtex4-2", "svjour3", "sn-jnl", "mdpi", "frontiersSCNS", "copernicus", "tufte-handout"];
-
-/// What a new LaTeX document starts with, so that it is one LaTeX can set at once.
-pub const NEW_LATEX: &str = "\\documentclass{article}\n\n\\begin{document}\n\n\n\n\\end{document}\n";
-
-/// What a new document starts with, by its name: nothing for markdown.
-pub fn new_document_text(path: &str) -> &'static str {
-    if Format::of(path) == Format::Latex {
-        NEW_LATEX
-    } else {
-        ""
-    }
-}
 
 /// What a save did.
 #[derive(Debug, Clone, Serialize)]
@@ -1437,6 +1435,54 @@ impl Session {
             missing: whole.missing,
             needs_graphicx: !loads_graphicx,
         })
+    }
+
+    /// The hints on the open LaTeX file: the editor's own (what does not match, what leads nowhere,
+    /// read against the whole document and its bibliography) and, where asked for and installed,
+    /// ChkTeX's. None for a markdown document.
+    pub fn latex_hints(&self, document_text: &str, with_chktex: bool) -> Option<LatexHints> {
+        if self.format() != Format::Latex {
+            return None;
+        }
+        let host = self.workspace.host.as_ref();
+        let document = &self.workspace.sidecar.document;
+        let whole = queskat_core::latex::whole(host, document, document_text);
+        let labels_elsewhere: Vec<(String, String)> = whole
+            .parts
+            .iter()
+            .filter(|part| part.path != *document)
+            .flat_map(|part| {
+                let file = picture::relative(&whole.folder, &part.path).unwrap_or_else(|| part.path.clone());
+                queskat_core::latexcheck::labels(&part.text).into_iter().map(move |label| (label, file.clone()))
+            })
+            .collect();
+        let sources = self.sources_view(document_text);
+        // LaTeX looks for a picture from the main file's folder, and tries the endings its engine can set
+        let has_picture = |name: &str| {
+            let path = queskat_core::latex::joined(&whole.folder, name);
+            let has_ending = name.rsplit(['/', '\\']).next().is_some_and(|file| file.contains('.'));
+            host.exists(&path) || (!has_ending && ["pdf", "png", "jpg", "jpeg", "eps"].iter().any(|ending| host.exists(&format!("{path}.{ending}"))))
+        };
+        let says_where_pictures_are = whole.text().contains("\\graphicspath");
+        let known = queskat_core::latexcheck::Known {
+            labels_elsewhere: &labels_elsewhere,
+            unknown_keys: (!sources.files.is_empty()).then_some(&sources.missing[..]),
+            missing_files: &whole.missing,
+            has_picture: (!says_where_pictures_are).then_some(&has_picture),
+        };
+        let mut hints = queskat_core::latexcheck::check(document_text, &known);
+        let from_chktex = if with_chktex { build::chktex(document_text, &self.workspace.sidecar.folder) } else { None };
+        let chktex = if !with_chktex {
+            "off"
+        } else if from_chktex.is_some() {
+            "ran"
+        } else {
+            "none"
+        };
+        hints.extend(from_chktex.unwrap_or_default());
+        // in the order of the text; in one line the editor's own before ChkTeX's remarks on style
+        hints.sort_by_key(|hint| (hint.line, hint.rule == "chktex", hint.from));
+        Some(LatexHints { hints, chktex })
     }
 
     /// What there is to build the PDF with, the engine the document asks for, and where the PDF goes.

@@ -74,6 +74,8 @@ impl Bridge {
         view["contact"] = json!(queskat_app::feedback::MAIL);
         view["repository"] = json!(queskat_app::feedback::REPOSITORY);
         view["showTour"] = json!(false);
+        // the bridge keeps nothing between starts: a LaTeX document always looks for LaTeX
+        view["askAboutLatex"] = json!(true);
         view["notices"] = json!([]);
         // the AI shown is the general one, never a project's own, and the bridge sends no usage figures
         view["general"] = json!(settings);
@@ -134,6 +136,7 @@ impl Bridge {
                 if let Ok(session) = self.session() {
                     apply_here(&session, &saved);
                 }
+                queskat_app::export::set_latex_dir(&saved.latex_folder);
                 *self.preferences.lock().unwrap() = saved.clone();
                 Ok(json!(saved))
             }
@@ -155,15 +158,25 @@ impl Bridge {
             }
             "pick_document" => Ok(json!(*self.document.lock().unwrap())),
             // a path that is given is opened: another file of the project, or a new one
-            "open_document" | "new_document" => {
+            "open_document" => {
                 let path = text("path");
                 if !path.is_empty() {
-                    if name == "new_document" && !std::path::Path::new(&path).exists() {
-                        std::fs::write(&path, queskat_app::new_document_text(&path)).map_err(|e| format!("{path} could not be created: {e}"))?;
-                    }
                     *self.document.lock().unwrap() = path;
                 }
                 self.open()
+            }
+            "begin_work" => {
+                let work: queskat_app::begin::Begin = serde_json::from_value(args["work"].clone()).map_err(|e| e.to_string())?;
+                *self.document.lock().unwrap() = queskat_app::begin::begin(&DiskHost, &text("path"), &work)?;
+                self.open()
+            }
+            // no dialog here either: what is begun gets the first free name beside the document
+            "pick_new" => {
+                let document = self.document.lock().unwrap().clone();
+                let free = (1..100)
+                    .map(|n| std::path::Path::new(&document).with_file_name(format!("new-{n}")))
+                    .find(|file| !file.exists() && !file.with_extension("md").exists() && !file.with_extension("tex").exists());
+                Ok(free.map_or(Value::Null, |file| json!(file.to_string_lossy())))
             }
             // no dialogs here: the project is named after the document, a new file gets the first free name beside it
             "pick_project" => Ok(json!(std::path::Path::new(&*self.document.lock().unwrap()).with_extension("queskat.json").to_string_lossy())),
@@ -364,7 +377,11 @@ impl Bridge {
                 let pdf = serde_json::from_value(args["pdf"].clone()).unwrap_or_default();
                 Ok(runtime.block_on(self.session()?.export_document_online(format, &text("target"), &text("documentText"), &pdf)).map(|made| json!(made))?)
             }
+            "latex_hints" => Ok(json!(self.session()?.latex_hints(&text("documentText"), self.preferences.lock().unwrap().latex_chktex))),
             "latex_view" => Ok(json!(self.session()?.latex_view(&text("documentText")))),
+            "latex_here" => Ok(json!(queskat_app::build::latex_here())),
+            "latex_in" => Ok(queskat_app::build::latex_in(&text("folder")).map(|here| json!(here))?),
+            "latex_asked" => Ok(Value::Null),
             "build_setup" => Ok(self.session()?.build_setup(&text("documentText")).map(|setup| json!(setup))?),
             "build_pdf" => Ok(self.session()?.build_pdf(&text("documentText"), args["engine"].as_str()).map(|built| json!(built))?),
             "stop_build" => {
