@@ -542,6 +542,24 @@ pub fn check_target(format: FileFormat, target: &str, document: &str) -> Result<
     Ok(())
 }
 
+/// The text with a heading over its list of references, where the export would set the list without
+/// one: pandoc puts it at the end of the text, right under the last paragraph. The heading is in
+/// the manuscript's language and is not numbered. Nothing is added where the author has seen to it:
+/// a text that ends with a heading (pandoc takes that one for the list), one that says where the
+/// list goes (`#refs`), and one whose front matter names a title for it or wants no list. A text
+/// that cites nothing gets no list and no heading. `on_new_page` is for a whole project, where the
+/// list follows the last chapter as a part of its own.
+pub fn with_references_heading(text: &str, language: &str, on_new_page: bool) -> String {
+    let is_seen_to = ["#refs", "reference-section-title", "suppress-bibliography"].iter().any(|word| text.contains(word));
+    let ends_with_heading = text.lines().rev().find(|line| !line.trim().is_empty()).is_some_and(|line| line.starts_with('#'));
+    if is_seen_to || ends_with_heading || cited_keys(text, queskat_core::words::Format::Markdown).is_empty() {
+        return text.to_string();
+    }
+    let title = if language == "de" { "Literaturverzeichnis" } else { "References" };
+    let page = if on_new_page { format!("{}\n\n", crate::project_files::NEW_PAGE) } else { String::new() };
+    format!("{}\n\n{page}# {title} {{.unnumbered}}\n\n::: {{#refs}}\n:::\n", text.trim_end())
+}
+
 /// Makes a Word file or a PDF of a markdown text that is not the document, such as the disclosure of AI
 /// use: no references, and what the text quotes (a prompt, an answer) is read as text, never as LaTeX
 /// or HTML. A PDF is set by the standard engine. `folder` is where pandoc runs.

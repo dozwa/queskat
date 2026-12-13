@@ -16,6 +16,7 @@ to a new heading with its version and date; the release workflow does that (see 
 #### Changed
 
 - **In an export of a whole project every file begins on a new page,** in a PDF set by Typst or LaTeX and in a Word file: a chapter of a thesis or a book does. Until now the chapters ran on in one piece (#66).
+- **The list of references has a heading in an export:** "References", or "Literaturverzeichnis" for a German manuscript, not numbered; in an export of a whole project it begins on a new page. Until now the list stood right under the last paragraph. Nothing is added where you have seen to it yourself: a text that ends with a heading (that one is the list's), one that places the list with `::: {#refs}`, and one whose front matter sets `reference-section-title` or `suppress-bibliography` (#66).
 
 - **The notes for developers name the alpha 0.3.2** as where `main` stands.
 

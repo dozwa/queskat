@@ -448,7 +448,7 @@ pub struct Whole {
 
 /// What makes the next file of a whole project begin on a new page, for each way the export is set: pandoc
 /// hands on the one that is meant for what it writes and leaves the others out.
-const NEW_PAGE: &str = "```{=typst}\n#pagebreak(weak: true)\n```\n\n```{=latex}\n\\clearpage\n```\n\n```{=openxml}\n<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n```";
+pub(crate) const NEW_PAGE: &str = "```{=typst}\n#pagebreak(weak: true)\n```\n\n```{=latex}\n\\clearpage\n```\n\n```{=openxml}\n<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n```";
 
 /// The project's documents with their paths, in the project's order.
 pub fn members(host: &dyn Host, project: &str) -> Result<Vec<(String, String)>, Said> {

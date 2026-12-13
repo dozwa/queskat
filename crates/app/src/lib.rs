@@ -1195,7 +1195,7 @@ impl Session {
         let made = match (handed, zotero.map(|csl| std::fs::write(&kept, csl))) {
             (Err(e), _) => Err(e),
             (_, Some(Err(e))) => Err(said!("export.zotero-not-handed", "The references from Zotero could not be handed to the export: {why}", why = e)),
-            _ => Ok(export::run_pandoc(document_text, folder, &args)?),
+            _ => Ok(export::run_pandoc(&export::with_references_heading(document_text, &self.workspace.language, whole.is_some()), folder, &args)?),
         };
         let _ = std::fs::remove_file(&metadata);
         let _ = std::fs::remove_file(&kept);

@@ -948,3 +948,25 @@ fn the_keys_proposed_for_a_citation_are_the_documents_own_first_and_those_that_b
     let many: Vec<Hit> = (0..40).map(|n| hit(Some(&format!("key{n}")), "")).collect();
     assert_eq!(queskat_app::cite_keys(many, Vec::new(), "").len(), 15);
 }
+
+#[test]
+fn the_list_of_references_gets_a_heading_in_an_export_unless_the_author_has_seen_to_it() {
+    use queskat_app::export::with_references_heading as headed;
+    let text = "# Results\n\nMood improved [@smith2020].\n";
+    assert_eq!(headed(text, "en", false), "# Results\n\nMood improved [@smith2020].\n\n# References {.unnumbered}\n\n::: {#refs}\n:::\n");
+    assert!(headed(text, "de", false).contains("\n\n# Literaturverzeichnis {.unnumbered}\n\n::: {#refs}"));
+    // after the last chapter of a whole project the list is a part of its own, on a new page
+    let whole = headed(text, "en", true);
+    assert!(whole.contains("[@smith2020].\n\n```{=typst}\n#pagebreak(weak: true)\n```") && whole.ends_with("```\n\n# References {.unnumbered}\n\n::: {#refs}\n:::\n"), "{whole}");
+    // nothing cited, no list and no heading
+    assert_eq!(headed("# Results\n\nMood improved.\n", "en", false), "# Results\n\nMood improved.\n");
+    // the author's own heading at the end is the list's, and a place or a title they named holds
+    for own in [
+        "Mood improved [@smith2020].\n\n# Sources\n\n",
+        "Mood improved [@smith2020].\n\n::: {#refs}\n:::\n\n# Appendix\n\nMore.\n",
+        "---\nreference-section-title: Works cited\n---\n\nMood improved [@smith2020].\n",
+        "---\nsuppress-bibliography: true\n---\n\nMood improved [@smith2020].\n",
+    ] {
+        assert_eq!(headed(own, "en", false), own);
+    }
+}
