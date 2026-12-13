@@ -16,6 +16,7 @@ to a new heading with its version and date; the release workflow does that (see 
 #### Changed
 
 - **The README, the roadmap and the notes for developers say what is true since 0.3.1.** The README's "What changed" ended at 0.2.1 and said nothing of usage figures; the roadmap listed finished epics and LaTeX support as open; `RELEASING.md` still said the release workflow had never run and signing was untried, and that the terms were drafts; `DEVELOPING.md` described the branches as of November and did not name the maker's server.
+- **What "alpha", "beta" and "1.0" mean is written down,** in `docs/MATURITY.md`: what each stage promises, and what has to be true before the next one begins. The beta, 0.9.0, is aimed at for April 2027 and 1.0 for October 2027; the roadmap points there.
 
 ## Releases
 

@@ -25,6 +25,14 @@ three systems. LaTeX support (#2), once "not in a week yet", was built and is ou
 Relevance: P0 is what testers wait for now, P1 is what the editor's purpose needs, P2 is what
 makes it better. Effort: XS to XL, where M is about a week for one person with the AI.
 
+## Towards the beta
+
+What "beta" and "1.0" mean here, and what has to be true first, is in
+[`docs/MATURITY.md`](docs/MATURITY.md). The aim is a beta, 0.9.0, from April 2027 and 1.0 in October
+2027. Of the epics above, #62, #65 and #66 are conditions of the beta; #67, #68 and #82 are not.
+What no epic holds yet is above all three people outside the project who each write a real text
+with the editor.
+
 ## Why this order
 
 - **The release first.** More than forty finished issues are in no release. Nothing new is
