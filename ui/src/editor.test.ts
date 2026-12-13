@@ -1,7 +1,8 @@
 import { EditorView } from '@codemirror/view'
 import { waitFor } from '@testing-library/react'
 import { afterAll, expect, test } from 'vitest'
-import { createEditor, type Format } from './editor'
+import { currentCompletions, startCompletion } from '@codemirror/autocomplete'
+import { citationTyped, createEditor, type Format } from './editor'
 
 // this test window lays nothing out: where the editor measures text, it gets "no boxes"
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
@@ -509,4 +510,50 @@ test('a LaTeX document has no places the export reads differently, and a markdow
   editor.setFormat('markdown')
   expect(told[told.length - 1]).toEqual(['listNeedsEmptyLine'])
   expect(parent.querySelector('.cm-source')).not.toBeNull()
+})
+
+test('a citation key is being typed inside a citation, and nowhere else', () => {
+  // markdown: after @ inside brackets that are open
+  expect(citationTyped('As shown [@', false)).toBe('')
+  expect(citationTyped('As shown [@smi', false)).toBe('smi')
+  expect(citationTyped('As shown [see @smith2020, p. 3; @jo', false)).toBe('jo')
+  expect(citationTyped('As shown [-@mül', false)).toBe('mül')
+  expect(citationTyped('Write to anna@example', false)).toBeNull()
+  expect(citationTyped('Write to [anna@example', false)).toBeNull()
+  expect(citationTyped('A closed one [@smith2020] and @jo', false)).toBeNull()
+  expect(citationTyped('As shown [@smith2020 ', false)).toBeNull()
+  // LaTeX: inside the braces of \cite and its relatives, after the last comma
+  expect(citationTyped('as shown \\cite{', true)).toBe('')
+  expect(citationTyped('as shown \\citep[see][p. 3]{smith2020, jo', true)).toBe('jo')
+  expect(citationTyped('as shown \\textcite{smi', true)).toBe('smi')
+  expect(citationTyped('as shown \\autocite*{smi', true)).toBe('smi')
+  expect(citationTyped('as shown \\cite{smith2020} and', true)).toBeNull()
+  expect(citationTyped('a \\ref{fig', true)).toBeNull()
+  expect(citationTyped('As shown [@smi', true)).toBeNull()
+})
+
+test('the keys of the author’s sources are proposed where a citation is typed, with who wrote what, and the one taken is written', async () => {
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const asked: string[] = []
+  const hits = [
+    { citekey: 'smith2020', title: 'Walking breaks', authors: 'Smith, Jones', year: '2020', doi: '' },
+    { citekey: null, title: 'An entry without a key', authors: '', year: '', doi: '' },
+    { citekey: 'smith2021', title: 'Sitting still', authors: 'Smith', year: '2021', doi: '' },
+  ]
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {}, citeKeys: async typed => (asked.push(typed), hits) })
+  editor.setText('As shown [@smi')
+  const view = EditorView.findFromDOM(parent.querySelector<HTMLElement>('.cm-editor')!)!
+  view.dispatch({ selection: { anchor: view.state.doc.length } })
+  startCompletion(view)
+  await waitFor(() => expect(currentCompletions(view.state).map(option => [option.label, option.detail])).toEqual([['smith2020', 'Smith, Jones 2020: Walking breaks'], ['smith2021', 'Smith 2021: Sitting still']]))
+  expect(asked).toEqual(['smi'])
+
+  // outside a citation nothing is asked and nothing proposed
+  editor.setText('Write to smith@exam')
+  view.dispatch({ selection: { anchor: view.state.doc.length } })
+  startCompletion(view)
+  await new Promise(done => setTimeout(done, 80))
+  expect(currentCompletions(view.state)).toEqual([])
+  expect(asked).toEqual(['smi'])
 })

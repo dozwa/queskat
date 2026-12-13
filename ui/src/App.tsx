@@ -598,6 +598,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onChecked: setDiffers,
       // the view draws the pictures the text names; the window reads no files itself
       loadPicture: way => api.pictureShown(way),
+      // from the author's own bibliography files, or from Zotero on this computer: nothing leaves it
+      citeKeys: typed => api.searchSources(typed, editor.current?.getText() ?? '').then(found => found.hits),
       onSelect: (from, to, lines) => {
         window.clearTimeout(selecting.current)
         setSelectedLines(from === to ? null : lines)

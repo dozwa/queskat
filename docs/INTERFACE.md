@@ -39,6 +39,11 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   goes into the dialog when it opens, stays in it, and returns to where it came from.
 - **Small panel at its place.** Opens by a click on the thing it belongs to and closes by a click
   elsewhere or Esc. No "Save": it shows, or what is chosen in it holds at once.
+  One small panel opens by what is typed and not by a click: the proposals of citation keys at the
+  cursor, after the `@` of a citation or inside `\cite{…}` (#99). A click would take the hands off
+  the text in the middle of a sentence. It opens nowhere else, the arrow keys move in it, Enter
+  takes the marked proposal, and Esc or typing on closes it; whatever it offers is also reached
+  without it, by the search in the Sources tab.
 - **Message.** What worked and needs nothing more is a short confirmation that goes by itself
   ("Copied."); one that also says something to read (where a file went) stays.
   What worked and has a next step stays, with that step as a button and "Close" (an export: "Show

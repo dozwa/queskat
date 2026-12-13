@@ -17,6 +17,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 - **Text typed since the last save survives a crash.** While a document has unsaved changes, the editor keeps its text aside every five seconds, on your computer only and not beside the document. When the editor or the computer stopped without asking (a crash, a power cut, a forced quit) and the document is opened again, a band says so: "Compare…" shows what the unsaved text would bring back, "Take it back" puts it into the window, unsaved as it was, and "Drop it" removes it. A save, or closing without saving when asked, leaves no copy (#97).
 - **An outline to click.** "Outline" at the top of the window (Cmd or Ctrl with Shift and O) lists the headings of the document by their levels, markdown and LaTeX alike, and marks the section the cursor is in; a click on a heading goes there. The shortcut can be changed in the settings like the others (#98).
+- **Citation keys are proposed while you type one.** After the `@` of a citation in markdown (`[@…`) and inside `\cite{…}` and its relatives in LaTeX, a list at the cursor shows the keys of your sources that fit what is typed, each with its authors, year and title; the arrow keys choose, Enter writes the key, Esc closes the list. The sources are those of the Sources tab: Zotero on your computer where it runs, else your bibliography files. Nothing is proposed outside a citation, and nothing leaves your computer for it (#99).
 
 #### Changed
 
