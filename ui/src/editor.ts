@@ -344,6 +344,8 @@ export type Editor = {
   insert(text: string): void
   /** Puts the cursor on a 1-based line and scrolls it into view. */
   jumpToLine(line: number): void
+  /** The 1-based line the cursor is on. */
+  cursorLine(): number
   /** Writes a markdown element at the cursor or around what is selected. `picture` is the path of a chosen picture, for 'image'. */
   format(kind: Format, picture?: string): void
   /** In a LaTeX document, writes `\\usepackage{name}` into the preamble; false where the text has none, and nothing is written. */
@@ -486,6 +488,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: 'center' }) })
       view.focus()
     },
+    cursorLine: () => view.state.doc.lineAt(view.state.selection.main.head).number,
     format: (kind, picture) => (isLatex ? formatLatex(view, kind, picture) : format(view, kind, picture)),
     loadPackage: name => isLatex && loadPackage(view, name),
     find: () => openSearch(view),

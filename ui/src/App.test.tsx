@@ -34,7 +34,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const pictures: string[] = []
   // kept by this editor itself: a late answer to an earlier test's window must not write into the editor of the test that runs now
   const own: { hints: { from: number; to: number }[] } = { hints: [] }
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), cursorLine: () => field.value.slice(0, field.selectionStart).split('\n').length, setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -3678,6 +3678,32 @@ test('with unsaved changes the author chooses between their text and the file’
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('saved')).toBeTruthy()
+})
+
+test('the outline lists the headings by their levels, marks where the cursor is, and a click goes there and closes it', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ headings: ['Methods', 'Results'] })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(screen.queryByRole('group', { name: 'The document’s headings' })).toBeNull()
+
+  ;(screen.getByLabelText('Document') as HTMLTextAreaElement).setSelectionRange(3, 3)
+  await user.click(screen.getByRole('button', { name: 'Outline' }))
+  const panel = within(await screen.findByRole('group', { name: 'The document’s headings' }))
+  expect((await panel.findAllByRole('button')).map(button => button.textContent)).toEqual(['Thesis', 'Methods', 'Results'])
+  // the cursor is in the first section
+  expect(panel.getByRole('button', { name: 'Thesis' }).getAttribute('aria-current')).toBe('location')
+  expect(panel.getByRole('button', { name: 'Methods' }).getAttribute('aria-current')).toBeNull()
+
+  await user.click(panel.getByRole('button', { name: 'Results' }))
+  expect(lastEditor.jumps).toEqual([5])
+  expect(screen.queryByRole('group', { name: 'The document’s headings' })).toBeNull()
+
+  // by its shortcut too, and Escape closes it
+  await user.keyboard('{Control>}{Shift>}o{/Shift}{/Control}')
+  expect(await screen.findByRole('group', { name: 'The document’s headings' })).toBeTruthy()
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'The document’s headings' })).toBeNull()
 })
 
 test('what is typed and not saved is kept aside every few seconds, and not twice the same', async () => {

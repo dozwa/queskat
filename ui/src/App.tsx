@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse, Part } from './api'
+import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse, Part, Section } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
@@ -15,7 +15,7 @@ import { FormatBar, MarkdownHelp } from './formatbar'
 import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
-import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
+import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf, showKeys } from './preferences'
 import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
 import { OutsideDialog, StatesDialog } from './states'
@@ -96,6 +96,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [left, setLeft] = useState<string | null>(null)
   const leftRef = useRef(left)
   leftRef.current = left
+  /** The document's headings while the outline is open (#98), with the line the cursor was on when it opened. */
+  const [outline, setOutline] = useState<{ sections: Section[]; line: number } | null>(null)
+  const [outlineOpened, setOutlineOpened] = useState(0)
+  const [outlineClosed, setOutlineClosed] = useState(0)
   /** The text last kept aside, so that the same text is not handed over twice. */
   const keptAside = useRef<string | null>(null)
   /** Something the author is told and that stays until dismissed: the file was loaded again. */
@@ -1014,6 +1018,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     else if (action === 'save') void save()
     else if (action === 'export') exportIt()
     else if (action === 'find') editor.current?.find()
+    else if (action === 'outline') setOutlineOpened(n => n + 1)
     else if (action === 'ask') {
       setTab('ask')
       window.setTimeout(() => document.querySelector<HTMLElement>('.composer textarea')?.focus())
@@ -1042,7 +1047,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       const action = (Object.keys(keys) as Action[]).find(id => keys[id] === pressed)
       if (action === undefined) return
       // a markdown shortcut writes into the text, so it only works while the cursor is there
-      const isOfTheWindow = ['save', 'open', 'new', 'find', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
+      const isOfTheWindow = ['save', 'open', 'new', 'find', 'outline', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
       if (!isOfTheWindow && !(event.target instanceof Element && event.target.closest('.sheet') !== null)) return
       event.preventDefault()
       event.stopPropagation()
@@ -1162,6 +1167,21 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <span className={isDirty ? 'state dirty' : 'state'}>{isDirty ? m.app.notSaved : m.app.saved}</span>
         </span>
         <span className="spacer" />
+        <Popover
+          className="outline"
+          label={m.app.outlineLabel}
+          title={m.app.outlineTitle(showKeys(shortcutsOf(preferences.shortcuts).outline))}
+          opened={outlineOpened}
+          closed={outlineClosed}
+          onOpen={() => {
+            const line = editor.current?.cursorLine() ?? 1
+            setOutline(null)
+            void api.sections(editor.current?.getText() ?? '').then(sections => setOutline({ sections, line }), () => setOutline({ sections: [], line }))
+          }}
+          opener={m.app.outline}
+        >
+          {outline !== null && <Outline sections={outline.sections} line={outline.line} isLatex={isLatex} onGo={line => (editor.current?.jumpToLine(line), setOutlineClosed(n => n + 1))} />}
+        </Popover>
         <Popover
           className="count"
           label={m.app.countDetail}
@@ -1532,4 +1552,24 @@ function CountDetail({ whole, selected, figures, latex = null }: { whole: Counte
 
 export function shownVersion(version: string, alpha: (version: string) => string): string {
   return version.includes('-') ? version : alpha(version)
+}
+
+/**
+ * The document's headings by their levels, to go to one: the section the cursor is in is marked.
+ * Looked at and closed, so a small panel; a click on a heading puts the cursor there and closes it.
+ */
+function Outline({ sections, line, isLatex, onGo }: { sections: Section[]; /** The line the cursor is on. */ line: number; isLatex: boolean; onGo(line: number): void }) {
+  if (sections.length === 0) return <p className="muted">{m.app.outlineNone(isLatex)}</p>
+  const top = Math.min(...sections.map(section => section.level))
+  // the innermost section that holds the cursor: the last heading above it
+  const here = sections.reduce((found, section, at) => (section.from <= line ? at : found), -1)
+  return (
+    <ol className="outline-list">
+      {sections.map((section, at) => (
+        <li key={`${section.from}`} style={{ paddingLeft: `${(section.level - top) * 14}px` }}>
+          <button className="link" aria-current={at === here ? 'location' : undefined} title={at === here ? m.app.outlineHere : undefined} onClick={() => onGo(section.from)}>{section.title}</button>
+        </li>
+      ))}
+    </ol>
+  )
 }

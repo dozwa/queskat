@@ -16,6 +16,7 @@ to a new heading with its version and date; the release workflow does that (see 
 #### Added
 
 - **Text typed since the last save survives a crash.** While a document has unsaved changes, the editor keeps its text aside every five seconds, on your computer only and not beside the document. When the editor or the computer stopped without asking (a crash, a power cut, a forced quit) and the document is opened again, a band says so: "Compare…" shows what the unsaved text would bring back, "Take it back" puts it into the window, unsaved as it was, and "Drop it" removes it. A save, or closing without saving when asked, leaves no copy (#97).
+- **An outline to click.** "Outline" at the top of the window (Cmd or Ctrl with Shift and O) lists the headings of the document by their levels, markdown and LaTeX alike, and marks the section the cursor is in; a click on a heading goes there. The shortcut can be changed in the settings like the others (#98).
 
 #### Changed
 
