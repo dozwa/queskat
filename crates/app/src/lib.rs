@@ -87,13 +87,19 @@ const MOST_KEYS: usize = 15;
 
 /// The keys to propose for what is typed of one: the document's own sources before Zotero's, since
 /// they are what the document cites from, and in each the keys that begin with what is typed before
-/// those found by an author or a word of the title. A source both have is proposed once; one
-/// without a key cannot be cited by one and is left out.
+/// those found by an author or a word of the title. Zotero searches every field of an entry, also
+/// its abstract and notes, so of its hits only those stay that show what was typed in what the list
+/// shows: key, authors, title or year. A source both have is proposed once; one without a key
+/// cannot be cited by one and is left out.
 pub fn cite_keys(own: Vec<Hit>, zotero: Vec<Hit>, typed: &str) -> Vec<Hit> {
     let typed = typed.to_lowercase();
     let begins = |hit: &Hit| hit.citekey.as_ref().is_some_and(|key| key.to_lowercase().starts_with(&typed));
     let mut seen = std::collections::HashSet::new();
-    let mut hits: Vec<Hit> = own.into_iter().chain(zotero).filter(|hit| hit.citekey.as_ref().is_some_and(|key| seen.insert(key.clone()))).collect();
+    let shows = |hit: &Hit| {
+        let shown = format!("{} {} {} {}", hit.citekey.as_deref().unwrap_or_default(), hit.authors, hit.title, hit.year).to_lowercase();
+        typed.split_whitespace().all(|word| shown.contains(word))
+    };
+    let mut hits: Vec<Hit> = own.into_iter().chain(zotero.into_iter().filter(shows)).filter(|hit| hit.citekey.as_ref().is_some_and(|key| seen.insert(key.clone()))).collect();
     // a stable sort: within each half the order of the sources stays
     hits.sort_by_key(|hit| !begins(hit));
     hits.truncate(MOST_KEYS);

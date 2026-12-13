@@ -931,11 +931,16 @@ fn the_keys_proposed_for_a_citation_are_the_documents_own_first_and_those_that_b
         file: String::new(),
     };
     let own = vec![hit(Some("jones2019"), "With Smith on walking"), hit(Some("smith2020"), "Walking breaks"), hit(None, "Smith without a key")];
-    let zotero = vec![hit(Some("marino2023"), "Found by a word: Smith"), hit(Some("smith2020"), "Walking breaks"), hit(Some("Smith2021"), "Sitting still")];
+    let zotero = vec![
+        hit(Some("marino2023"), "Found by a word: Smith"),
+        hit(Some("smith2020"), "Walking breaks"),
+        hit(Some("Smith2021"), "Sitting still"),
+        hit(Some("gellow2026"), "Found by its abstract alone"),
+    ];
     let keys = |typed: &str| queskat_app::cite_keys(own.clone(), zotero.clone(), typed).into_iter().map(|hit| hit.citekey.unwrap()).collect::<Vec<_>>();
     assert_eq!(keys("smi"), ["smith2020", "Smith2021", "jones2019", "marino2023"]);
     // nothing typed yet: the document's own sources lead
-    assert_eq!(keys(""), ["jones2019", "smith2020", "marino2023", "Smith2021"]);
+    assert_eq!(keys(""), ["jones2019", "smith2020", "marino2023", "Smith2021", "gellow2026"]);
     let many: Vec<Hit> = (0..40).map(|n| hit(Some(&format!("key{n}")), "")).collect();
     assert_eq!(queskat_app::cite_keys(many, Vec::new(), "").len(), 15);
 }
