@@ -1113,7 +1113,7 @@ impl Session {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         export::check_target(format, target, &sidecar.document)?;
         let whole = self.whole_text(pdf, document_text)?;
-        let (document_text, folder) = whole.as_ref().map_or((document_text, sidecar.folder.as_str()), |whole| (whole.text.as_str(), whole.folder.as_str()));
+        let (document_text, folder) = whole.as_ref().map_or((document_text, sidecar.folder.as_str()), |whole| (whole.paged.as_str(), whole.folder.as_str()));
         let tools = export::local_tools();
         let engine = pdf.engine.as_ref().or(tools.pdf_engines.first());
         if let Some(chosen) = engine.filter(|chosen| !tools.pdf_engines.contains(chosen)) {
@@ -1195,7 +1195,7 @@ impl Session {
         let made = match (handed, zotero.map(|csl| std::fs::write(&kept, csl))) {
             (Err(e), _) => Err(e),
             (_, Some(Err(e))) => Err(said!("export.zotero-not-handed", "The references from Zotero could not be handed to the export: {why}", why = e)),
-            _ => Ok(export::run_pandoc(document_text, folder, &args)?),
+            _ => Ok(export::run_pandoc(&export::with_references_heading(document_text, &self.workspace.language, whole.is_some()), folder, &args)?),
         };
         let _ = std::fs::remove_file(&metadata);
         let _ = std::fs::remove_file(&kept);
