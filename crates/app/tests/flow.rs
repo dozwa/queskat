@@ -936,11 +936,15 @@ fn the_keys_proposed_for_a_citation_are_the_documents_own_first_and_those_that_b
         hit(Some("smith2020"), "Walking breaks"),
         hit(Some("Smith2021"), "Sitting still"),
         hit(Some("gellow2026"), "Found by its abstract alone"),
+        hit(Some("liu2025"), "Neurotransmission"),
+        hit(Some("bognerInterviewsMit2014"), "Interviews"),
+        hit(Some("clarkSmithers2006"), "By a word of its key"),
     ];
     let keys = |typed: &str| queskat_app::cite_keys(own.clone(), zotero.clone(), typed).into_iter().map(|hit| hit.citekey.unwrap()).collect::<Vec<_>>();
-    assert_eq!(keys("smi"), ["smith2020", "Smith2021", "jones2019", "marino2023"]);
+    // Zotero finds by any field: what does not show the typed letters at the beginning of a word is left out
+    assert_eq!(keys("smi"), ["smith2020", "Smith2021", "jones2019", "marino2023", "clarkSmithers2006"]);
     // nothing typed yet: the document's own sources lead
-    assert_eq!(keys(""), ["jones2019", "smith2020", "marino2023", "Smith2021", "gellow2026"]);
+    assert_eq!(keys(""), ["jones2019", "smith2020", "marino2023", "Smith2021", "gellow2026", "liu2025", "bognerInterviewsMit2014", "clarkSmithers2006"]);
     let many: Vec<Hit> = (0..40).map(|n| hit(Some(&format!("key{n}")), "")).collect();
     assert_eq!(queskat_app::cite_keys(many, Vec::new(), "").len(), 15);
 }

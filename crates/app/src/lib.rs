@@ -89,15 +89,28 @@ const MOST_KEYS: usize = 15;
 /// they are what the document cites from, and in each the keys that begin with what is typed before
 /// those found by an author or a word of the title. Zotero searches every field of an entry, also
 /// its abstract and notes, so of its hits only those stay that show what was typed in what the list
-/// shows: key, authors, title or year. A source both have is proposed once; one without a key
+/// shows, at the beginning of the key or of a word of key, authors, title or year ("smi" is no hit
+/// in "transmission"). A source both have is proposed once; one without a key
 /// cannot be cited by one and is left out.
 pub fn cite_keys(own: Vec<Hit>, zotero: Vec<Hit>, typed: &str) -> Vec<Hit> {
     let typed = typed.to_lowercase();
     let begins = |hit: &Hit| hit.citekey.as_ref().is_some_and(|key| key.to_lowercase().starts_with(&typed));
     let mut seen = std::collections::HashSet::new();
     let shows = |hit: &Hit| {
-        let shown = format!("{} {} {} {}", hit.citekey.as_deref().unwrap_or_default(), hit.authors, hit.title, hit.year).to_lowercase();
-        typed.split_whitespace().all(|word| shown.contains(word))
+        let key = hit.citekey.as_deref().unwrap_or_default();
+        // a key runs its words together (`smithGuidedSelf2006`): a capital begins a word of it
+        let mut words: Vec<String> = Vec::new();
+        for c in format!("{key} {} {} {}", hit.authors, hit.title, hit.year).chars() {
+            if !c.is_alphanumeric() {
+                words.push(String::new());
+            } else {
+                if c.is_uppercase() || words.is_empty() {
+                    words.push(String::new());
+                }
+                words.last_mut().unwrap().extend(c.to_lowercase());
+            }
+        }
+        typed.split_whitespace().all(|word| key.to_lowercase().starts_with(word) || words.iter().any(|said| said.starts_with(word)))
     };
     let mut hits: Vec<Hit> = own.into_iter().chain(zotero.into_iter().filter(shows)).filter(|hit| hit.citekey.as_ref().is_some_and(|key| seen.insert(key.clone()))).collect();
     // a stable sort: within each half the order of the sources stays
