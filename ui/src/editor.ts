@@ -7,7 +7,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { Annotation, Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
+import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, tooltips, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import type { RefHit, Writing } from './api'
 import { exportCheck, type Finding, mended } from './exportcheck'
@@ -440,6 +440,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         styling.of(styled),
         setting.of(viewSetting(false)),
         EditorView.lineWrapping,
+        // a list of proposals keeps inside the text's own area: under the last line it opens upward instead of lying over the bar below
+        tooltips({ tooltipSpace: view => view.scrollDOM.getBoundingClientRect() }),
         // citation keys are proposed where one is typed, and nothing is proposed anywhere else
         autocompletion({
           icons: false,
