@@ -2908,7 +2908,7 @@ test('a file of a project can be exported and disclosed alone or with the whole 
   expect((of as HTMLSelectElement).value).toBe('document')
   await user.selectOptions(screen.getByLabelText('Format'), 'docx')
   await user.selectOptions(of, 'The whole project “book” (3 files)')
-  expect(screen.getByText(/front matter are taken from the first file/)).toBeTruthy()
+  expect(screen.getByText(/every file begins on a new page.*title page in the Project tab/)).toBeTruthy()
   await user.click(screen.getByRole('button', { name: 'Export' }))
   await waitFor(() => expect(calls.exports.at(-1)?.slice(0, 2)).toEqual(['docx', '/work/book.docx']))
   expect(calls.pdf.at(-1)?.wholeProject).toBe(true)

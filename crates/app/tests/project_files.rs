@@ -233,6 +233,9 @@ fn the_whole_project_is_one_text_in_the_files_order_with_notes_and_pictures_that
     let expected = "---\ntitle: Walking\nlang: en\n---\n\n# Introduction\n\nWalking breaks help a lot.[^1]\n\n[^1]: The first chapter's note.\n\n\
                     # Method\n\nWe followed 48 participants.[^f2-1]\n\n![the offices](chapters/images/picture.png)\n\n[^f2-1]: The second chapter's note.\n";
     assert_eq!(whole.text, expected, "the first file's front matter holds for the whole; the second file's note and picture are its own");
+    // for an export the second file begins on a new page, however the export is set; nothing else differs
+    let new_page = "```{=typst}\n#pagebreak(weak: true)\n```\n\n```{=latex}\n\\clearpage\n```\n\n```{=openxml}\n<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n```\n\n";
+    assert_eq!(whole.paged, expected.replace("# Method", &format!("{new_page}# Method")));
 
     // the project's own title page is the front matter of the whole, and no file's is taken: the first's goes too
     let title_page = TitlePage {
@@ -300,6 +303,8 @@ fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_
         assert!(text.contains(part), "the Word file of the whole project has: {part}");
     }
     assert!(has_picture, "the picture of the second file is found from the project's folder");
+    assert_eq!(text.matches("<w:br w:type=\"page\"").count(), 1, "the second file begins on a new page, and nothing of the breaks meant for a PDF is printed");
+    assert!(!text.contains("pagebreak") && !text.contains("clearpage"));
     // and as a PDF with the editor's own Typst, where it is there (CI insists on it)
     if queskat_app::export::local_tools().pdf_engines.iter().any(|engine| engine == "typst") {
         let choice = PdfChoice { engine: Some("typst".into()), whole_project: true, ..Default::default() };
@@ -313,6 +318,7 @@ fn an_export_of_the_whole_project_holds_every_file_and_one_of_a_single_document_
     let made = session.export_document(FileFormat::Docx, &folder.path("book/intro.docx"), &intro, None, &PdfChoice::default());
     made.unwrap();
     let (text, _) = words(&folder.path("book/intro.docx"));
+    assert!(!text.contains("w:type=\"page\""), "a single document gets no page break");
     assert!(text.contains("Walking breaks help.") && !text.contains("We followed 48 participants."), "one document's export is that document");
 }
 

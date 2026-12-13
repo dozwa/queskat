@@ -15,7 +15,13 @@ to a new heading with its version and date; the release workflow does that (see 
 
 #### Changed
 
+- **In an export of a whole project every file begins on a new page,** in a PDF set by Typst or LaTeX and in a Word file: a chapter of a thesis or a book does. Until now the chapters ran on in one piece (#66).
+
 - **The notes for developers name the alpha 0.3.2** as where `main` stands.
+
+#### Fixed
+
+- **The export dialog says where the title of a whole project comes from.** It still named the first file's front matter; since 0.3.1 that is the title page in the Project tab, and the first file only while there is none (#66).
 
 ## Releases
 

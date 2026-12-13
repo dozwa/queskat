@@ -1113,7 +1113,7 @@ impl Session {
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         export::check_target(format, target, &sidecar.document)?;
         let whole = self.whole_text(pdf, document_text)?;
-        let (document_text, folder) = whole.as_ref().map_or((document_text, sidecar.folder.as_str()), |whole| (whole.text.as_str(), whole.folder.as_str()));
+        let (document_text, folder) = whole.as_ref().map_or((document_text, sidecar.folder.as_str()), |whole| (whole.paged.as_str(), whole.folder.as_str()));
         let tools = export::local_tools();
         let engine = pdf.engine.as_ref().or(tools.pdf_engines.first());
         if let Some(chosen) = engine.filter(|chosen| !tools.pdf_engines.contains(chosen)) {

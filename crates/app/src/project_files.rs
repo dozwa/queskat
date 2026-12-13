@@ -438,11 +438,17 @@ pub fn overview(host: &dyn Host, projects: Option<&str>, project: &str, open: Op
 #[derive(Debug, Clone, PartialEq)]
 pub struct Whole {
     pub text: String,
+    /// The same text for an export: every file after the first begins on a new page.
+    pub paged: String,
     /// The files as the project names them.
     pub files: Vec<String>,
     /// The project's folder: the ways of pictures in the text start there.
     pub folder: String,
 }
+
+/// What makes the next file of a whole project begin on a new page, for each way the export is set: pandoc
+/// hands on the one that is meant for what it writes and leaves the others out.
+const NEW_PAGE: &str = "```{=typst}\n#pagebreak(weak: true)\n```\n\n```{=latex}\n\\clearpage\n```\n\n```{=openxml}\n<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>\n```";
 
 /// The project's documents with their paths, in the project's order.
 pub fn members(host: &dyn Host, project: &str) -> Result<Vec<(String, String)>, Said> {
@@ -506,7 +512,8 @@ fn with_own_footnotes(text: &str, number: usize) -> String {
 /// A project that has no title page (one made before it had any) keeps what held until then: the
 /// first file's front matter holds for the whole, and that of the others is left out, since
 /// pandoc would let the last one win. Pictures a file names from a folder of its own are named from the project's
-/// folder. A file that is not there stops it: a book is not exported without one of its chapters.
+/// folder. In `paged`, the text an export is made of, every file after the first begins on a new
+/// page: a chapter does in a book. A file that is not there stops it: a book is not exported without one of its chapters.
 pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Result<Whole, Said> {
     let file = load(host, project)?;
     let folder = folder_of(project);
@@ -532,7 +539,8 @@ pub fn whole(host: &dyn Host, project: &str, open: Option<(&str, &str)>) -> Resu
     if parts.is_empty() {
         return Err(said!("project.no-files", "The project has no files."));
     }
-    Ok(Whole { text: format!("{own_front}{}{}\n", if own_front.is_empty() { "" } else { "\n" }, parts.join("\n\n")), files: file.files, folder })
+    let joined = |between: &str| format!("{own_front}{}{}\n", if own_front.is_empty() { "" } else { "\n" }, parts.join(between));
+    Ok(Whole { text: joined("\n\n"), paged: joined(&format!("\n\n{NEW_PAGE}\n\n")), files: file.files, folder })
 }
 
 #[cfg(test)]
