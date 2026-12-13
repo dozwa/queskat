@@ -61,15 +61,13 @@ impl Session {
 /// The window goes from one document to the next (`before` to `now`, just opened as `opened`).
 /// The author was asked about unsaved changes before, so the copy of the document that is left
 /// goes, unless it is one still on offer: that one waits until it is opened again. A document
-/// opened anew over itself (it joined a project, took over a log) is not offered its own copy.
-pub fn hand_over(before: Option<&Session>, now: &Session, opened: &mut Opened) {
+/// opened anew over itself keeps its copy and is offered it: the window may have been loaded
+/// again without the author's doing (its process ended while the editor went on), and then the
+/// copy is all that is left of what was typed.
+pub fn hand_over(before: Option<&Session>, now: &Session, _opened: &mut Opened) {
     let Some(before) = before else { return };
-    if before.unsaved_offered.load(Ordering::Relaxed) {
+    if before.unsaved_offered.load(Ordering::Relaxed) || before.workspace.sidecar.document == now.workspace.sidecar.document {
         return;
     }
     before.drop_unsaved();
-    if before.workspace.sidecar.document == now.workspace.sidecar.document {
-        now.unsaved_offered.store(false, Ordering::Relaxed);
-        opened.unsaved = None;
-    }
 }

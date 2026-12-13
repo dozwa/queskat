@@ -499,6 +499,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
     removeBibliography: async path => {
       bibFiles = bibFiles.filter(f => f.path !== path)
     },
+    citeKeys: async () => [],
     searchSources: async query => {
       calls.searched.push(query)
       return { from: 'bibliography', hits: [{ citekey: 'smith2020', title: 'Walking breaks and attention', authors: 'Smith, Lee', year: '2020', doi: '10.1000/walk.2020', file: 'refs.bib' }] }

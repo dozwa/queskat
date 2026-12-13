@@ -713,6 +713,8 @@ export const api = {
   },
   setStyle: (path: string, documentText: string) => invoke<void>('set_style', { path, documentText }),
   removeStyle: () => invoke<void>('remove_style'),
+  /** The sources whose keys fit what is typed of a citation key: the document's own bibliography files first, then Zotero on this computer. */
+  citeKeys: (typed: string, documentText: string) => invoke<RefHit[]>('cite_keys', { typed, documentText }),
   searchSources: (query: string, documentText: string) => invoke<SourceHits>('search_sources', { query, documentText }),
   /** One step of the reference check, from the reference with this number on: the result so far, and how many the whole check has. */
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),

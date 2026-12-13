@@ -142,6 +142,7 @@ export const bridgeApi: Api = {
   pickWordTemplate: async () => null,
   setStyle: (path, documentText) => call('set_style', { path, documentText }),
   removeStyle: () => call('remove_style'),
+  citeKeys: (typed, documentText) => call('cite_keys', { typed, documentText }),
   searchSources: (query, documentText) => call('search_sources', { query, documentText }),
   checkReferencesPart: (documentText, from, citedOnly) => call('check_references_part', { documentText, from, citedOnly }),
   stopAnswer: () => Promise.reject('The bridge cannot stop an answer.'),

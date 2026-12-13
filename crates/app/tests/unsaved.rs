@@ -94,12 +94,13 @@ fn going_to_another_document_leaves_no_copy_of_the_one_left_but_a_copy_on_offer_
     unsaved::hand_over(Some(&thesis), &notes, &mut opened);
     assert_eq!(copies(&host), Vec::<String>::new());
 
-    // opened anew over itself: its own copy is not offered to it
+    // opened anew over itself, as when the window alone stopped and was loaded again: the copy is offered
     let (thesis, _) = open(DOCUMENT);
     thesis.keep_unsaved(TYPED).unwrap();
     let (anew, mut opened) = open(DOCUMENT);
     unsaved::hand_over(Some(&thesis), &anew, &mut opened);
-    assert_eq!((opened.unsaved, copies(&host)), (None, Vec::new()));
+    assert_eq!((opened.unsaved.as_deref(), copies(&host).len()), (Some(TYPED), 1));
+    anew.drop_unsaved();
 
     // a copy from before a stop, and the author goes on to another document without choosing: it waits
     anew.keep_unsaved(TYPED).unwrap();

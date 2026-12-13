@@ -347,6 +347,7 @@ impl Bridge {
             "set_style" => Ok(self.session()?.set_style(&text("path"), &text("documentText")).map(|_| Value::Null)?),
             "remove_style" => Ok(self.session()?.remove_style().map(|_| Value::Null)?),
             "remove_bibliography" => Ok(self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null)?),
+            "cite_keys" => Ok(json!(runtime.block_on(self.session()?.cite_keys(&text("typed"), &text("documentText"))))),
             "search_sources" => Ok(json!(runtime.block_on(self.session()?.search_sources(&text("query"), &text("documentText"))))),
             "check_references_part" => runtime
                 .block_on(self.session()?.check_references_part_online(

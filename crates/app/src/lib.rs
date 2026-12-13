@@ -82,6 +82,24 @@ pub struct Opened {
     pub unsaved: Option<String>,
 }
 
+/// The most citation keys proposed at once.
+const MOST_KEYS: usize = 15;
+
+/// The keys to propose for what is typed of one: the document's own sources before Zotero's, since
+/// they are what the document cites from, and in each the keys that begin with what is typed before
+/// those found by an author or a word of the title. A source both have is proposed once; one
+/// without a key cannot be cited by one and is left out.
+pub fn cite_keys(own: Vec<Hit>, zotero: Vec<Hit>, typed: &str) -> Vec<Hit> {
+    let typed = typed.to_lowercase();
+    let begins = |hit: &Hit| hit.citekey.as_ref().is_some_and(|key| key.to_lowercase().starts_with(&typed));
+    let mut seen = std::collections::HashSet::new();
+    let mut hits: Vec<Hit> = own.into_iter().chain(zotero).filter(|hit| hit.citekey.as_ref().is_some_and(|key| seen.insert(key.clone()))).collect();
+    // a stable sort: within each half the order of the sources stays
+    hits.sort_by_key(|hit| !begins(hit));
+    hits.truncate(MOST_KEYS);
+    hits
+}
+
 /// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
 pub const NO_LATEX_EXPORT: &str =
     "A LaTeX document is not exported through pandoc: its PDF is made by LaTeX itself, from the document's own class and packages. Use “Build PDF”, or build it in Overleaf.";
@@ -1044,6 +1062,14 @@ impl Session {
     /// The references in the document's bibliography files that hold every word of the query.
     pub fn search_bibliography(&self, query: &str, document_text: &str) -> Vec<Hit> {
         search(&load_bibliography(self.workspace.host.as_ref(), &self.workspace.sidecar, document_text).entries, query, 15)
+    }
+
+    /// The sources whose keys are proposed while a citation is typed (`cite_keys`): from the document's
+    /// own bibliography files and from the author's running Zotero, where Better BibTeX knows its keys.
+    pub async fn cite_keys(&self, typed: &str, document_text: &str) -> Vec<Hit> {
+        let own = self.search_bibliography(typed, document_text);
+        let zotero = queskat_backends::lookup::better_bibtex_search(typed, MOST_KEYS).await.unwrap_or_default();
+        cite_keys(own, zotero, typed)
     }
 
     /// The author's running Zotero first (through Better BibTeX, which knows the citekeys, else its own API); their bibliography files when Zotero is not reachable.

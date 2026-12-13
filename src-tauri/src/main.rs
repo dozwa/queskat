@@ -1389,6 +1389,13 @@ async fn search_sources(editor: State<'_, Editor>, query: String, document_text:
     Ok(session.search_sources(&query, &document_text).await)
 }
 
+/// The sources whose keys fit what is typed of a citation key, to propose them at the cursor.
+#[tauri::command]
+async fn cite_keys(editor: State<'_, Editor>, typed: String, document_text: String) -> Result<Vec<queskat_core::sources::Hit>, Said> {
+    let session = editor.session()?;
+    Ok(session.cite_keys(&typed, &document_text).await)
+}
+
 /// One step of the reference check; the window asks for the next until all are done or the author stops it.
 #[tauri::command]
 async fn check_references_part(editor: State<'_, Editor>, document_text: String, from: usize, cited_only: bool) -> Result<queskat_app::CheckedPart, Said> {
@@ -1800,6 +1807,7 @@ fn main() {
             set_style,
             remove_style,
             search_sources,
+            cite_keys,
             check_references_part,
             export_setup,
             keep_export_choice,
