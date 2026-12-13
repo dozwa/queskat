@@ -20,6 +20,7 @@ pub mod shown;
 pub mod states;
 pub mod support;
 pub mod terms;
+pub mod unsaved;
 pub mod update_check;
 pub mod usage;
 pub mod word;
@@ -77,6 +78,45 @@ pub struct Opened {
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
     pub notices: Vec<queskat_core::stored::Notice>,
+    /// Text typed and not saved when the editor last stopped without asking, where it differs from the file's: offered to the author.
+    pub unsaved: Option<String>,
+}
+
+/// The most citation keys proposed at once.
+const MOST_KEYS: usize = 15;
+
+/// The keys to propose for what is typed of one: the document's own sources before Zotero's, since
+/// they are what the document cites from, and in each the keys that begin with what is typed before
+/// those found by an author or a word of the title. Zotero searches every field of an entry, also
+/// its abstract and notes, so of its hits only those stay that show what was typed in what the list
+/// shows, at the beginning of the key or of a word of key, authors, title or year ("smi" is no hit
+/// in "transmission"). A source both have is proposed once; one without a key
+/// cannot be cited by one and is left out.
+pub fn cite_keys(own: Vec<Hit>, zotero: Vec<Hit>, typed: &str) -> Vec<Hit> {
+    let typed = typed.to_lowercase();
+    let begins = |hit: &Hit| hit.citekey.as_ref().is_some_and(|key| key.to_lowercase().starts_with(&typed));
+    let mut seen = std::collections::HashSet::new();
+    let shows = |hit: &Hit| {
+        let key = hit.citekey.as_deref().unwrap_or_default();
+        // a key runs its words together (`smithGuidedSelf2006`): a capital begins a word of it
+        let mut words: Vec<String> = Vec::new();
+        for c in format!("{key} {} {} {}", hit.authors, hit.title, hit.year).chars() {
+            if !c.is_alphanumeric() {
+                words.push(String::new());
+            } else {
+                if c.is_uppercase() || words.is_empty() {
+                    words.push(String::new());
+                }
+                words.last_mut().unwrap().extend(c.to_lowercase());
+            }
+        }
+        typed.split_whitespace().all(|word| key.to_lowercase().starts_with(word) || words.iter().any(|said| said.starts_with(word)))
+    };
+    let mut hits: Vec<Hit> = own.into_iter().chain(zotero.into_iter().filter(shows)).filter(|hit| hit.citekey.as_ref().is_some_and(|key| seen.insert(key.clone()))).collect();
+    // a stable sort: within each half the order of the sources stays
+    hits.sort_by_key(|hit| !begins(hit));
+    hits.truncate(MOST_KEYS);
+    hits
 }
 
 /// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
@@ -507,6 +547,8 @@ pub struct Session {
     kept_states: std::sync::atomic::AtomicU32,
     /// Set to stop the build of a LaTeX document's PDF that is running.
     build_stop: Arc<AtomicBool>,
+    /// Unsaved text from before the editor last stopped is offered and the author has not chosen yet (`unsaved`).
+    unsaved_offered: AtomicBool,
 }
 
 /// Live review as the Live tab shows it.
@@ -721,6 +763,7 @@ impl Session {
         let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw, projects) };
         // the window works with `\n` between lines; a save gives the file its own endings back
         let text = disk::lf(&raw);
+        let unsaved = unsaved::left(workspace.host.as_ref(), &workspace.sidecar, &text);
         let opened = Opened {
             path: path.to_string(),
             name: workspace.sidecar.name.clone(),
@@ -729,6 +772,7 @@ impl Session {
             language: workspace.language.clone(),
             orphans,
             notices,
+            unsaved,
         };
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
@@ -742,6 +786,7 @@ impl Session {
             projects: projects.map(String::from),
             project,
             kept_states: Default::default(),
+            unsaved_offered: AtomicBool::new(opened.unsaved.is_some()),
             build_stop: Default::default(),
         };
         session.remember_place();
@@ -821,6 +866,7 @@ impl Session {
         };
         // after the log has what this save found: a state's moment is what the log is set back to with it
         self.keep_state(text)?;
+        self.drop_unsaved();
         Ok(Saved { found, changed_outside: false })
     }
 
@@ -1035,6 +1081,14 @@ impl Session {
     /// The references in the document's bibliography files that hold every word of the query.
     pub fn search_bibliography(&self, query: &str, document_text: &str) -> Vec<Hit> {
         search(&load_bibliography(self.workspace.host.as_ref(), &self.workspace.sidecar, document_text).entries, query, 15)
+    }
+
+    /// The sources whose keys are proposed while a citation is typed (`cite_keys`): from the document's
+    /// own bibliography files and from the author's running Zotero, where Better BibTeX knows its keys.
+    pub async fn cite_keys(&self, typed: &str, document_text: &str) -> Vec<Hit> {
+        let own = self.search_bibliography(typed, document_text);
+        let zotero = queskat_backends::lookup::better_bibtex_search(typed, MOST_KEYS).await.unwrap_or_default();
+        cite_keys(own, zotero, typed)
     }
 
     /// The author's running Zotero first (through Better BibTeX, which knows the citekeys, else its own API); their bibliography files when Zotero is not reachable.
@@ -1757,6 +1811,8 @@ impl Session {
         // the file keeps its line endings at the new place too
         let document_text = &disk::with_endings(&self.disk.lock().unwrap(), document_text);
         host.write(target, document_text).map_err(|e| said!("files.not-written", "{file} could not be written: {why}", file = target.to_string(), why = e))?;
+        // what was unsaved is in the new file now, and the copy must not travel on with the settings
+        self.drop_unsaved();
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
         if host.exists(&sidecar.dir()) {

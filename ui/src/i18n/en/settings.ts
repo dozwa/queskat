@@ -164,6 +164,7 @@ export const settings = {
     open: 'Open a document',
     new: 'New document',
     find: 'Find and replace',
+    outline: 'Outline',
     export: 'Export to PDF or Word',
     ask: 'Go to the question field',
     settings: 'Settings',

@@ -2,7 +2,7 @@
   "name": "queskat-ui",
   "private": true,
   "license": "MIT",
-  "version": "0.3.1-alpha",
+  "version": "0.3.2-dev",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,6 +11,7 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.1",
     "@codemirror/lang-markdown": "^6.5.2",
     "@codemirror/lang-yaml": "^6.1.3",

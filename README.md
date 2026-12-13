@@ -91,12 +91,30 @@ How the two are steered is in [`DEVELOPING.md`](DEVELOPING.md), signing and rele
 
 ## What changed
 
+**0.3.0 and 0.3.1, alpha (2026-12-11):** the editor asks at its first start for agreement to its
+terms of use and, separately and freely, whether it may send its maker usage figures: a sign of
+use, a session's figures, and which of its functions are used.
+
+**0.2.6, alpha (2026-12-11):** "New…" begins a markdown or LaTeX document or project; the editor
+looks for LaTeX on the computer and leads to an installer or links one; hints on a LaTeX text;
+"How LaTeX works".
+
+**0.2.4 and 0.2.5, alpha (2026-12-10 and 11):** colour schemes and an accent colour of your own;
+a title page for a project of several files; what the app reports in German; how many hints a
+live review may bring.
+
+**0.2.3, alpha (2026-12-06):** LaTeX documents, with their PDF built by the LaTeX on the computer;
+commit, pull and push from the editor; an expert's answer as a report of single points; a review
+of a part of the document.
+
+**0.2.2, alpha (2026-12-02):** the editor updates itself; closing with unsaved changes asks
+first; the disclosure lies beside the document, also as a Word file or a PDF.
+
 **0.2.1, alpha (2026-11-30):** the new name QuesKat and its logo; projects of several files;
 going back to a saved state with the record of AI use; chats from other AI tools kept in the
 record; type and layout of a PDF and a Word file, with a preview and kept layouts; find and
 replace, pictures by button, drop and paste, comment out, a count of words and characters;
-updates from inside the app (built, still switched off); terms of use; four tabs in the side
-panel as standard.
+four tabs in the side panel as standard.
 
 **0.1.0, alpha (2026-11-24):** the first alpha. Ask, classify, log and disclosure; experts and
 live review; plan, references and export to PDF and Word; installers for macOS, Windows and Linux.
@@ -107,7 +125,12 @@ What `dev` holds beyond the last alpha is at the top of the changelog. Every cha
 
 When you ask, your question and your document go to the AI you set up; with a model on your own
 computer nothing leaves it. A document in a git repository is pushed to that repository's server
-only when you press Push, with the files you chose for the commit. Details: [Privacy](https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where)
+only when you press Push, with the files you chose for the commit.
+
+The editor tells its maker nothing about you or your use of it unless you agree: it asks once,
+with nothing ticked, whether it may send a sign of use, a session's figures and counts of the
+functions used, never your text. At each start a released version reads one file on GitHub that
+names the newest version, which can be switched off. Details: [Privacy](https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where)
 in the wiki, and the privacy statement [`docs/PRIVACY.md`](docs/PRIVACY.md) ([Deutsch](docs/DATENSCHUTZ.md)).
 
 QuesKat is free software under the MIT licence: see [LICENSE](LICENSE). Terms of use:

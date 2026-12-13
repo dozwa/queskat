@@ -1,14 +1,15 @@
 // The writing surface: markdown source, styled in place. Headings look like headings and bold
 // looks bold; the marks (`#`, `**`, backticks) are hidden except on the line the cursor is in,
 // so what is saved is always plain markdown and nothing is hidden from the author for long.
+import { autocompletion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete'
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { yamlFrontmatter } from '@codemirror/lang-yaml'
 import { HighlightStyle, syntaxHighlighting, syntaxTree } from '@codemirror/language'
 import { Annotation, Compartment, EditorSelection, EditorState, Facet, type Range, StateEffect, StateField, Transaction } from '@codemirror/state'
-import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
+import { Decoration, type DecorationSet, EditorView, keymap, lineNumbers, tooltips, ViewPlugin, type ViewUpdate, WidgetType } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import type { Writing } from './api'
+import type { RefHit, Writing } from './api'
 import { exportCheck, type Finding, mended } from './exportcheck'
 import { exportView, exportViewConfig } from './exportview'
 import { formatLatex, latexLanguage, latexStyles, loadPackage } from './latex'
@@ -344,6 +345,8 @@ export type Editor = {
   insert(text: string): void
   /** Puts the cursor on a 1-based line and scrolls it into view. */
   jumpToLine(line: number): void
+  /** The 1-based line the cursor is on. */
+  cursorLine(): number
   /** Writes a markdown element at the cursor or around what is selected. `picture` is the path of a chosen picture, for 'image'. */
   format(kind: Format, picture?: string): void
   /** In a LaTeX document, writes `\\usepackage{name}` into the preamble; false where the text has none, and nothing is written. */
@@ -376,7 +379,28 @@ export type EditorHandlers = {
   onSelect?(from: number, to: number, lines: [number, number]): void
   /** A picture the text names, by the way it is written, as an address the view can draw; null when it cannot be drawn. */
   loadPicture?(way: string): Promise<string | null>
+  /** The author's sources that fit what is typed of a citation key so far, to propose their keys (#99). */
+  citeKeys?(typed: string): Promise<RefHit[]>
 }
+
+/**
+ * Where a citation key is being typed: `before` is the line up to the cursor. Returns what is typed
+ * of the key so far, or null where the cursor is not in a citation. In markdown that is after `@`
+ * inside square brackets (`[@`, `[see @`, `[@a; @`, `[-@`), so that an e-mail address or a name
+ * with an `@` proposes nothing; in LaTeX it is inside the braces of `\cite` and its relatives
+ * (`\citep`, `\textcite`, `\autocite`, …), after the last comma.
+ */
+export function citationTyped(before: string, isLatex: boolean): string | null {
+  if (isLatex) return /\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{(?:[^{}]*,)?\s*([^{},\s]*)$/.exec(before)?.[1] ?? null
+  const found = /(?:^|[\s[;-])@([\p{L}\p{N}_:.#$%&+?<>~/-]*)$/u.exec(before)
+  if (found === null) return null
+  // inside brackets that are still open on this line
+  const upTo = before.slice(0, found.index + 1)
+  return upTo.lastIndexOf('[') > upTo.lastIndexOf(']') ? found[1]! : null
+}
+
+/** A source as a proposal says it beside its key: who, when, and the title, so that the right one of two is taken. */
+const citedAs = (hit: RefHit) => [[hit.authors, hit.year].filter(part => part !== '').join(' '), hit.title].filter(part => part !== '').join(': ')
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
   const [numbering, styling, spelling, marking, lining, setting, speaking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
@@ -416,6 +440,25 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
         styling.of(styled),
         setting.of(viewSetting(false)),
         EditorView.lineWrapping,
+        // a list of proposals keeps inside the text's own area: under the last line it opens upward instead of lying over the bar below
+        tooltips({ tooltipSpace: view => view.scrollDOM.getBoundingClientRect() }),
+        // citation keys are proposed where one is typed, and nothing is proposed anywhere else
+        autocompletion({
+          icons: false,
+          override: [
+            async (context: CompletionContext): Promise<CompletionResult | null> => {
+              if (handlers.citeKeys === undefined) return null
+              const line = context.state.doc.lineAt(context.pos)
+              const typed = citationTyped(line.text.slice(0, context.pos - line.from), isLatex)
+              if (typed === null) return null
+              const hits = await handlers.citeKeys(typed).catch(() => [])
+              if (context.aborted) return null
+              const options = hits.filter(hit => hit.citekey !== null).map(hit => ({ label: hit.citekey!, detail: citedAs(hit) }))
+              // the sources were searched by key, author, title and year: the list is not narrowed again by the key alone
+              return options.length === 0 ? null : { from: context.pos - typed.length, options, filter: false }
+            },
+          ],
+        }),
         dropPlace,
         lining.of(linesChecked.of(true)),
         exportDifferences,
@@ -486,6 +529,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       view.dispatch({ selection: { anchor: target.from }, effects: EditorView.scrollIntoView(target.from, { y: 'center' }) })
       view.focus()
     },
+    cursorLine: () => view.state.doc.lineAt(view.state.selection.main.head).number,
     format: (kind, picture) => (isLatex ? formatLatex(view, kind, picture) : format(view, kind, picture)),
     loadPackage: name => isLatex && loadPackage(view, name),
     find: () => openSearch(view),

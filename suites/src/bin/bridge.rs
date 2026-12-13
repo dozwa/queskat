@@ -52,7 +52,10 @@ impl Bridge {
         let projects = std::env::var("QUESKAT_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
         let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
         session.set_kept_states(self.preferences.lock().unwrap().states_to_keep());
-        *self.session.lock().unwrap() = Some(Arc::new(session));
+        let mut open = self.session.lock().unwrap();
+        queskat_app::unsaved::hand_over(open.as_deref(), &session, &mut opened);
+        *open = Some(Arc::new(session));
+        drop(open);
         let mut notices = self.notices.lock().unwrap();
         notices.append(&mut opened.notices);
         opened.notices = notices.clone();
@@ -203,6 +206,11 @@ impl Bridge {
             "save_document" => Ok(self.session()?.save_checked(&text("text")).map(|saved| json!(saved))?),
             "document_on_disk" => Ok(self.session()?.on_disk().map(|found| json!(found))?),
             "reload_document" => Ok(self.session()?.reload(args["unsaved"].as_str()).map(|text| json!(text))?),
+            "keep_unsaved" => Ok(self.session()?.keep_unsaved(&text("text")).map(|_| Value::Null)?),
+            "drop_unsaved" => {
+                self.session()?.drop_unsaved();
+                Ok(Value::Null)
+            }
             "keep_document" => Ok(self.session()?.keep_mine().map(|_| Value::Null)?),
             "git_state" => Ok(self.session()?.git_state(&text("documentText")).map(|found| json!(found))?),
             "git_set_sidecar" => {
@@ -339,6 +347,7 @@ impl Bridge {
             "set_style" => Ok(self.session()?.set_style(&text("path"), &text("documentText")).map(|_| Value::Null)?),
             "remove_style" => Ok(self.session()?.remove_style().map(|_| Value::Null)?),
             "remove_bibliography" => Ok(self.session()?.remove_bibliography(&text("path")).map(|_| Value::Null)?),
+            "cite_keys" => Ok(json!(runtime.block_on(self.session()?.cite_keys(&text("typed"), &text("documentText"))))),
             "search_sources" => Ok(json!(runtime.block_on(self.session()?.search_sources(&text("query"), &text("documentText"))))),
             "check_references_part" => runtime
                 .block_on(self.session()?.check_references_part_online(

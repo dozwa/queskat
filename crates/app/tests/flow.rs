@@ -918,3 +918,33 @@ async fn a_document_moved_to_another_folder_without_its_log_is_offered_the_log_i
     std::fs::write(folder.path("new/unrelated.md"), "# Rewritten since\n").unwrap();
     assert!(open("new/unrelated.md").1.orphans.is_empty());
 }
+
+#[test]
+fn the_keys_proposed_for_a_citation_are_the_documents_own_first_and_those_that_begin_as_typed_before_the_rest() {
+    use queskat_core::sources::Hit;
+    let hit = |key: Option<&str>, title: &str| Hit {
+        citekey: key.map(String::from),
+        title: title.into(),
+        authors: String::new(),
+        year: String::new(),
+        doi: String::new(),
+        file: String::new(),
+    };
+    let own = vec![hit(Some("jones2019"), "With Smith on walking"), hit(Some("smith2020"), "Walking breaks"), hit(None, "Smith without a key")];
+    let zotero = vec![
+        hit(Some("marino2023"), "Found by a word: Smith"),
+        hit(Some("smith2020"), "Walking breaks"),
+        hit(Some("Smith2021"), "Sitting still"),
+        hit(Some("gellow2026"), "Found by its abstract alone"),
+        hit(Some("liu2025"), "Neurotransmission"),
+        hit(Some("bognerInterviewsMit2014"), "Interviews"),
+        hit(Some("clarkSmithers2006"), "By a word of its key"),
+    ];
+    let keys = |typed: &str| queskat_app::cite_keys(own.clone(), zotero.clone(), typed).into_iter().map(|hit| hit.citekey.unwrap()).collect::<Vec<_>>();
+    // Zotero finds by any field: what does not show the typed letters at the beginning of a word is left out
+    assert_eq!(keys("smi"), ["smith2020", "Smith2021", "jones2019", "marino2023", "clarkSmithers2006"]);
+    // nothing typed yet: the document's own sources lead
+    assert_eq!(keys(""), ["jones2019", "smith2020", "marino2023", "Smith2021", "gellow2026", "liu2025", "bognerInterviewsMit2014", "clarkSmithers2006"]);
+    let many: Vec<Hit> = (0..40).map(|n| hit(Some(&format!("key{n}")), "")).collect();
+    assert_eq!(queskat_app::cite_keys(many, Vec::new(), "").len(), 15);
+}

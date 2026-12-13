@@ -1,5 +1,5 @@
 import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react'
-import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse, Part } from './api'
+import type { Figures, LatexView, ScopePlan, ProjectView as Project, ProjectOverview, Counted, Picture, PicturesToMove, AiTextRow, Api, AskEvent, LiveView, LogView, ScopeView, SourcesView, Opened, PartyView, SettingsView, ThreadMessage, UpdateFound, Use, GitState, Sidecar, FormChoice, PointUse, Part, Section } from './api'
 import { ExpertsPanel } from './experts'
 import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
@@ -15,7 +15,7 @@ import { FormatBar, MarkdownHelp } from './formatbar'
 import { SidecarDialog, SyncDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
-import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf } from './preferences'
+import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf, showKeys } from './preferences'
 import { guideOpensWith } from './more'
 import { SettingsDialog } from './settings'
 import { OutsideDialog, StatesDialog } from './states'
@@ -24,6 +24,8 @@ import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
+/** How often unsaved text is kept aside while the author writes. */
+const KEEP_ASIDE_MS = 5000
 const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
@@ -90,6 +92,16 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [outside, setOutside] = useState<string | null>(null)
   const outsideRef = useRef(outside)
   outsideRef.current = outside
+  /** Text typed and not saved when the editor last stopped without asking, until the author has taken it back or dropped it (#97). */
+  const [left, setLeft] = useState<string | null>(null)
+  const leftRef = useRef(left)
+  leftRef.current = left
+  /** The document's headings while the outline is open (#98), with the line the cursor was on when it opened. */
+  const [outline, setOutline] = useState<{ sections: Section[]; line: number } | null>(null)
+  const [outlineOpened, setOutlineOpened] = useState(0)
+  const [outlineClosed, setOutlineClosed] = useState(0)
+  /** The text last kept aside, so that the same text is not handed over twice. */
+  const keptAside = useRef<string | null>(null)
   /** Something the author is told and that stays until dismissed: the file was loaded again. */
   const [told, setTold] = useState('')
   /** A picture was placed in a LaTeX document that does not load the package it is set with: said until dismissed or mended. */
@@ -296,6 +308,23 @@ export function App({ api, makeEditor = createEditor }: Props) {
       fail(e)
     }
   }
+  /** The author takes back what was typed and not saved when the editor stopped: into the window, unsaved as it was. */
+  const takeLeft = async () => {
+    if (editor.current === null || left === null) return
+    editor.current.replaceText(left)
+    setDirty(true)
+    setLeft(null)
+    setDialog(null)
+    keptAside.current = left
+    // it stays kept aside, and counts as chosen
+    await api.keepUnsaved(left).catch(fail)
+  }
+  /** The author drops it: the copy is removed. */
+  const dropLeft = async () => {
+    setLeft(null)
+    setDialog(null)
+    await api.dropUnsaved().catch(fail)
+  }
   /** The author keeps their text; the next save writes over the file. */
   const keepMine = async () => {
     try {
@@ -500,6 +529,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setLive(null)
       setError('')
       setOutside(null)
+      setLeft(opened.unsaved ?? null)
+      keptAside.current = null
       setTold('')
       setGraphicx(null)
       setLatexWhole(null)
@@ -567,6 +598,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       onChecked: setDiffers,
       // the view draws the pictures the text names; the window reads no files itself
       loadPicture: way => api.pictureShown(way),
+      // from the author's own bibliography files and from Zotero on this computer: nothing leaves it
+      citeKeys: typed => api.citeKeys(typed, editor.current?.getText() ?? ''),
       onSelect: (from, to, lines) => {
         window.clearTimeout(selecting.current)
         setSelectedLines(from === to ? null : lines)
@@ -945,6 +978,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
       window.removeEventListener('focus', look)
     }
   }, [isOpen])
+  // what is typed and not saved is kept aside every few seconds, so that a crash or a power cut does not cost it (#97);
+  // not while a copy from before is on offer: that one stays until the author has chosen
+  useEffect(() => {
+    if (!isDirty) keptAside.current = null
+    if (!isOpen || !isDirty) return
+    const timer = window.setInterval(() => {
+      const text = editor.current?.getText()
+      if (text === undefined || leftRef.current !== null || text === keptAside.current) return
+      keptAside.current = text
+      api.keepUnsaved(text).catch(() => (keptAside.current = null))
+    }, KEEP_ASIDE_MS)
+    return () => window.clearInterval(timer)
+  }, [api, isOpen, isDirty])
   // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
   useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
   useEffect(
@@ -952,6 +998,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       api.onCloseAsked(async () => {
         const choice = await api.askBeforeClosing()
         if (choice === 'stay' || (choice === 'save' && !(await saveRef.current()))) return
+        // given up knowingly: no copy is left to be offered at the next start
+        if (choice === 'discard' && leftRef.current === null) await api.dropUnsaved().catch(() => {})
         await api.quit()
       }),
     [api],
@@ -972,6 +1020,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     else if (action === 'save') void save()
     else if (action === 'export') exportIt()
     else if (action === 'find') editor.current?.find()
+    else if (action === 'outline') setOutlineOpened(n => n + 1)
     else if (action === 'ask') {
       setTab('ask')
       window.setTimeout(() => document.querySelector<HTMLElement>('.composer textarea')?.focus())
@@ -1000,7 +1049,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       const action = (Object.keys(keys) as Action[]).find(id => keys[id] === pressed)
       if (action === undefined) return
       // a markdown shortcut writes into the text, so it only works while the cursor is there
-      const isOfTheWindow = ['save', 'open', 'new', 'find', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
+      const isOfTheWindow = ['save', 'open', 'new', 'find', 'outline', 'export', 'settings', 'ask', 'buttons', 'lineNumbers', 'source', 'calm'].includes(action) || action in TAB_OF
       if (!isOfTheWindow && !(event.target instanceof Element && event.target.closest('.sheet') !== null)) return
       event.preventDefault()
       event.stopPropagation()
@@ -1121,6 +1170,21 @@ export function App({ api, makeEditor = createEditor }: Props) {
         </span>
         <span className="spacer" />
         <Popover
+          className="outline"
+          label={m.app.outlineLabel}
+          title={m.app.outlineTitle(showKeys(shortcutsOf(preferences.shortcuts).outline))}
+          opened={outlineOpened}
+          closed={outlineClosed}
+          onOpen={() => {
+            const line = editor.current?.cursorLine() ?? 1
+            setOutline(null)
+            void api.sections(editor.current?.getText() ?? '').then(sections => setOutline({ sections, line }), () => setOutline({ sections: [], line }))
+          }}
+          opener={m.app.outline}
+        >
+          {outline !== null && <Outline sections={outline.sections} line={outline.line} isLatex={isLatex} onGo={line => (editor.current?.jumpToLine(line), setOutlineClosed(n => n + 1))} />}
+        </Popover>
+        <Popover
           className="count"
           label={m.app.countDetail}
           title={m.app.countDetailTitle}
@@ -1168,6 +1232,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
           <button className="link" onClick={() => void takeOutside()}>{m.app.outsideTake}</button>
           <button className="link" onClick={() => void keepMine()}>{m.app.outsideKeep}</button>
+        </div>
+      )}
+      {left !== null && (
+        <div className="notice waits" role="alert">
+          <p>{m.app.unsavedLeft}</p>
+          <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
+          <button className="link" onClick={() => void takeLeft()}>{m.app.unsavedTake}</button>
+          <button className="link" onClick={() => void dropLeft()}>{m.app.unsavedDrop}</button>
         </div>
       )}
       {told !== '' && (
@@ -1390,6 +1462,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {otherDialogs}
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (placePicture(chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {dialog === 'outside' && outside === null && left !== null && <OutsideDialog words={m.dialogs.unsaved} present={editor.current?.getText() ?? ''} theirs={left} onTake={() => void takeLeft()} onKeep={() => void dropLeft()} onClose={() => setDialog(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
@@ -1481,4 +1554,24 @@ function CountDetail({ whole, selected, figures, latex = null }: { whole: Counte
 
 export function shownVersion(version: string, alpha: (version: string) => string): string {
   return version.includes('-') ? version : alpha(version)
+}
+
+/**
+ * The document's headings by their levels, to go to one: the section the cursor is in is marked.
+ * Looked at and closed, so a small panel; a click on a heading puts the cursor there and closes it.
+ */
+function Outline({ sections, line, isLatex, onGo }: { sections: Section[]; /** The line the cursor is on. */ line: number; isLatex: boolean; onGo(line: number): void }) {
+  if (sections.length === 0) return <p className="muted">{m.app.outlineNone(isLatex)}</p>
+  const top = Math.min(...sections.map(section => section.level))
+  // the innermost section that holds the cursor: the last heading above it
+  const here = sections.reduce((found, section, at) => (section.from <= line ? at : found), -1)
+  return (
+    <ol className="outline-list">
+      {sections.map((section, at) => (
+        <li key={`${section.from}`} style={{ paddingLeft: `${(section.level - top) * 14}px` }}>
+          <button className="link" aria-current={at === here ? 'location' : undefined} title={at === here ? m.app.outlineHere : undefined} onClick={() => onGo(section.from)}>{section.title}</button>
+        </li>
+      ))}
+    </ol>
+  )
 }

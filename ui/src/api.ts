@@ -29,7 +29,7 @@ export type GitConflict = { path: string; isDocument: boolean; what: 'both' | 'd
 /** What a document is written in; its file's name says which. */
 export type Writing = 'markdown' | 'latex'
 
-export type Opened = { path: string; name: string; text: string; format: Writing; language: string; orphans: Orphan[]; notices: StoredNotice[] }
+export type Opened = { path: string; name: string; text: string; format: Writing; language: string; orphans: Orphan[]; notices: StoredNotice[]; /** Text typed and not saved when the editor last stopped without asking: offered to the author. */ unsaved?: string | null }
 
 export type BibFile = { path: string; name: string; format: string; entries: number; isFromDocument: boolean; error?: string }
 export type RefRecord = { doi: string; title: string; year: string }
@@ -615,6 +615,10 @@ export const api = {
   reloadDocument: (unsaved: string | null) => invoke<string>('reload_document', { unsaved }),
   /** The author keeps the window's text although the file was changed outside: the next save writes over the file. */
   keepDocument: () => invoke<void>('keep_document'),
+  /** Keeps the window's unsaved text aside on this computer, in case the editor stops without asking. A save removes the copy. */
+  keepUnsaved: (text: string) => invoke<void>('keep_unsaved', { text }),
+  /** Removes that copy: the author gave the changes up, or dropped a copy that was offered. */
+  dropUnsaved: () => invoke<void>('drop_unsaved'),
   /** The repository the open document lies in; null for a document in none. */
   gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
   gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
@@ -709,6 +713,8 @@ export const api = {
   },
   setStyle: (path: string, documentText: string) => invoke<void>('set_style', { path, documentText }),
   removeStyle: () => invoke<void>('remove_style'),
+  /** The sources whose keys fit what is typed of a citation key: the document's own bibliography files first, then Zotero on this computer. */
+  citeKeys: (typed: string, documentText: string) => invoke<RefHit[]>('cite_keys', { typed, documentText }),
   searchSources: (query: string, documentText: string) => invoke<SourceHits>('search_sources', { query, documentText }),
   /** One step of the reference check, from the reference with this number on: the result so far, and how many the whole check has. */
   checkReferencesPart: (documentText: string, from: number, citedOnly: boolean) => invoke<{ checked: NonNullable<SourcesView['checked']>; total: number }>('check_references_part', { documentText, from, citedOnly }),

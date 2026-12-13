@@ -166,6 +166,7 @@ export const settings: typeof pattern = {
     open: 'Dokument öffnen',
     new: 'Neues Dokument',
     find: 'Suchen und Ersetzen',
+    outline: 'Gliederung',
     export: 'Nach PDF oder Word exportieren',
     ask: 'Zum Fragefeld gehen',
     settings: 'Einstellungen',

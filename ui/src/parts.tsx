@@ -107,15 +107,20 @@ export function Working({ children, done, total, count, onStop }: { children: Re
  * click on that thing and closes by a click elsewhere or Escape; nothing in it is saved, and nothing that must
  * not be missed is put here.
  */
-export function Popover({ opener, label, title, className, onOpen, opened, children }: { /** Counts up to open the panel from elsewhere (a link that leads to it). */ opened?: number; /** What the button shows: the thing the detail is about. */ opener: ReactNode; /** The panel's name, for a screen reader. */ label: string; title?: string; className?: string; onOpen?: () => void; children: ReactNode }) {
+export function Popover({ opener, label, title, className, onOpen, opened, closed, children }: { /** Counts up to open the panel from elsewhere (a link that leads to it). */ opened?: number; /** Counts up to close it: what was chosen in it holds at once, and the panel has done its work. */ closed?: number; /** What the button shows: the thing the detail is about. */ opener: ReactNode; /** The panel's name, for a screen reader. */ label: string; title?: string; className?: string; onOpen?: () => void; children: ReactNode }) {
   const [isOpen, setOpen] = useState(false)
   const root = useRef<HTMLSpanElement>(null)
   const id = useId()
   const seen = useRef(opened)
   useEffect(() => {
-    if (opened !== seen.current) setOpen(true)
+    if (opened !== seen.current) (onOpen?.(), setOpen(true))
     seen.current = opened
   }, [opened])
+  const left = useRef(closed)
+  useEffect(() => {
+    if (closed !== left.current) setOpen(false)
+    left.current = closed
+  }, [closed])
   useEffect(() => {
     if (!isOpen) return
     const away = (e: MouseEvent) => {

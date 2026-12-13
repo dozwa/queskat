@@ -64,12 +64,14 @@ export function Changes({ differs, back, gone }: { differs: Difference[]; back: 
   )
 }
 
+export type OutsideWords = Pick<typeof m.dialogs, 'outsideTitle' | 'outsideWhat' | 'outsideChanges' | 'outsideDiffers' | 'outsideWithin' | 'outsideTheirs' | 'outsideMine' | 'outsideKept' | 'outsideKeep' | 'outsideTake'>
+
 /**
  * The document's file was changed outside the editor while the window holds unsaved changes: what
  * taking the file's text would change, before the author chooses between the two.
  */
-export function OutsideDialog({ present, theirs, onTake, onKeep, onClose }: { /** The window's text. */ present: string; /** The file's text. */ theirs: string; onTake(): void; onKeep(): void; onClose(): void }) {
-  const t = m.dialogs
+export function OutsideDialog({ present, theirs, onTake, onKeep, onClose, words }: { /** The window's text. */ present: string; /** The file's text. */ theirs: string; onTake(): void; onKeep(): void; onClose(): void; /** Other words for the same choice between two texts: the window's, and one that was kept aside unsaved. */ words?: OutsideWords }) {
+  const t = words ?? m.dialogs
   const differs = useMemo(() => differences(present, theirs), [present, theirs])
   return (
     <Dialog title={t.outsideTitle} onClose={onClose} className="states-dialog">
@@ -85,7 +87,7 @@ export function OutsideDialog({ present, theirs, onTake, onKeep, onClose }: { /*
       </div>
       <p className="muted stays">{t.outsideKept}</p>
       <div className="actions">
-        <button onClick={onClose}>{t.pictureCancel}</button>
+        <button onClick={onClose}>{m.dialogs.pictureCancel}</button>
         <button onClick={onKeep}>{t.outsideKeep}</button>
         <button className="primary" onClick={onTake}>{t.outsideTake}</button>
       </div>

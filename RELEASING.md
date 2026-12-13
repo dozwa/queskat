@@ -43,27 +43,26 @@ the same way as a full release.
 The workflow commits and pushes to `main` and `dev` as `github-actions[bot]`. If either branch is
 protected one day, that bot has to be allowed to push, or the workflow needs a token of its own.
 
-## What is not done yet
+## What is tried, and what is not
 
-- **The release workflow as it is now has never run on GitHub.** What it does to the two
-  branches was run through in a clone (two alphas in a row, a repair, a squashed merge that is
-  refused); that it may push to `main` and `dev`, opens the draft and hands the tag to the build
-  shows on the first merge.
-- **The dev app and the alpha as two apps have not been built yet.** The configuration is read
-  and checked, but no installer of either was made since: the first run of each workflow will show
-  whether the bundlers take a version like `0.1.1-dev`. The Windows `.msi` and the Linux `.rpm`
-  were never published and are no longer built; an `.msi` cannot carry such a version.
-- **The release workflow ran once, for v0.1.0.** Windows and Linux built; the macOS job failed on
-  the empty signing secrets, which is repaired but not run again. The macOS image of v0.1.0 was
-  built, signed and notarised by hand.
-- **Signing is prepared, not tried.** Without the secrets below the installers are unsigned:
-  macOS says the app is from an unidentified developer (right-click → Open gets past it), Windows
-  shows a SmartScreen warning.
+State on 2026-12-11, after nine releases (v0.1.0 and the alphas 0.2.1 to 0.3.1).
+
+- **The release workflow runs on every merge into `main`.** It sets the version, tags, builds the
+  three systems into a draft and sets `dev` to the next version; publishing the draft runs
+  `Updates`. The dev app and the alpha are built as two apps and install side by side.
+- **macOS is signed and notarised by the workflow.** The Apple secrets below are set; v0.1.0 and
+  v0.2.1 were still signed by hand (see below), which is the way again should a secret lapse.
+- **Windows is not signed.** The certificate is not wired in, because how depends on what you buy
+  (see below); SmartScreen warns. The Windows `.msi` and the Linux `.rpm` are not built: an `.msi`
+  cannot carry a version like `0.3.1-alpha`.
 - **Updates from inside the app are switched on from 0.2.2.** The key for updates is set (its
   public half in `src-tauri/tauri.updater.conf.json`, the private half and its password as
   secrets; the maintainer keeps both outside GitHub too). Fetching and installing ran in the
-  dress rehearsal on a Mac (below), not yet between two published releases.
-- **The Windows certificate is not wired in**, because how depends on what you buy (see below).
+  dress rehearsal on a Mac (below). That an installed release updates itself to the next was not
+  yet recorded on each of the three systems (#62).
+- **No installer is started by the workflow or after it.** What CI proves is that the tests pass
+  and the bundles are made; that the app starts from each installer is seen only by whoever
+  installs it.
 
 ## macOS: Developer ID and notarisation
 
@@ -167,7 +166,8 @@ name them. A draft's `latest.json` already names the files where they will be on
 is published, so nothing has to be rewritten on publishing. To take the newest version back
 (a release that should not have gone out), start the workflow `Updates` by hand with the tag of
 the release editors should be told of, and `force` set; an editor that is already on the newer
-one is told nothing. To move the check to a server of our own later (#15), `SERVER` changes; the
+one is told nothing. To move the check to the maker's own server later (it answers
+`/latest.json` already, see `DEVELOPING.md`), `SERVER` changes; the
 file stays for every version that was released with its address.
 
 To try the check without a server: `QUESKAT_UPDATE_SERVER=http://127.0.0.1:<port>/latest.json`
@@ -196,17 +196,27 @@ Guide: https://tauri.app/plugin/updater/
 ## Changing the terms of use or the privacy statement
 
 The four texts are `docs/TERMS.md`, `docs/NUTZUNGSBEDINGUNGEN.md`, `docs/PRIVACY.md` and
-`docs/DATENSCHUTZ.md`; English and German say the same. While one of them has a part in double
-square brackets, all of them are drafts: nobody is asked to agree, and no usage figures are asked
-for or sent.
+`docs/DATENSCHUTZ.md`; English and German say the same. They are complete and in force since
+0.3.0 (version 2026-12-11): the editor asks for agreement at its first start, and for consent to
+usage figures right after. Should one of them ever get a part in double square brackets again, all
+of them are drafts from then on: nobody is asked to agree, and no usage figures are asked for or
+sent. That is the way to take them out of force in a hurry.
 
 When a text changes in what it says, set `VERSION` in `crates/app/src/terms.rs` to the day of the
-change and write the same day at the top of both terms. Every author is then asked to agree
+change and write the same day at the top of all four texts. Every author is then asked to agree
 again at the first start of the release that carries the change. A corrected typo needs no new
-version. `QUESKAT_TERMS_TRIAL=1` shows the dialog in the dev app and the bridge while the texts
-are drafts.
+version. Two changes on one day share a version: who agreed to the first is not asked for the
+second (0.3.1 added the third consent on the day of 0.3.0; its own question was asked again, the
+terms were not). `QUESKAT_TERMS_TRIAL=1` shows the dialog in the bridge, which otherwise asks nobody.
 
-The texts were written without a lawyer. Have them looked at before the brackets are filled in.
+A new kind of consent to usage figures raises `ASKED_FOR` in `crates/app/src/usage.rs`: who
+answered the question before is then asked once more, with their earlier answers as they gave them.
+
+What the privacy statement says must be what runs: the server's place and provider, the storage
+period (`RETENTION_DAYS` of the server), the days backups are kept, and what stands in front of
+the server. A change there changes the statement in the same step.
+
+The texts were written without a lawyer and went into force without one having looked at them.
 
 ## Changing a file the editor keeps
 
