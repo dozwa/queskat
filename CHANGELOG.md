@@ -13,7 +13,9 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+#### Changed
+
+- **The notes for developers name the alpha 0.3.2** as where `main` stands.
 
 ## Releases
 
