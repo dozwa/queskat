@@ -24,6 +24,8 @@ import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
 
 /** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
+/** How often unsaved text is kept aside while the author writes. */
+const KEEP_ASIDE_MS = 5000
 const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
@@ -90,6 +92,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [outside, setOutside] = useState<string | null>(null)
   const outsideRef = useRef(outside)
   outsideRef.current = outside
+  /** Text typed and not saved when the editor last stopped without asking, until the author has taken it back or dropped it (#97). */
+  const [left, setLeft] = useState<string | null>(null)
+  const leftRef = useRef(left)
+  leftRef.current = left
+  /** The text last kept aside, so that the same text is not handed over twice. */
+  const keptAside = useRef<string | null>(null)
   /** Something the author is told and that stays until dismissed: the file was loaded again. */
   const [told, setTold] = useState('')
   /** A picture was placed in a LaTeX document that does not load the package it is set with: said until dismissed or mended. */
@@ -296,6 +304,23 @@ export function App({ api, makeEditor = createEditor }: Props) {
       fail(e)
     }
   }
+  /** The author takes back what was typed and not saved when the editor stopped: into the window, unsaved as it was. */
+  const takeLeft = async () => {
+    if (editor.current === null || left === null) return
+    editor.current.replaceText(left)
+    setDirty(true)
+    setLeft(null)
+    setDialog(null)
+    keptAside.current = left
+    // it stays kept aside, and counts as chosen
+    await api.keepUnsaved(left).catch(fail)
+  }
+  /** The author drops it: the copy is removed. */
+  const dropLeft = async () => {
+    setLeft(null)
+    setDialog(null)
+    await api.dropUnsaved().catch(fail)
+  }
   /** The author keeps their text; the next save writes over the file. */
   const keepMine = async () => {
     try {
@@ -500,6 +525,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       setLive(null)
       setError('')
       setOutside(null)
+      setLeft(opened.unsaved ?? null)
+      keptAside.current = null
       setTold('')
       setGraphicx(null)
       setLatexWhole(null)
@@ -945,6 +972,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
       window.removeEventListener('focus', look)
     }
   }, [isOpen])
+  // what is typed and not saved is kept aside every few seconds, so that a crash or a power cut does not cost it (#97);
+  // not while a copy from before is on offer: that one stays until the author has chosen
+  useEffect(() => {
+    if (!isDirty) keptAside.current = null
+    if (!isOpen || !isDirty) return
+    const timer = window.setInterval(() => {
+      const text = editor.current?.getText()
+      if (text === undefined || leftRef.current !== null || text === keptAside.current) return
+      keptAside.current = text
+      api.keepUnsaved(text).catch(() => (keptAside.current = null))
+    }, KEEP_ASIDE_MS)
+    return () => window.clearInterval(timer)
+  }, [api, isOpen, isDirty])
   // closing the window or quitting with unsaved changes: the app holds on and asks here first (#73)
   useEffect(() => void api.setUnsaved(isDirty).catch(() => {}), [api, isDirty])
   useEffect(
@@ -952,6 +992,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
       api.onCloseAsked(async () => {
         const choice = await api.askBeforeClosing()
         if (choice === 'stay' || (choice === 'save' && !(await saveRef.current()))) return
+        // given up knowingly: no copy is left to be offered at the next start
+        if (choice === 'discard' && leftRef.current === null) await api.dropUnsaved().catch(() => {})
         await api.quit()
       }),
     [api],
@@ -1168,6 +1210,14 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
           <button className="link" onClick={() => void takeOutside()}>{m.app.outsideTake}</button>
           <button className="link" onClick={() => void keepMine()}>{m.app.outsideKeep}</button>
+        </div>
+      )}
+      {left !== null && (
+        <div className="notice waits" role="alert">
+          <p>{m.app.unsavedLeft}</p>
+          <button className="link" onClick={() => setDialog('outside')}>{m.app.outsideCompare}</button>
+          <button className="link" onClick={() => void takeLeft()}>{m.app.unsavedTake}</button>
+          <button className="link" onClick={() => void dropLeft()}>{m.app.unsavedDrop}</button>
         </div>
       )}
       {told !== '' && (
@@ -1390,6 +1440,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {otherDialogs}
       {moving !== null && <MovePicturesDialog inside={moving.pictures.inside} outside={moving.pictures.outside} onCopy={() => void moveWith('copy')} onLeave={() => void moveWith('leave')} onClose={() => setMoving(null)} />}
       {chosenPicture !== null && <PictureDialog name={chosenPicture.seen.name} linkedAs={chosenPicture.seen.path} folder={picturesFolder} onCopy={into => void copyPicture(chosenPicture.file, into)} onLink={() => (placePicture(chosenPicture.seen.path), setChosenPicture(null))} onClose={() => setChosenPicture(null)} />}
+      {dialog === 'outside' && outside === null && left !== null && <OutsideDialog words={m.dialogs.unsaved} present={editor.current?.getText() ?? ''} theirs={left} onTake={() => void takeLeft()} onKeep={() => void dropLeft()} onClose={() => setDialog(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
       {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}

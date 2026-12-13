@@ -110,6 +110,8 @@ impl Session {
         let text = lf(&raw);
         *self.disk.lock().unwrap() = raw.clone();
         *self.saved.lock().unwrap() = text.clone();
+        // the author took the file's text: what they had typed is a saved state now, or they had typed nothing
+        self.drop_unsaved();
         if sidecar.info(host).is_some() {
             sidecar.ensure(host, &raw).map_err(|e| e.to_string())?;
         }

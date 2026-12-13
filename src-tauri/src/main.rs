@@ -858,7 +858,11 @@ async fn test_connection(settings: BackendSettings, api_key: Option<String>) -> 
 fn open_document(app: tauri::AppHandle, editor: State<Editor>, path: String) -> Result<Opened, Said> {
     let (session, opened) = Session::open_in(Arc::new(DiskHost), &path, projects_folder(&app).as_deref())?;
     apply_here(&session, &read_file(&app).preferences);
-    *editor.session.lock().unwrap() = Some(Arc::new(session));
+    let mut opened = opened;
+    let mut open = editor.session.lock().unwrap();
+    queskat_app::unsaved::hand_over(open.as_deref(), &session, &mut opened);
+    *open = Some(Arc::new(session));
+    drop(open);
     editor.counted.lock().unwrap().opened(&opened.path, count_words(&opened.text, opened.format));
     if let Some(log) = DIAGNOSTICS.get() {
         log.keep_document_private(&opened.path);
@@ -1104,6 +1108,19 @@ fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<Str
 #[tauri::command]
 fn keep_document(editor: State<Editor>) -> Result<(), Said> {
     editor.session()?.keep_mine()
+}
+
+/// What the window holds unsaved, kept aside in the editor's own folder in case the editor stops without asking.
+#[tauri::command]
+fn keep_unsaved(editor: State<Editor>, text: String) -> Result<(), Said> {
+    editor.session()?.keep_unsaved(&text)
+}
+
+/// The copy of unsaved text goes: the author gave the changes up, or dropped a copy that was offered.
+#[tauri::command]
+fn drop_unsaved(editor: State<Editor>) -> Result<(), Said> {
+    editor.session()?.drop_unsaved();
+    Ok(())
 }
 
 #[tauri::command]
@@ -1699,6 +1716,8 @@ fn main() {
             document_on_disk,
             reload_document,
             keep_document,
+            keep_unsaved,
+            drop_unsaved,
             git_state,
             git_set_sidecar,
             git_commit,

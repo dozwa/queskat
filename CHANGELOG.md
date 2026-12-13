@@ -13,6 +13,10 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+#### Added
+
+- **Text typed since the last save survives a crash.** While a document has unsaved changes, the editor keeps its text aside every five seconds, on your computer only and not beside the document. When the editor or the computer stopped without asking (a crash, a power cut, a forced quit) and the document is opened again, a band says so: "Compare…" shows what the unsaved text would bring back, "Take it back" puts it into the window, unsaved as it was, and "Drop it" removes it. A save, or closing without saving when asked, leaves no copy (#97).
+
 #### Changed
 
 - **The README, the roadmap and the notes for developers say what is true since 0.3.1.** The README's "What changed" ended at 0.2.1 and said nothing of usage figures; the roadmap listed finished epics and LaTeX support as open; `RELEASING.md` still said the release workflow had never run and signing was untried, and that the terms were drafts; `DEVELOPING.md` described the branches as of November and did not name the maker's server.

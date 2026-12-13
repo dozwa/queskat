@@ -20,6 +20,7 @@ pub mod shown;
 pub mod states;
 pub mod support;
 pub mod terms;
+pub mod unsaved;
 pub mod update_check;
 pub mod usage;
 pub mod word;
@@ -77,6 +78,8 @@ pub struct Opened {
     pub orphans: Vec<Orphan>,
     /// Stored files that could not be read and were set aside, or that a newer editor wrote.
     pub notices: Vec<queskat_core::stored::Notice>,
+    /// Text typed and not saved when the editor last stopped without asking, where it differs from the file's: offered to the author.
+    pub unsaved: Option<String>,
 }
 
 /// Why a LaTeX document is not exported: the export is pandoc's reading of markdown.
@@ -507,6 +510,8 @@ pub struct Session {
     kept_states: std::sync::atomic::AtomicU32,
     /// Set to stop the build of a LaTeX document's PDF that is running.
     build_stop: Arc<AtomicBool>,
+    /// Unsaved text from before the editor last stopped is offered and the author has not chosen yet (`unsaved`).
+    unsaved_offered: AtomicBool,
 }
 
 /// Live review as the Live tab shows it.
@@ -721,6 +726,7 @@ impl Session {
         let orphans = if workspace.sidecar.info(workspace.host.as_ref()).is_some() { Vec::new() } else { orphans_of(&workspace, &raw, projects) };
         // the window works with `\n` between lines; a save gives the file its own endings back
         let text = disk::lf(&raw);
+        let unsaved = unsaved::left(workspace.host.as_ref(), &workspace.sidecar, &text);
         let opened = Opened {
             path: path.to_string(),
             name: workspace.sidecar.name.clone(),
@@ -729,6 +735,7 @@ impl Session {
             language: workspace.language.clone(),
             orphans,
             notices,
+            unsaved,
         };
         // live review left on: what is in the document now is the baseline, as when it is turned on
         let baseline = LiveSettings::load(&workspace).is_on.then(|| opened.text.clone());
@@ -742,6 +749,7 @@ impl Session {
             projects: projects.map(String::from),
             project,
             kept_states: Default::default(),
+            unsaved_offered: AtomicBool::new(opened.unsaved.is_some()),
             build_stop: Default::default(),
         };
         session.remember_place();
@@ -821,6 +829,7 @@ impl Session {
         };
         // after the log has what this save found: a state's moment is what the log is set back to with it
         self.keep_state(text)?;
+        self.drop_unsaved();
         Ok(Saved { found, changed_outside: false })
     }
 
@@ -1757,6 +1766,8 @@ impl Session {
         // the file keeps its line endings at the new place too
         let document_text = &disk::with_endings(&self.disk.lock().unwrap(), document_text);
         host.write(target, document_text).map_err(|e| said!("files.not-written", "{file} could not be written: {why}", file = target.to_string(), why = e))?;
+        // what was unsaved is in the new file now, and the copy must not travel on with the settings
+        self.drop_unsaved();
         // saved states alone make no log: a document that never asked the AI has none at the new place either
         let has_log = sidecar.info(host).is_some();
         if host.exists(&sidecar.dir()) {

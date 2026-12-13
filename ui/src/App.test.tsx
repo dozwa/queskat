@@ -76,7 +76,7 @@ function reportOf(points: ReportPoint[]): Report {
   return { verdict: 'The argument holds, the evidence does not.', points, rest: '', counts: { problems: points.filter(point => point.kind === 'problem').length, observations: points.filter(point => point.kind === 'observation').length, adopted: count('adopted'), adapted: count('adapted'), rejected: count('rejected'), open: count('') } }
 }
 
-function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** The hints on the LaTeX file the stand-in finds; ChkTeX's only while they are switched on. */ latexHints?: LatexHint[]; /** Why the LaTeX found there does not start. */ latexBroken?: string; /** The folder in which a LaTeX the editor did not find is. */ latexIsIn?: string; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void> } = {}) {
+function standIn(options: { /** The points an expert's first answer is a report of. */ report?: ReportPoint[]; /** The repository the document lies in. */ git?: Partial<GitState>;  /** Headings of the second level the document has. */ headings?: string[]; /** Each step of the reference check waits for this. */ checkWaits?: () => Promise<void>; isReady?: boolean; holdAnswer?: boolean; answer?: string; refuse?: boolean; settings?: Partial<SettingsView>; withoutTools?: boolean; review?: LiveOutcome; hasPandoc?: boolean; pdfEngines?: string[]; /** The LaTeX document as a whole, where it is more than the open file. */ latex?: Partial<LatexView>; /** The LaTeX engines on the stand-in computer. */ latexEngines?: string[]; /** The hints on the LaTeX file the stand-in finds; ChkTeX's only while they are switched on. */ latexHints?: LatexHint[]; /** Why the LaTeX found there does not start. */ latexBroken?: string; /** The folder in which a LaTeX the editor did not find is. */ latexIsIn?: string; /** What LaTeX says instead of building. */ buildFails?: string; /** The build waits for this. */ buildWaits?: () => Promise<void>; orphans?: Orphan[]; stylePicked?: string; picturePicked?: string | null; notices?: StoredNotice[]; picturesToMove?: PicturesToMove; marks?: Record<string, number[]>; exportChoice?: PdfChoice; keptLayouts?: KeptLayout[]; chatPicked?: string; /** The files of a project of several files the document is one of, by name. */ book?: string[]; /** The saved states there are to go back to, newest first, each with its text. */ states?: { id: string; ts: string; words: number; text: string }[]; /** What the server says about a newer version, or (a text) why it cannot be asked. Without it the editor does not check. */ update?: UpdateFound | string; installFails?: string; /** The download of an update waits for this. */ installWaits?: () => Promise<void>; /** Text typed and not saved when the editor last stopped without asking. */ unsaved?: string } = {}) {
   disclosureWritten.clear()
   replacing.answers = []
   let exportChoice: PdfChoice | null = options.exportChoice ?? null
@@ -87,7 +87,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
   let keptLayouts: KeptLayout[] = options.keptLayouts ?? []
   const turns: TurnRow[] = []
   let release = () => {}
-  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[]; /** Each look for LaTeX ('looked') and that the dialog about it was seen ('asked'). */ latex: string[] } = { latex: [], points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
+  const calls: { saved: string[]; asked: { text: string; replyTo: string | null; persona: string | null; documentText: string; form?: FormChoice; part?: Part }[]; annotated: [string, Use, string][]; /** What the author said became of points of a report. */ points: [string, string[], string, string][]; exported: unknown[]; /** Each build: the text it was asked with and the engine chosen; a stop as ['stopped', null]. */ built: [string, string | null][]; settings: [Settings, string | null][]; tested: Settings[]; party: unknown[][]; pasted: [string, number][]; comments: [string, string][]; live: unknown[][]; reviewed: string[]; scope: string[]; checked: string[]; searched: string[]; exports: [string, string, string][]; previews: [string, string, PdfChoice][]; pdf: PdfChoice[]; adopted: string[]; moved: ([string, string] | [string, string, string])[]; preferences: Preferences[]; picked: string[]; /** What the dialog "New" made: where, and what was asked. */ begun: [string, NewWork][]; feedback: [string, string, string][]; usage: [boolean, boolean, boolean][]; updates: string[]; terms: string[]; reportFiles: [string, number, string | null][]; project: unknown[][]; files: unknown[][]; support: string[]; pages: string[]; pictures: string[]; marks: Record<string, number[]>; restored: [string, string][]; /** What the window's text was when the file's was taken: null where nothing was unsaved. */ reloaded: (string | null)[]; kept: number; /** What was asked of git, in order. */ git: string[]; /** Each look for LaTeX ('looked') and that the dialog about it was seen ('asked'). */ latex: string[]; /** Unsaved text kept aside ('keep …') and its copy removed ('drop'), in order. */ unsaved: string[] } = { unsaved: [], latex: [], points: [], git: [], reloaded: [], kept: 0, restored: [], marks: options.marks ?? {}, pictures: [], feedback: [], usage: [], updates: [], terms: [], reportFiles: [], project: [], files: [], support: [], pages: [], saved: [], asked: [], annotated: [], exported: [], built: [], settings: [], tested: [], party: [], pasted: [], comments: [], live: [], reviewed: [], scope: [], checked: [], searched: [], exports: [], previews: [], pdf: [], adopted: [], moved: [], preferences: [], picked: [], begun: [] }
   const watch = { isOn: false, personas: ['reviewer-2'], hints: [] as LiveHint[] }
   /** The file's text where another program wrote the file since the editor last read it. */
   const disk = { theirs: null as string | null }
@@ -280,7 +280,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
       // a file that ends in .tex is a LaTeX document
       if (path.endsWith('.tex')) return { path, name: last(path), text: LATEX, format: 'latex', language: 'en', orphans: [], notices: [] }
       const other = book !== null && last(path) !== 'thesis.md'
-      return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [] }
+      return { path, name: other ? last(path) : 'thesis.md', text: other ? `# ${last(path)}\n` : '# Thesis\n\nWe recruited 48 subjects.\n', format: 'markdown', language: 'en', orphans: options.orphans ?? [], notices: options.notices ?? [], unsaved: options.unsaved ?? null }
     },
     pickProject: async document => document.replace(/thesis\.md$/, 'book.queskat.json'),
     pickProjectFile: async folder => `${folder}/results.md`,
@@ -367,6 +367,8 @@ function standIn(options: { /** The points an expert's first answer is a report 
       disk.theirs = null
       return text
     },
+    keepUnsaved: async text => void calls.unsaved.push(`keep ${text}`),
+    dropUnsaved: async () => void calls.unsaved.push('drop'),
     keepDocument: async () => {
       calls.kept += 1
       disk.theirs = null
@@ -3676,6 +3678,80 @@ test('with unsaved changes the author chooses between their text and the file’
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(screen.getByText('saved')).toBeTruthy()
+})
+
+test('what is typed and not saved is kept aside every few seconds, and not twice the same', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const { api, calls } = standIn()
+    render(<App api={api} makeEditor={plainEditor} />)
+    await documentOpened()
+    // nothing typed: nothing to keep
+    await act(async () => void vi.advanceTimersByTime(6000))
+    expect(calls.unsaved).toEqual([])
+
+    const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+    await user.type(field, 'Mine.')
+    await act(async () => void vi.advanceTimersByTime(6000))
+    expect(calls.unsaved).toEqual([`keep ${field.value}`])
+    await act(async () => void vi.advanceTimersByTime(6000))
+    expect(calls.unsaved).toHaveLength(1)
+
+    // saved: the app removes the copy with the save, and the window hands nothing over until more is typed
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await act(async () => void vi.advanceTimersByTime(6000))
+    expect(calls.unsaved).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('text that was not saved when the editor stopped is offered when the document opens, compared, and taken back unsaved', async () => {
+  const user = userEvent.setup()
+  const left = '# Thesis\n\nWe recruited 48 subjects.\n\nTyped before the crash.\n'
+  const { api, calls } = standIn({ unsaved: left })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  const band = within(await screen.findByRole('alert'))
+  expect(band.getByText(/The editor stopped before this document was saved/)).toBeTruthy()
+  // the window shows the file until the author has chosen
+  expect(field.value).not.toContain('Typed before the crash.')
+
+  await user.click(band.getByRole('button', { name: 'Compare…' }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Text that was not saved' }))
+  expect(dialog.getByText(/1 paragraph would come back, 0 paragraphs of the file would go/)).toBeTruthy()
+  expect(dialog.getByText('Typed before the crash.')).toBeTruthy()
+  expect(dialog.getByText(/the file stays as it is until you save/)).toBeTruthy()
+
+  await user.click(dialog.getByRole('button', { name: 'Take it back' }))
+  await waitFor(() => expect(field.value).toBe(left))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  // in the window and not in the file: unsaved as it was, and still kept aside
+  expect(screen.getByText('not saved')).toBeTruthy()
+  expect(calls.saved).toEqual([])
+  expect(calls.unsaved).toEqual([`keep ${left}`])
+})
+
+test('unsaved text that is offered can be dropped, and closing without saving leaves no copy behind', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ unsaved: 'left\n' })
+  closing.answers = []
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const band = within(await screen.findByRole('alert'))
+  await user.click(band.getByRole('button', { name: 'Drop it' }))
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  expect(calls.unsaved).toEqual(['drop'])
+  expect((screen.getByLabelText('Document') as HTMLTextAreaElement).value).not.toContain('left')
+
+  await user.type(screen.getByLabelText('Document'), 'Mine.')
+  closing.answers.push('discard')
+  askClose()
+  await waitFor(() => expect(calls.terms).toEqual(['quit']))
+  expect(calls.unsaved).toEqual(['drop', 'drop'])
 })
 
 test('keeping one’s own text lets the next save write over the file; a save that meets a changed file asks first', async () => {

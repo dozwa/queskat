@@ -204,6 +204,11 @@ Per-project settings (experts, plan, bibliography files, linked background files
 its exports) are in the editor's configuration folder under `projects/<file name>-<fingerprint>/`,
 beside the one `settings.json`; layouts kept under a name are in `layouts/` there.
 
+What is typed and not saved is kept in that folder too, as `unsaved.txt` (`app::unsaved`): the
+window hands it over every five seconds while it holds unsaved changes, a save removes it, and a
+copy found when the document is opened is offered to the author. It is never beside the document,
+because the author did not save.
+
 A project of several files is a file `<name>.queskat.json` beside them that lists them
 (`core::project_file`, `app::project_files`; `.cowriting.json` is the old ending). A document it
 lists has its shared settings in `projects/project-<id>/` (`Sidecar::settings_dir`) and only its
