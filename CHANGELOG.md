@@ -13,19 +13,23 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-#### Added
+Nothing yet.
+
+## Releases
+
+### 0.3.2, alpha (2026-12-13)
+
+##### Added
 
 - **Text typed since the last save survives a crash.** While a document has unsaved changes, the editor keeps its text aside every five seconds, on your computer only and not beside the document. When the editor or the computer stopped without asking (a crash, a power cut, a forced quit) and the document is opened again, a band says so: "Compare…" shows what the unsaved text would bring back, "Take it back" puts it into the window, unsaved as it was, and "Drop it" removes it. A save, or closing without saving when asked, leaves no copy. It also holds when the window alone stops and is loaded again while the editor goes on (#97).
 - **An outline to click.** "Outline" at the top of the window (Cmd or Ctrl with Shift and O) lists the headings of the document by their levels, markdown and LaTeX alike, and marks the section the cursor is in; a click on a heading goes there. The shortcut can be changed in the settings like the others (#98).
 - **Citation keys are proposed while you type one.** After the `@` of a citation in markdown (`[@…`) and inside `\cite{…}` and its relatives in LaTeX, a list at the cursor shows the keys of your sources that fit what is typed, each with its authors, year and title; the arrow keys choose, Enter writes the key, Esc closes the list. The document's own bibliography files come first, then Zotero on your computer where it runs with Better BibTeX; keys that begin with what you typed stand before those found by an author or a word of the title. An entry Zotero finds only by its abstract, a note or letters in the middle of a word is left out. Under the last line in view the list opens upward instead of lying over the bar at the window's lower edge. Nothing is proposed outside a citation, and nothing leaves your computer for it (#99).
 
-#### Changed
+##### Changed
 
 - **The README, the roadmap and the notes for developers say what is true since 0.3.1.** The README's "What changed" ended at 0.2.1 and said nothing of usage figures; the roadmap listed finished epics and LaTeX support as open; `RELEASING.md` still said the release workflow had never run and signing was untried, and that the terms were drafts; `DEVELOPING.md` described the branches as of November and did not name the maker's server.
 - **What "alpha", "beta" and "1.0" mean is written down,** in `docs/MATURITY.md`: what each stage promises, and what has to be true before the next one begins. The beta, 0.9.0, is aimed at for April 2027 and 1.0 for October 2027; the roadmap points there.
 - **The roadmap names the functions still to come before the beta:** the part of the text in the disclosure (#96), text that survives a crash (#97), an outline (#98) and citation keys proposed while typing (#99). The second brain and glossaries come after the beta begins.
-
-## Releases
 
 ### 0.3.1, alpha (2026-12-11)
 
