@@ -1,0 +1,25 @@
+# The landing page of QuesKat: one nginx that serves the built files and nothing else.
+# Nothing in it can be written, and it listens on this computer only.
+#
+#   site/dist  ->  ./html   (beside this file, on the server)
+#   docker compose up -d
+#   curl localhost:8790/
+#
+# On the server it goes behind the Cloudflare Tunnel: see compose.tunnel.yaml.
+name: queskat-site
+services:
+  web:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./html:/usr/share/nginx/html:ro
+    ports:
+      - "127.0.0.1:8790:8080"
+    mem_limit: 64m
+    pids_limit: 64

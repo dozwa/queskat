@@ -131,6 +131,26 @@ then merged into `dev` by hand.
 beyond it yet. Both branches have the same workflows: a push is checked and tested, an app is
 built only by `gh workflow run ci.yml --ref dev` (the dev app) or by a merge into `main` (an alpha).
 
+## The landing page
+
+`site/` is the page people are sent to: plain HTML and CSS, German at the root and English under
+`en/`, with the same type and the same two inks as the app. It loads nothing from other servers,
+sets no cookie and counts no visit, and its own privacy page says so.
+
+```
+python3 site/build.py            # into site/dist, for the version in latest.json on the branch updates
+python3 site/build.py --final    # fails while a placeholder [[…]] is open in a legal page
+```
+
+- The texts of both languages are in `site/texts.json`, with the same names in each; the page is
+  `site/page.html`, the legal pages are in `site/legal/`.
+- The page says what the **released** version does, as the wiki does. The version, its day and
+  the download addresses come from `latest.json`, so the page is built anew after an alpha is
+  published.
+- `site/server/` is how it is served: one nginx without write access that keeps no log, on
+  `127.0.0.1:8790`, behind the Cloudflare Tunnel of the server (`compose.tunnel.yaml`). The built
+  files go beside the compose file as `html/`.
+
 ## Running it while developing
 
 Building and testing are in the README ("Building it yourself"). Beyond that:

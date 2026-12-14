@@ -1,0 +1,16 @@
+# Added on the server, where a cloudflared container already runs for other things:
+#
+#   TUNNEL_NETWORK=<its Docker network> docker compose -f compose.yaml -f compose.tunnel.yaml up -d
+#
+# It puts the page into that container's Docker network under the name queskat-site. In the
+# tunnel's settings at Cloudflare the hostname then points to http://queskat-site:8080.
+services:
+  web:
+    networks:
+      default: {}
+      tunnel:
+        aliases: ["queskat-site"]
+networks:
+  tunnel:
+    external: true
+    name: "${TUNNEL_NETWORK:?set TUNNEL_NETWORK: the Docker network the cloudflared container is in}"
