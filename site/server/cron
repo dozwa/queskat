@@ -1,0 +1,3 @@
+# QuesKat's landing page, see DEVELOPING.md in the repository dozwa/queskat
+*/10 * * * * queskat-site /srv/queskat-site/fetch.sh 2>&1 | logger -t queskat-site
+20 4 * * 0 root /root/queskat-site/update.sh 2>&1 | logger -t queskat-site

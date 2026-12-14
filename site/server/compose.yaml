@@ -1,8 +1,7 @@
 # The landing page of QuesKat: one nginx that serves the built files and nothing else.
 #
-#   site/dist  ->  ./html   (beside this file, on the server)
-#   docker compose up -d
-#   docker exec queskat-site-web-1 wget -qO- 127.0.0.1:8080 | head -3
+# The built files come from the branch `website`, which fetch.sh on the server looks at every ten
+# minutes; install.sh sets all of it up (DEVELOPING.md, "The landing page").
 #
 # What keeps someone who got into this container from getting further:
 # - It runs as a user without rights, with no capability, and cannot gain any.
@@ -10,35 +9,42 @@
 #   /tmp is 16 MB of memory in which nothing can be run.
 # - It has no port on the server. Its only network, queskat-site-edge, is closed: no way out to
 #   the internet, none to the server itself, and none to the other containers' networks.
-# - Memory and the number of processes are limited.
+# - Memory, processor time and the number of processes are limited.
 #
 # The Cloudflare Tunnel reaches it by being put into that one network too, and into no other
 # for the page's sake (the page is never put into the tunnel's own network, where the server's
 # other services are):
 #
-#   docker network connect queskat-site-edge <the cloudflared container>
-#
-# or, to keep it when that container is made anew, the network as an external one in its compose
-# file. In the tunnel's settings at Cloudflare the hostname then points to http://queskat-site:8080.
+# it is an external network in the tunnel's compose file, /root/mein-server/docker-compose.yml. In the tunnel's settings at Cloudflare the hostname then points to http://queskat-site:8080.
 name: queskat-site
 services:
   web:
-    image: nginx:1.28-alpine
+    image: nginx:stable-alpine
+    entrypoint: ["nginx", "-g", "daemon off;"]
     restart: unless-stopped
-    user: "101:101"
+    # a number no user of the server has
+    user: "10102:10102"
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./html:/usr/share/nginx/html:ro
+      - /srv/queskat-site/html:/usr/share/nginx/html:ro
     networks:
       edge:
         aliases: ["queskat-site"]
     mem_limit: 64m
-    pids_limit: 64
+    memswap_limit: 64m
+    cpus: 0.5
+    pids_limit: 32
+    logging:
+      driver: json-file
+      options: { max-size: "1m", max-file: "1" }
 networks:
   edge:
     name: queskat-site-edge
     internal: true
+    driver_opts:
+      # `internal` alone leaves the server an address in this network, and its SSH port in reach.
+      com.docker.network.bridge.gateway_mode_ipv4: isolated

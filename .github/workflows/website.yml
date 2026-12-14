@@ -1,0 +1,33 @@
+name: Website
+
+# Brings the landing page (site/) to https://queskat.dorianzwanzig.de. When a release is published,
+# the page is built from `dev` for the newest release and put on the branch `website`, where the
+# server fetches it every ten minutes (site/server/fetch.sh). GitHub has no access to the server.
+# A draft changes nothing.
+# By hand (Actions ▸ Website ▸ Run workflow): the same, to bring out changed texts of `dev`.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: website
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dev
+      - name: Build the page and put it on the branch website
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          scripts/publish-website.sh

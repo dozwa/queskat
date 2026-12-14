@@ -145,13 +145,47 @@ python3 site/build.py --final    # fails while a placeholder [[…]] is open in 
 - The texts of both languages are in `site/texts.json`, with the same names in each; the page is
   `site/page.html`, the legal pages are in `site/legal/`.
 - The page says what the **released** version does, as the wiki does. The version, its day and
-  the download addresses come from `latest.json`, so the page is built anew after an alpha is
-  published.
-- `site/server/` is how it is served: one nginx without rights and without write access that
-  keeps no log. It has no port on the server; its only network is closed, and the server's
-  Cloudflare Tunnel is put into that network to reach it. The page is never put into the
-  network of the server's other services. The compose file says how; the built files go beside
-  it as `html/`.
+  the download addresses come from the release's `latest.json`.
+- Cloudflare would hide the mail addresses behind a script the page does not allow; the
+  `<!--email_off-->` around them keeps them readable. Leave it there.
+
+**How a change gets onto the page.** Nothing is copied to the server by hand.
+
+1. *With a release, by itself.* Publishing the draft runs `.github/workflows/website.yml`: it builds
+   `site/` of `dev` for the newest release (`--final`, and every download must be in the release)
+   and puts the result on the branch `website`. Whatever else has changed in `site/` on `dev` goes
+   out with it.
+2. *Other changes:* commit and push them on `dev`, then Actions ▸ Website ▸ Run workflow, or
+   `scripts/publish-website.sh` from a clone.
+
+The server looks at the branch every ten minutes (`site/server/fetch.sh`). GitHub has no access to
+the server: there is no key and no open port for it. The fetching runs as a user of its own,
+`queskat-site`, who may write two folders under `/srv/queskat-site`, and it takes plain files only
+and no page with a `[[…]]` part. Whether it ran: `journalctl -t queskat-site` on the server.
+
+**The container** (`site/server/`) is an nginx without rights and without write access that keeps
+no log. It has no port on the server, and its only network is closed: from it neither the server
+nor the internet nor another service can be reached. The server's Cloudflare Tunnel is in that
+network, as an external one in its own compose file; the page is never put into the network of the
+server's other services. A change to these files does not get there by itself (`hetzner` is the name
+in the SSH configuration):
+
+```
+rsync -rtp --delete site/server/ hetzner:/root/queskat-site/
+ssh hetzner sh /root/queskat-site/install.sh
+```
+
+After a change to the container or its network, check that every line says `shut`:
+
+```
+ssh hetzner 'docker exec -i queskat-site-web-1 sh' <<'E'
+for z in 1.1.1.1:443 157.90.29.50:22 172.17.0.1:22 172.18.0.1:22 169.254.169.254:80 mein-server-tunnel-1:20241; do
+  nc -z -w 3 ${z%:*} ${z#*:} 2>/dev/null && echo "OPEN $z" || echo "shut $z"
+done
+E
+```
+
+nginx itself is kept up to date by `site/server/update.sh`, on Sundays at 04:20 (UTC).
 
 ## Running it while developing
 
