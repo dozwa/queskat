@@ -127,7 +127,7 @@ then merged into `dev` by hand.
 
 ## Where the branches stand now
 
-`main` is the alpha 0.3.2 (2026-12-13), the tenth release; `dev` is `0.3.3-dev` and holds nothing
+`main` is the alpha 0.3.3 (2026-12-13), the eleventh release; `dev` is `0.3.4-dev` and holds nothing
 beyond it yet. Both branches have the same workflows: a push is checked and tested, an app is
 built only by `gh workflow run ci.yml --ref dev` (the dev app) or by a merge into `main` (an alpha).
 
