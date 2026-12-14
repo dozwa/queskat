@@ -207,6 +207,13 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
           </select>
         </label>
       )}
+      <label>
+        {t.disclosureForm}
+        <select value={options.form ?? 'long'} onChange={e => set({ form: e.target.value === 'short' ? 'short' : undefined })}>
+          <option value="long">{t.disclosureLong}</option>
+          <option value="short">{t.disclosureShort}</option>
+        </select>
+      </label>
       <div className="row">
         <label>
           {t.language}

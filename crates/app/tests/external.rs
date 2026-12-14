@@ -242,6 +242,9 @@ fn a_kept_chat_is_classified_like_an_answer_and_the_disclosure_says_what_was_don
     let (register, appendix) = exported(&session, "en", "md");
     assert!(register.contains("), use: adapted (Took the model, wrote the code myself); file “thesis.md” ("), "{register}");
     assert!(appendix.contains("\n\nUse: adapted (Took the model, wrote the code myself).\n\n"), "{appendix}");
+    // the kept chat is part of the overview: a row among the purposes, and its exchange among the single ones, read from the kept file (#96)
+    assert!(register.contains("| Outside the editor: R code for the mixed model | ChatGPT | 1 kept exchange | adapted: 1 | not recorded |"), "{register}");
+    assert!(register.contains("| ChatGPT | Are 48 enough? | not recorded | adapted |"), "{register}");
     let (german, german_appendix) = exported(&session, "de", "md");
     assert!(german.contains("), Verwendung: angepasst (Took the model, wrote the code myself)"), "{german}");
     assert!(german_appendix.contains("Verwendung: angepasst (Took the model, wrote the code myself)."), "{german_appendix}");

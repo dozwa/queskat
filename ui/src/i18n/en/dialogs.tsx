@@ -40,7 +40,10 @@ export const dialogs = {
   wholeProjectNote: 'All files in the project’s order, as one document; every file begins on a new page. Title, authors and abstract are those of the title page in the Project tab; while there is none, those of the first file’s front matter.',
 
   disclosureTitle: 'Disclosure of AI use',
-  disclosureIntro: 'A register of what the AI was used for, built from the log. Check it and adapt it to your institution’s rules before you hand it in.',
+  disclosureIntro: 'What the AI was used for, built from the log. Check it and adapt it to your institution’s rules before you hand it in.',
+  disclosureForm: 'Form',
+  disclosureLong: 'Register with tables, as universities ask for it',
+  disclosureShort: 'Statement of a few sentences, as journals ask for it',
   notClassified: (n: number) => `${n === 1 ? 'One AI input is' : `${n} AI inputs are`} not classified yet and will be listed as “not annotated”.`,
   language: 'Language',
   withPrompts: 'Also write the appendix with every prompt',

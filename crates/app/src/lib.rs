@@ -31,7 +31,7 @@ use queskat_backends::fake::FakeBackend;
 use queskat_backends::openai::{OpenAiBackend, OPENAI_BASE_URL};
 use queskat_core::backend::Backend;
 use queskat_core::briefs::{parse_briefs, set_brief};
-use queskat_core::disclosure::{disclosure_with_document, outside_appendix, prompts_appendix, turns, DocFormat, Kept, Lang, Profile};
+use queskat_core::disclosure::{outside_appendix, prompts_appendix, register, statement, turns, DocFormat, Kept, Lang, Profile, Written};
 use queskat_core::host::Host;
 use queskat_core::log::{flatten, readable};
 use queskat_core::paste_tracking::{check, is_logged, sources, still_in_text, Found, Source};
@@ -357,6 +357,9 @@ pub struct ExportOptions {
     /// For a file of a project: the disclosure of the whole project, from the logs of all its files.
     #[serde(default)]
     pub whole_project: bool,
+    /// 'short' for the statement of a few sentences a journal asks for; anything else is the register with its tables.
+    #[serde(default)]
+    pub form: String,
 }
 
 /// The export of a whole project, as the export dialog offers it.
@@ -2253,7 +2256,7 @@ impl Session {
 
     /// The files the disclosure is written to with these options, the register first: beside the
     /// document, or beside the project's file for the whole project, named after it, e.g.
-    /// `thesis.ai-register.en.md`, `thesis.ai-prompts.en.md` and `thesis.ai-outside.en.md`.
+    /// `thesis.ai-register.en.md` (the short form: `thesis.ai-statement.en.md`), `thesis.ai-prompts.en.md` and `thesis.ai-outside.en.md`.
     pub fn disclosure_targets(&self, options: &ExportOptions) -> Result<Vec<String>, Said> {
         let extension = match options.format.as_str() {
             "tex" => "tex",
@@ -2272,7 +2275,7 @@ impl Session {
             .map_or(name.as_str(), |ending| &name[..name.len() - ending.len()]);
         let folder = path.parent().unwrap_or(std::path::Path::new(""));
         let named = |part: &str| folder.join(format!("{stem}.ai-{part}.{language}.{extension}")).to_string_lossy().into_owned();
-        let mut paths = vec![named("register")];
+        let mut paths = vec![named(if options.form == "short" { "statement" } else { "register" })];
         if options.with_prompts {
             paths.push(named("prompts"));
         }
@@ -2315,7 +2318,13 @@ impl Session {
             Some(made) => export::convert(text, made, path, &folder).map_err(|e| what(e.into())),
             None => host.write(path, text).map_err(|e| what(e.into())),
         };
-        let register = disclosure_with_document(&entries, name, lang, format, Profile::Editor, document.as_deref());
+        // a kept chat is in the folder of the file it was stated in
+        let found = |attachment: &queskat_core::types::Attachment| {
+            let all = kept.iter().map(|folder| outside::found(folder, attachment));
+            all.reduce(|best, next| if matches!(best, queskat_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(queskat_core::disclosure::Kept::Missing)
+        };
+        let written = Written { document: document.as_deref(), of_project: options.whole_project, kept: Some(&found) };
+        let register = if options.form == "short" { statement(&entries, name, lang, format, &written) } else { register(&entries, name, lang, format, &written) };
         write(&paths[0], &register, &|why| said!("disclosure.not-written", "The disclosure could not be written: {why}", why = why))?;
         let mut next = paths.iter().skip(1);
         if options.with_prompts {
@@ -2325,11 +2334,6 @@ impl Session {
             })?;
         }
         if options.with_outside {
-            // a kept chat is in the folder of the file it was stated in
-            let found = |attachment: &queskat_core::types::Attachment| {
-                let all = kept.iter().map(|folder| outside::found(folder, attachment));
-                all.reduce(|best, next| if matches!(best, queskat_core::disclosure::Kept::Missing) { next } else { best }).unwrap_or(queskat_core::disclosure::Kept::Missing)
-            };
             let appendix = outside_appendix(&entries, &found, name, lang, format);
             write(next.next().expect("a path for each appendix"), &appendix, &|why| {
                 said!("disclosure.outside-not-written", "The appendix of outside AI use could not be written: {why}", why = why)

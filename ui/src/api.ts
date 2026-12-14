@@ -307,7 +307,7 @@ export type SettingsView = Settings & { /** The general AI settings; the fields 
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
 /** Where the disclosure goes: beside the document (or the project's file), named after it. */
-export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
+export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean; /** The statement of a few sentences instead of the register with its tables. */ form?: 'short' }
 export type Exported = { paths: string[]; register: string }
 
 /** Read when a file dialog opens, so the name is in the language shown now. */

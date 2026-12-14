@@ -24,8 +24,10 @@ every feature, with screenshots.
 - **A party of experts** (Reviewer #2, the Statistics Nerd, …) reviews your text on request or
   live while you write. You can brief them, give them background files and add experts of your own.
 - **A log of every exchange**, kept beside your document, and from it a **disclosure of AI use**
-  in English or German. AI text that ends up in your document is found and listed; AI use outside
-  the editor can be stated, with the chat kept as the record.
+  in English or German: a register with every exchange and the part of the text it was about, as
+  universities ask for it, or a statement of a few sentences for a journal. AI text that ends up
+  in your document is found and listed; AI use outside the editor can be stated, with the chat
+  kept as the record, and stands in the same overview.
 - **Writing tools:** markdown and LaTeX with buttons, a plan with targets and progress, references
   from Zotero or bibliography files with a check at Crossref, export to PDF and Word.
 - **LaTeX as it is:** a `.tex` file, also one of several files, is opened and saved without being

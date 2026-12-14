@@ -245,6 +245,9 @@ const TEX_SPECIALS: &[(char, &str)] =
 /// The shares of the line the editor's table gives its columns in LaTeX: purpose, tool and model, extent, use, chapters.
 const TEX_COLUMNS: [&str; 5] = [".23", ".24", ".18", ".2", ".15"];
 
+/// The shares of the line the table of single exchanges gives its columns in LaTeX: date, model, request, part of the text, use.
+const SINGLE_COLUMNS: [&str; 5] = [".16", ".15", ".31", ".21", ".17"];
+
 /// A model's name may be broken after a colon, a slash or an underscore: it has no spaces, and a long one would leave its column.
 fn breakable(escaped: &str) -> String {
     escaped.replace(':', ":\\allowbreak{}").replace('/', "/\\allowbreak{}").replace("\\_", "\\_\\allowbreak{}")
@@ -344,6 +347,90 @@ fn minute(ts: &str) -> String {
     first_chars(ts, 16).replace('T', " ")
 }
 
+fn not_recorded(lang: Lang) -> &'static str {
+    if lang == Lang::De {
+        "nicht festgehalten"
+    } else {
+        "not recorded"
+    }
+}
+
+/// The part of the text an exchange was about, as far as the log says it. Nothing is written into
+/// the log for this: all of it is there already, so the logs written before hold it too.
+struct Parts<'a> {
+    prompts: HashMap<&'a str, &'a PromptEntry>,
+    /// The lines at which text from a turn's answer was found in the document.
+    taken: HashMap<&'a str, Vec<usize>>,
+    of_project: bool,
+}
+
+impl<'a> Parts<'a> {
+    fn new(entries: &'a [LogEntry], of_project: bool) -> Parts<'a> {
+        let (mut prompts, mut taken) = (HashMap::new(), HashMap::<&str, Vec<usize>>::new());
+        for entry in entries {
+            match entry {
+                LogEntry::Prompt(prompt) => drop(prompts.insert(prompt.id.as_str(), prompt)),
+                LogEntry::AiText(found) if found.line > 0 => {
+                    let lines = taken.entry(found.reference.as_str()).or_default();
+                    if !lines.contains(&found.line) {
+                        lines.push(found.line);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Parts { prompts, taken, of_project }
+    }
+
+    /// None where the log does not say what the exchange was about: a question the author typed.
+    fn of(&self, turn: &Turn, lang: Lang) -> Option<String> {
+        static LIVE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r" l\.(\d+)–(\d+)").unwrap());
+        let de = lang == Lang::De;
+        // a reply is about what its conversation began with
+        let mut first = turn.prompt;
+        for _ in 0..200 {
+            match first.reply_to.as_deref().and_then(|to| self.prompts.get(to)) {
+                Some(earlier) => first = earlier,
+                None => break,
+            }
+        }
+        let mut known: Vec<String> = Vec::new();
+        if let Some(part) = crate::turn::part_of(first) {
+            // the sections or the selection a review was asked of
+            known.push(part.label(lang));
+        } else if let Some(lines) = LIVE.captures(&first.text).filter(|_| first.origin.as_deref() == Some("watch")) {
+            // the changed paragraphs a live review looked at
+            let range = (lines[1].parse().unwrap_or(0), lines[2].parse().unwrap_or(0));
+            known.push(crate::part::Part { ranges: vec![range], ..Default::default() }.label(lang));
+        } else if first.origin.as_deref() == Some("scope")
+            || first.command.as_deref().and_then(crate::actions::action).is_some_and(|action| action.request == first.text && action.request.contains("whole document"))
+        {
+            // the check of the plan, and an action asked of the whole document in its own words
+            known.push(if de { "das ganze Dokument" } else { "the whole document" }.to_string());
+        }
+        if let Some(chapter) = turn.annotation.and_then(|a| a.chapter.as_deref()).filter(|chapter| !chapter.is_empty()) {
+            known.push(chapter.to_string());
+        }
+        if let Some(lines) = self.taken.get(turn.prompt.id.as_str()) {
+            let lines = lines.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            known.push(match (de, lines.contains(',')) {
+                (true, false) => format!("Zeile {lines} (übernommener KI-Text)"),
+                (true, true) => format!("Zeilen {lines} (übernommener KI-Text)"),
+                (false, false) => format!("line {lines} (AI text taken over)"),
+                (false, true) => format!("lines {lines} (AI text taken over)"),
+            });
+        }
+        // in a project the file is known for every exchange: each file has its own log
+        let file = Some(turn.prompt.paper.as_str()).filter(|file| self.of_project && !file.is_empty());
+        match (file, known.is_empty()) {
+            (Some(file), true) => Some(file.to_string()),
+            (Some(file), false) => Some(format!("{file}: {}", known.join("; "))),
+            (None, true) => None,
+            (None, false) => Some(known.join("; ")),
+        }
+    }
+}
+
 struct Row {
     purpose: String,
     tool: String,
@@ -382,6 +469,28 @@ pub fn disclosure(entries: &[LogEntry], name: &str, lang: Lang, format: DocForma
 /// The register, with the document as it is now: passages of AI text the editor logged are then
 /// said to be still in the text or not.
 pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, format: DocFormat, profile: Profile, document: Option<&str>) -> String {
+    register_of(entries, name, lang, format, profile, &Written { document, ..Default::default() })
+}
+
+/// What the editor's disclosure is written with, beside the log.
+#[derive(Clone, Copy, Default)]
+pub struct Written<'a> {
+    /// The document as it is now: passages of AI text the editor logged are then said to be still in the text or not.
+    pub document: Option<&'a str>,
+    /// The log is that of a project of several files: the part of the text an exchange was about names its file.
+    pub of_project: bool,
+    /// A kept chat as it is now, so that its exchanges stand one by one beside the editor's own; without it a kept chat is one line.
+    pub kept: Option<&'a dyn Fn(&Attachment) -> Kept>,
+}
+
+/// The long form of the editor's disclosure, as universities ask for it: the register, with every
+/// exchange one by one and the part of the text it was about.
+pub fn register(entries: &[LogEntry], name: &str, lang: Lang, format: DocFormat, written: &Written) -> String {
+    register_of(entries, name, lang, format, Profile::Editor, written)
+}
+
+fn register_of(entries: &[LogEntry], name: &str, lang: Lang, format: DocFormat, profile: Profile, written: &Written) -> String {
+    let document = written.document;
     let de = lang == Lang::De;
     let pick = |en: &str, german: &str| if de { german.to_string() } else { en.to_string() };
     let all = turns(entries);
@@ -396,6 +505,7 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
     }
     groups.sort_by_key(|group| std::cmp::Reverse(group.1.len()));
 
+    let parts = Parts::new(entries, written.of_project);
     let mut rows = Vec::new();
     for (category, items) in &groups {
         let mut dates: Vec<&str> = items.iter().map(|t| day(&t.prompt.ts)).collect();
@@ -422,6 +532,20 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
             }
         };
         let chapters = sorted_set(items.iter().filter_map(|t| t.annotation).filter_map(|a| a.chapter.as_deref()).filter(|c| !c.is_empty()));
+        // the editor's register says which parts of the text the requests of a purpose were about, where the log says it
+        let about = {
+            let mut known: Vec<String> = Vec::new();
+            for part in items.iter().filter_map(|t| parts.of(t, lang)) {
+                if !known.contains(&part) {
+                    known.push(part);
+                }
+            }
+            match known.len() {
+                0 => not_recorded(lang).to_string(),
+                1..=3 => known.join("; "),
+                _ => pick("several; see the exchanges one by one", "mehrere; siehe die Anfragen im Einzelnen"),
+            }
+        };
         rows.push(Row {
             purpose: category_label(lang, category).to_string(),
             tool: tool_label(items, profile, lang),
@@ -438,7 +562,11 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
                 format!("{requests} {noun}, {days}")
             },
             use_,
-            chapters: if chapters.is_empty() { "–".to_string() } else { chapters.join(", ") },
+            chapters: match profile {
+                Profile::Editor => about,
+                Profile::Plugin if chapters.is_empty() => "–".to_string(),
+                Profile::Plugin => chapters.join(", "),
+            },
             examples: items.iter().filter(|t| t.prompt.origin.is_none()).take(3).map(|t| py_squash(&t.prompt.text, Some(120))).collect(),
             is_language: *category == "language",
         });
@@ -458,6 +586,38 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
         for (row, (_, items)) in rows.iter_mut().zip(&groups) {
             row.tool = models_of(items);
         }
+    }
+
+    // What the author states about other AI tools belongs to the same overview: one row for each statement, after the editor's own.
+    let kept_uses = crate::types::kept_uses(entries);
+    let stated_uses = if profile == Profile::Editor { crate::types::external_uses(entries) } else { Vec::new() };
+    let tool_of =
+        |stated: &ExternalEntry| if stated.model.trim().is_empty() { stated.tool.trim().to_string() } else { format!("{} ({})", stated.tool.trim(), stated.model.trim()) };
+    let use_of = |attachment: &Attachment| kept_uses.get(&attachment.file).map_or("open", |annotation| annotation.use_.as_str());
+    for stated in &stated_uses {
+        let chats: Vec<&Attachment> = stated.attachments.iter().filter(|attachment| attachment.kind != "file").collect();
+        let exchanges: u32 = chats.iter().map(|attachment| attachment.turns.max(1)).sum();
+        let when = if stated.date.trim().is_empty() { String::new() } else { format!(", {}", stated.date.trim()) };
+        rows.push(Row {
+            purpose: format!("{} {}", pick("Outside the editor:", "Außerhalb des Editors:"), py_squash(&stated.purpose, Some(120))),
+            tool: tool_of(stated),
+            extent: match (chats.is_empty(), de, exchanges == 1) {
+                (true, true, _) => format!("nach eigener Angabe{when}"),
+                (true, false, _) => format!("as stated by the author{when}"),
+                (false, true, true) => format!("1 abgelegter Wechsel{when}"),
+                (false, true, false) => format!("{exchanges} abgelegte Wechsel{when}"),
+                (false, false, true) => format!("1 kept exchange{when}"),
+                (false, false, false) => format!("{exchanges} kept exchanges{when}"),
+            },
+            use_: if chats.is_empty() {
+                "–".to_string()
+            } else {
+                most_common(chats.iter().map(|attachment| use_of(attachment))).iter().map(|(u, n)| format!("{}: {n}", use_label(lang, u))).collect::<Vec<_>>().join(", ")
+            },
+            chapters: not_recorded(lang).to_string(),
+            examples: Vec::new(),
+            is_language: false,
+        });
     }
 
     let mut ai_text: Vec<String> = all.iter().filter(|t| t.response.ai_text_flag).map(|t| format!("{}: {}", day(&t.prompt.ts), py_squash(&t.prompt.text, Some(120)))).collect();
@@ -589,13 +749,68 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
              vorgeschlagen; übernommen wurden sie erst nach deren Bestätigung.",
         );
     }
-    let tool_head = match (served.is_some(), de) {
+    let tool_head = match (served.is_some() && stated_uses.is_empty(), de) {
         (true, true) => "Modell",
         (true, false) => "Model",
         (false, true) => "Werkzeug / Modell",
         (false, false) => "Tool / model",
     };
-    let head: [&str; 5] = if de { ["Zweck", tool_head, "Umfang", "Verwendung", "Kapitel"] } else { ["Purpose", tool_head, "Extent", "Use", "Chapters"] };
+    let part_head = match (profile, de) {
+        (Profile::Plugin, true) => "Kapitel",
+        (Profile::Plugin, false) => "Chapters",
+        (Profile::Editor, true) => "Textteil",
+        (Profile::Editor, false) => "Part of the text",
+    };
+    let head: [&str; 5] = if de { ["Zweck", tool_head, "Umfang", "Verwendung", part_head] } else { ["Purpose", tool_head, "Extent", "Use", part_head] };
+    // every exchange one by one, as a university's form asks for it: when, with which model, what was asked, about which part of the text, and what the author did with the answer
+    let single_head = pick("The exchanges one by one", "Die Anfragen im Einzelnen");
+    let single_note = pick(
+        "The part of the text is named where the log says it: the sections or lines a review was asked of, the lines a live review looked at, the line a passage of AI text was found at. A question the author typed names none, and the editor does not guess.",
+        "Der Textteil ist genannt, wo das Protokoll ihn festhält: die Abschnitte oder Zeilen, für die ein Review angefragt wurde, die Zeilen eines Live-Reviews, die Zeile, an der eine Textstelle der KI gefunden wurde. Eine frei getippte Frage nennt keinen, und der Editor rät nicht.",
+    );
+    let outside_single_note = pick(
+        "Lines that name another tool are AI use outside the editor: the author stated them and kept the chats, the editor did not see them, and a kept chat is classified as one whole.",
+        "Zeilen, die ein anderes Werkzeug nennen, sind KI-Nutzung außerhalb des Editors: Die Autorin oder der Autor hat sie angegeben und die Chats abgelegt, der Editor hat sie nicht gesehen, und ein abgelegter Chat ist als Ganzes eingeordnet.",
+    );
+    let single_cols: [String; 5] = [pick("Date", "Datum"), pick("Model", "Modell"), pick("Request", "Anfrage"), part_head.to_string(), pick("Use", "Verwendung")];
+    let mut singles: Vec<[String; 5]> = all
+        .iter()
+        .filter(|t| !t.is_launch)
+        .map(|t| {
+            let is_hint = t.prompt.origin.as_deref() == Some("watch") && t.response.answer.trim() != "(no hints)";
+            let use_ = t.annotation.map_or(if t.is_auto && !is_hint { "auto" } else { "open" }, |a| a.use_.as_str());
+            [
+                day(&t.prompt.ts).to_string(),
+                t.response.model.clone().unwrap_or_else(|| "?".into()),
+                py_squash(&t.prompt.text, Some(80)),
+                parts.of(t, lang).unwrap_or_else(|| not_recorded(lang).to_string()),
+                use_label(lang, use_).to_string(),
+            ]
+        })
+        .collect();
+    // the exchanges of the chats kept from other tools, and a line for each statement that has none
+    for stated in &stated_uses {
+        let line = |date: &str, request: String, use_: String| [date.to_string(), tool_of(stated), request, not_recorded(lang).to_string(), use_];
+        let chats: Vec<&Attachment> = stated.attachments.iter().filter(|attachment| attachment.kind != "file").collect();
+        if chats.is_empty() {
+            singles.push(line(stated.date.trim(), format!("{} {}", pick("Stated:", "Angabe:"), py_squash(&stated.purpose, Some(80))), "–".to_string()));
+        }
+        for attachment in chats {
+            let use_ = use_label(lang, use_of(attachment)).to_string();
+            match written.kept.map(|kept| kept(attachment)) {
+                Some(Kept::Chat(chat)) if !chat.turns.is_empty() => {
+                    for turn in &chat.turns {
+                        let date = [day(&turn.at), chat.date.as_str(), stated.date.trim()].into_iter().find(|date| !date.is_empty()).unwrap_or_default();
+                        singles.push(line(date, py_squash(&turn.prompt, Some(80)), use_.clone()));
+                    }
+                }
+                _ => singles.push(line(stated.date.trim(), attachment_line(attachment, lang, false), use_)),
+            }
+        }
+    }
+    // in the order of their days; what has no day the editor can read ("October 2026") comes last, as stated
+    let is_day = |date: &str| date.len() == 10 && date.as_bytes()[4] == b'-' && date.as_bytes()[7] == b'-';
+    singles.sort_by_key(|cells| if is_day(&cells[0]) { cells[0].clone() } else { "9999".to_string() });
 
     let lang_note = pick(
         "Pure language corrections (grammar/spelling) need no disclosure in DFG proposals; some universities still require it.",
@@ -613,7 +828,6 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
         "The editor cannot see the use of other tools. These statements are the author's own.",
         "Die Nutzung anderer Werkzeuge kann der Editor nicht sehen. Diese Angaben stammen von der Autorin oder dem Autor selbst.",
     );
-    let kept_uses = crate::types::kept_uses(entries);
     let external: Vec<String> = crate::types::external_uses(entries)
         .iter()
         .map(|stated| {
@@ -763,6 +977,20 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
                 out.extend([String::new(), format!("## {set_back_head}"), String::new()]);
                 out.extend(md_section(&set_back_lines, &set_back_note, &none));
             }
+            if profile == Profile::Editor && !singles.is_empty() {
+                out.extend([
+                    String::new(),
+                    format!("## {single_head}"),
+                    String::new(),
+                    format!("| {} |", single_cols.join(" | ")),
+                    format!("|{}", "---|".repeat(single_cols.len())),
+                ]);
+                out.extend(singles.iter().map(|cells| format!("| {} |", cells.each_ref().map(|cell| cell.replace('|', "\\|")).join(" | "))));
+                out.extend([String::new(), single_note.clone()]);
+                if !stated_uses.is_empty() {
+                    out.extend([String::new(), outside_single_note.clone()]);
+                }
+            }
             out.extend([String::new(), format!("*{resp}*"), String::new()]);
         }
         DocFormat::Tex => {
@@ -844,7 +1072,192 @@ pub fn disclosure_with_document(entries: &[LogEntry], name: &str, lang: Lang, fo
                 out.push(sub(&set_back_head));
                 out.extend(tex_section(&set_back_lines, &set_back_note, &none));
             }
+            if profile == Profile::Editor && !singles.is_empty() {
+                // a table of every exchange runs over pages, which a tabular cannot
+                out.extend([
+                    sub(&single_head),
+                    pick("% This table needs \\usepackage{longtable} in the preamble.", "% Diese Tabelle braucht \\usepackage{longtable} in der Präambel."),
+                    format!(
+                        "{{\\footnotesize\\begin{{longtable}}{{@{{}}{}@{{}}}}",
+                        SINGLE_COLUMNS.map(|share| format!("p{{\\dimexpr{share}\\linewidth-2\\tabcolsep\\relax}}")).concat()
+                    ),
+                    "\\hline".to_string(),
+                    format!("{} \\tabularnewline", single_cols.each_ref().map(|h| format!("\\raggedright\\hspace{{0pt}}\\textbf{{{}}}", e(h))).join(" & ")),
+                    "\\hline".to_string(),
+                    "\\endhead".to_string(),
+                ]);
+                for cells in &singles {
+                    let mut cells = cells.each_ref().map(|cell| e(cell));
+                    // a day is not broken at its hyphens
+                    if is_day(&cells[0]) {
+                        cells[0] = format!("\\mbox{{{}}}", cells[0]);
+                    }
+                    cells[1] = breakable(&cells[1]);
+                    out.push(format!("{} \\tabularnewline", cells.map(|text| format!("\\raggedright\\hspace{{0pt}}{text}")).join(" & ")));
+                }
+                out.extend(["\\hline".to_string(), "\\end{longtable}}".to_string(), e(&single_note)]);
+                if !stated_uses.is_empty() {
+                    out.extend([String::new(), e(&outside_single_note)]);
+                }
+            }
             out.extend([String::new(), format!("\\textit{{{}}}", e(&resp)), String::new()]);
+        }
+    }
+    out.join("\n")
+}
+
+/// The short form of the editor's disclosure, as journals ask for it: a statement of a few
+/// sentences from the same log. It says which tools were used for what, what of the AI's wording
+/// is in the text, and how the answers were checked; the register has the detail.
+pub fn statement(entries: &[LogEntry], name: &str, lang: Lang, format: DocFormat, written: &Written) -> String {
+    let de = lang == Lang::De;
+    let pick = |en: &str, german: &str| if de { german.to_string() } else { en.to_string() };
+    let all = turns(entries);
+    let asked: Vec<&Turn> = all.iter().filter(|t| !t.is_launch).collect();
+    let every: Vec<&Turn> = all.iter().collect();
+    let mut paragraphs: Vec<String> = Vec::new();
+
+    if asked.is_empty() {
+        paragraphs.push(if de {
+            format!("Für die Arbeit „{name}“ wurde über QuesKat keine generative KI eingesetzt.")
+        } else {
+            format!("For “{name}”, no generative AI was used through QuesKat.")
+        });
+    } else {
+        let (editor, providers) = served_by(&every, lang);
+        let models = models_of(&every);
+        let mut days: Vec<&str> = asked.iter().map(|t| day(&t.prompt.ts)).collect();
+        days.sort();
+        let (first, last) = (days[0], days[days.len() - 1]);
+        let when = match (first == last, de) {
+            (true, true) => format!("am {first}"),
+            (true, false) => format!("on {first}"),
+            (false, true) => format!("vom {first} bis {last}"),
+            (false, false) => format!("from {first} to {last}"),
+        };
+        let purposes =
+            most_common(asked.iter().map(|t| t.category.as_str())).iter().map(|(category, n)| format!("{} ({n})", category_label(lang, category))).collect::<Vec<_>>().join("; ");
+        paragraphs.push(match (de, providers.is_empty()) {
+            (true, true) => format!(
+                "Für die Arbeit „{name}“ wurde generative KI ({models}) über {editor} ausschließlich assistierend eingesetzt, {when}. Zweck und Zahl der Anfragen: {purposes}. \
+                 Der Text des Manuskripts wurde von der Autorin bzw. dem Autor verfasst; der Editor gibt der KI keine Möglichkeit, in das Manuskript zu schreiben."
+            ),
+            (true, false) => format!(
+                "Für die Arbeit „{name}“ wurde generative KI ({models}, bereitgestellt von {providers}) über {editor} ausschließlich assistierend eingesetzt, {when}. Zweck und Zahl der Anfragen: {purposes}. \
+                 Der Text des Manuskripts wurde von der Autorin bzw. dem Autor verfasst; der Editor gibt der KI keine Möglichkeit, in das Manuskript zu schreiben."
+            ),
+            (false, true) => format!(
+                "For “{name}”, generative AI ({models}) was used through {editor} in an assisting role only, {when}. Purposes, with the number of requests: {purposes}. \
+                 The manuscript text was written by the author; the editor gives the AI no means of writing to the manuscript."
+            ),
+            (false, false) => format!(
+                "For “{name}”, generative AI ({models}, served by {providers}) was used through {editor} in an assisting role only, {when}. Purposes, with the number of requests: {purposes}. \
+                 The manuscript text was written by the author; the editor gives the AI no means of writing to the manuscript."
+            ),
+        });
+    }
+
+    // what of the AI's wording the editor saw enter the text
+    let found: Vec<&crate::types::AiTextEntry> = entries.iter().filter_map(|e| if let LogEntry::AiText(found) = e { Some(found) } else { None }).collect();
+    let flagged = all.iter().filter(|t| t.response.ai_text_flag).count();
+    let passages = found.iter().filter(|found| found.kind != "correction").count() + flagged;
+    let corrections = found.iter().filter(|found| found.kind == "correction").count();
+    let still = written.document.map(|text| found.iter().filter(|found| crate::paste_tracking::still_in_text(found, text)).count());
+    let mut taken = if passages + corrections == 0 {
+        pick(
+            "The editor compares what is pasted or typed into the manuscript with the AI's logged answers, and found no passage taken over from them.",
+            "Der Editor vergleicht, was in das Manuskript eingefügt oder getippt wird, mit den protokollierten KI-Antworten und hat keine daraus übernommene Textstelle gefunden.",
+        )
+    } else if de {
+        format!(
+            "Der Editor vergleicht, was in das Manuskript eingefügt oder getippt wird, mit den protokollierten KI-Antworten. Gefunden wurden {passages} von der KI formulierte {} und {corrections} übernommene {}",
+            if passages == 1 { "Textstelle" } else { "Textstellen" },
+            if corrections == 1 { "Sprachkorrektur" } else { "Sprachkorrekturen" }
+        )
+    } else {
+        format!(
+            "The editor compares what is pasted or typed into the manuscript with the AI's logged answers. It found {passages} {} in the AI's wording and {corrections} language {} taken over",
+            if passages == 1 { "passage" } else { "passages" },
+            if corrections == 1 { "correction" } else { "corrections" }
+        )
+    };
+    if passages + corrections > 0 {
+        taken += &match (still, de) {
+            (Some(still), true) => format!("; davon noch im Text: {still}. Sie sind im KI-Verzeichnis einzeln aufgeführt."),
+            (Some(still), false) => format!("; still in the text: {still}. They are listed one by one in the AI register."),
+            (None, true) => ". Sie sind im KI-Verzeichnis einzeln aufgeführt.".to_string(),
+            (None, false) => ". They are listed one by one in the AI register.".to_string(),
+        };
+    }
+    // a change to the manuscript during a tool call is never left out, however short the form
+    let changed = entries.iter().filter(|e| matches!(e, LogEntry::Guard(g) if !g.refused && !manuscript_files(g, Profile::Editor).is_empty())).count();
+    if changed > 0 {
+        taken += &if de {
+            format!(" Während KI-Werkzeugaufrufen festgestellte Änderungen am Manuskript: {changed}; auch sie stehen im KI-Verzeichnis.")
+        } else {
+            format!(" Changes to the manuscript detected during AI tool calls: {changed}; they too are in the AI register.")
+        };
+    }
+    paragraphs.push(taken);
+
+    // how the answers were checked: what the author said became of them, and how many they have not yet spoken of
+    let uses = most_common(asked.iter().filter(|t| t.annotation.is_some() || t.is_open).map(|t| t.annotation.map_or("open", |a| a.use_.as_str())));
+    if !uses.is_empty() {
+        let counted = uses.iter().map(|(u, n)| format!("{}: {n}", use_label(lang, u))).collect::<Vec<_>>().join(", ");
+        paragraphs.push(if de {
+            format!("Was aus den Antworten der KI wurde, wie die Autorin bzw. der Autor es festgehalten hat: {counted}.")
+        } else {
+            format!("What became of the AI's answers, as the author recorded it: {counted}.")
+        });
+    }
+
+    // AI use outside the editor is part of the same statement, in the author's own words
+    let stated = crate::types::external_uses(entries);
+    if !stated.is_empty() {
+        let ended = |text: &str| if text.ends_with(['.', '!', '?']) { text.to_string() } else { format!("{text}.") };
+        let lines: Vec<String> = stated
+            .iter()
+            .map(|stated| {
+                let model = if stated.model.trim().is_empty() { String::new() } else { format!(" ({})", stated.model.trim()) };
+                let date = if stated.date.trim().is_empty() { String::new() } else { format!(", {}", stated.date.trim()) };
+                let checked = if stated.checked.trim().is_empty() {
+                    String::new()
+                } else {
+                    format!(" {} {}", pick("Checked by:", "Geprüft durch:"), ended(&py_squash(&stated.checked, None)))
+                };
+                format!("{}{model}{date}: {}{checked}", stated.tool.trim(), ended(&py_squash(&stated.purpose, None)))
+            })
+            .collect();
+        paragraphs.push(format!(
+            "{} {}",
+            pick(
+                "Outside the editor, by the author's own statement, which the editor cannot see:",
+                "Außerhalb des Editors, nach eigener Angabe der Autorin oder des Autors, die der Editor nicht sehen kann:"
+            ),
+            lines.join(" ")
+        ));
+    }
+    let title = pick("Statement on the use of AI", "Erklärung zur KI-Nutzung");
+    let resp = pick(
+        "The author bears full responsibility for content, sources and wording. Adapt this statement to the journal's rules.",
+        "Die Verantwortung für Inhalt, Quellen und Formulierungen liegt vollständig bei der Autorin bzw. dem Autor. Bitte an die Vorgaben der Zeitschrift anpassen.",
+    );
+    let mut out: Vec<String> = Vec::new();
+    match format {
+        DocFormat::Md => {
+            out.extend([format!("# {title}"), String::new()]);
+            for paragraph in &paragraphs {
+                out.extend([paragraph.clone(), String::new()]);
+            }
+            out.extend([format!("*{resp}*"), String::new()]);
+        }
+        DocFormat::Tex => {
+            out.extend(tex_note(lang));
+            out.extend([format!("\\section*{{{}}}", tex_escape(&title)), String::new()]);
+            for paragraph in &paragraphs {
+                out.extend([tex_escape(paragraph), String::new()]);
+            }
+            out.extend([format!("\\textit{{{}}}", tex_escape(&resp)), String::new()]);
         }
     }
     out.join("\n")

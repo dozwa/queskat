@@ -37,7 +37,10 @@ export const dialogs: typeof pattern = {
   wholeProjectNote: 'Alle Dateien in der Reihenfolge des Projekts, als ein Dokument; jede Datei beginnt auf einer neuen Seite. Titel, Autoren und Abstract kommen aus den Titelangaben im Reiter Projekt; solange es keine gibt, aus dem Front Matter der ersten Datei.',
 
   disclosureTitle: 'Offenlegung der KI-Nutzung',
-  disclosureIntro: 'Ein Verzeichnis dessen, wofür die KI genutzt wurde, erstellt aus dem Protokoll. Vor der Abgabe prüfen und an die Regeln Ihrer Einrichtung anpassen.',
+  disclosureIntro: 'Wofür die KI genutzt wurde, erstellt aus dem Protokoll. Vor der Abgabe prüfen und an die Regeln Ihrer Einrichtung anpassen.',
+  disclosureForm: 'Form',
+  disclosureLong: 'Verzeichnis mit Tabellen, wie Hochschulen es verlangen',
+  disclosureShort: 'Erklärung in wenigen Sätzen, wie Zeitschriften sie verlangen',
   notClassified: n => `${n === 1 ? 'Eine KI-Eingabe ist' : `${n} KI-Eingaben sind`} noch nicht eingeordnet und ${n === 1 ? 'wird' : 'werden'} als „nicht annotiert“ aufgeführt.`,
   language: 'Sprache',
   withPrompts: 'Auch den Anhang mit allen Prompts schreiben',

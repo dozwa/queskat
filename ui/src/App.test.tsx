@@ -53,7 +53,7 @@ let updateHeard: (progress: UpdateProgress) => void = () => {}
 const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
 
 /** The disclosure's files as the app names them: beside the document, after it (#74). */
-const disclosurePaths = (o: ExportOptions) => ['register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
+const disclosurePaths = (o: ExportOptions) => [o.form === 'short' ? 'statement' : 'register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
 /** The disclosure's files written so far in a test, and the author's answers when asked whether to replace them. */
 const disclosureWritten = new Set<string>()
 const replacing = { answers: [] as boolean[] }
@@ -703,6 +703,16 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Copy the text' }))
   await screen.findByText('Copied.')
   expect(copied).toEqual(['# AI register (disclosure of AI use)'])
+
+  // the same log gives a short statement for a journal, a file of its own (#96)
+  await user.selectOptions(screen.getByLabelText('Form'), 'Statement of a few sentences, as journals ask for it')
+  await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
+  await screen.findByText('/work/thesis.ai-statement.en.md')
+  expect(calls.exported.at(-1)).toEqual({ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false, form: 'short' })
+  // back to the register: the option goes as it went before
+  await user.click(within(screen.getByRole('dialog', { name: 'Disclosure written' })).getByRole('button', { name: 'Close' }))
+  await user.selectOptions(screen.getByLabelText('Form'), 'Register with tables, as universities ask for it')
+  expect((screen.getByLabelText('Form') as HTMLSelectElement).value).toBe('long')
 })
 
 test('saving sends the text as typed, and a refused write is shown in the log', async () => {

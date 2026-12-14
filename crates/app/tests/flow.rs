@@ -126,7 +126,23 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
     assert!(register
         .contains(&format!("The version used was QuesKat {}, and the models were served by a script (no model); they are named in the table.", queskat_app::EDITOR_VERSION)));
     assert!(register.contains("| General questions | scripted | 1 request, "));
-    assert!(register.contains("| adapted: 1 | – |"));
+    assert!(register.contains("| adapted: 1 | not recorded |"));
+    // every exchange one by one, with the part of the text it was about where the log says it (#96)
+    assert!(
+        register.contains("## The exchanges one by one\n\n| Date | Model | Request | Part of the text | Use |")
+            && register.contains("| scripted | Any feedback on my methods? | not recorded | adapted |"),
+        "{register}"
+    );
+    // the short form for a journal is a file of its own beside the register, and the window shows its text
+    let short = session.export(&ExportOptions { language: "en".into(), format: "md".into(), form: "short".into(), ..Default::default() }).unwrap();
+    assert_eq!(short.paths, [folder.path("thesis.ai-statement.en.md").to_string()]);
+    assert!(
+        short.register.starts_with("# Statement on the use of AI\n\nFor “thesis.md”, generative AI (scripted, served by a script (no model)) was used through QuesKat"),
+        "{}",
+        short.register
+    );
+    assert_eq!(std::fs::read_to_string(&short.paths[0]).unwrap(), short.register);
+    assert!(std::fs::read_to_string(&exported.paths[0]).unwrap() == register, "the register stays as it was written");
     assert!(register.contains("write_note – write_note ../../../thesis.md\nThese changed nothing."));
     let appendix = std::fs::read_to_string(&exported.paths[1]).unwrap();
     assert!(appendix.contains("> Any feedback on my methods?"));
