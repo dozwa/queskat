@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QuesKat: Schreiben mit KI, die nur liest und kommentiert</title>
+<meta name="description" content="QuesKat ist ein freier Desktop-Editor für Markdown und LaTeX. Die KI gibt Feedback und kann deinen Text nicht ändern; jede Antwort wird protokolliert, und daraus entsteht deine Offenlegung der KI-Nutzung.">
+<link rel="canonical" href="https://queskat.dorianzwanzig.de/">
+<link rel="alternate" hreflang="de" href="https://queskat.dorianzwanzig.de/">
+<link rel="alternate" hreflang="en" href="https://queskat.dorianzwanzig.de/en/">
+<link rel="icon" href="img/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./"><img src="img/queskat.png" alt="" width="40" height="40">QuesKat</a>
+  <nav aria-label="Verweise">
+    <a href="https://github.com/dozwa/queskat/wiki">Handbuch</a>
+    <a href="https://github.com/dozwa/queskat">GitHub</a>
+    <a href="en/" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+
+<main>
+<section class="wrap hero">
+  <h1>Du schreibst. Die KI liest mit.</h1>
+  <p class="lead">QuesKat ist ein freier Desktop-Editor für Markdown und LaTeX. Die KI gibt Feedback, fragt nach und erklärt, aber sie kann deinen Text nicht ändern. Alles, was sie sagt, wird protokolliert, und aus dem Protokoll entsteht deine Offenlegung der KI-Nutzung.</p>
+  <div class="downloads" id="get">
+    <a class="button main" href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_aarch64.dmg">Für Mac laden</a>
+    <a class="button" href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_x64-setup.exe">Für Windows laden</a>
+    <a class="button" href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_amd64.AppImage">Für Linux laden</a>
+  </div>
+  <p class="version">Version 0.3.3 vom 13. Dezember 2026, eine Alpha: QuesKat ist noch an wenigen Texten erprobt. Kostenlos und quelloffen (MIT-Lizenz).</p>
+  <figure class="margin">
+    <svg viewBox="0 0 964 210" role="img" aria-label="Zeilen eines Textes in Grau; rechts davon, hinter einer Linie, drei Anmerkungen in Blau."><rect class="line" x="4" y="10" width="560" height="5" rx="2.5"/><rect class="line" x="4" y="25" width="610" height="5" rx="2.5"/><rect class="line" x="4" y="40" width="590" height="5" rx="2.5"/><rect class="line" x="4" y="55" width="420" height="5" rx="2.5"/><rect class="line" x="4" y="85" width="600" height="5" rx="2.5"/><rect class="line" x="4" y="100" width="575" height="5" rx="2.5"/><rect class="line" x="4" y="115" width="615" height="5" rx="2.5"/><rect class="line" x="4" y="130" width="380" height="5" rx="2.5"/><rect class="line" x="4" y="160" width="590" height="5" rx="2.5"/><rect class="line" x="4" y="175" width="605" height="5" rx="2.5"/><rect class="line" x="4" y="190" width="300" height="5" rx="2.5"/><rect class="rule" x="660" y="0" width="1.5" height="210"/><g class="note" style="--i:0"><rect x="672" y="26.5" width="22" height="2" rx="1"/><rect x="706" y="25" width="210" height="5" rx="2.5"/><rect x="706" y="40" width="140" height="5" rx="2.5"/></g><g class="note" style="--i:1"><rect x="672" y="101.5" width="22" height="2" rx="1"/><rect x="706" y="100" width="180" height="5" rx="2.5"/><rect x="706" y="115" width="230" height="5" rx="2.5"/></g><g class="note" style="--i:2"><rect x="672" y="176.5" width="22" height="2" rx="1"/><rect x="706" y="175" width="240" height="5" rx="2.5"/><rect x="706" y="190" width="110" height="5" rx="2.5"/></g></svg>
+    <figcaption>Im Editor hat alles, was von der KI kommt, eine eigene Farbe: das Blau des Korrekturstifts. Es steht am Rand und nie im Text.</figcaption>
+  </figure>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>Was QuesKat anders macht</h2>
+    <dl class="traits">
+      <div><dt>Die KI kann nicht in deinen Text schreiben</dt><dd>Das liegt nicht am guten Willen des Modells: Der Editor gibt der KI kein Werkzeug, das dein Manuskript ändert. Sie darf nur in ihre eigenen Notizen schreiben, und jeder andere Schreibversuch wird abgewiesen und festgehalten.</dd></div>
+      <div><dt>Aus dem Protokoll wird die Offenlegung</dt><dd>Jede Frage und jede Antwort liegt in einem Protokoll neben deinem Dokument. Du hältst fest, was du mit einer Antwort gemacht hast, und der Editor schreibt daraus das Verzeichnis der KI-Nutzung: auf Deutsch oder Englisch, als Markdown, LaTeX, Word oder PDF.</dd></div>
+      <div><dt>Ein Kreis kritischer Leser</dt><dd>Reviewer #2, der Statistik-Nerd, die Terminologin und andere lesen deinen Text auf Wunsch oder live beim Schreiben. Du kannst sie briefen, ihnen Hintergrund geben und eigene Experten anlegen.</dd></div>
+      <div><dt>Die KI deiner Wahl, auch lokal</dt><dd>Claude mit eigenem Schlüssel oder über dein Claude Code, ein Modell auf deinem eigenen Rechner mit Ollama oder LM Studio, bei dem nichts den Rechner verlässt, oder jeder OpenAI-kompatible Anbieter. Ein Konto bei QuesKat gibt es nicht.</dd></div>
+      <div><dt>Für lange Texte gebaut</dt><dd>Markdown und LaTeX, ein Plan mit Zielen und Fortschritt, Quellen aus Zotero oder BibTeX-Dateien mit Prüfung bei Crossref, Export nach PDF und Word, eine Arbeit aus mehreren Dateien als ein Projekt, Git und Overleaf.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>So sieht die Arbeit aus</h2>
+    <p class="intro">Die Bilder zeigen die englische Oberfläche; es gibt sie auch auf Deutsch.</p>
+    <figure class="shot">
+      <img src="img/ask.png" alt="Das Fenster von QuesKat: links ein Dokument, rechts die Antwort der KI mit den Knöpfen zum Einordnen." width="1600" height="962" loading="lazy">
+      <figcaption>Links dein Text, rechts die Antwort der KI. Darunter hältst du fest, was du mit ihr gemacht hast.</figcaption>
+    </figure>
+    <div class="shots">
+      <figure class="shot">
+        <img src="img/live.png" alt="Der Reiter Live-Review mit zwei Hinweisen von Experten." width="1600" height="962" loading="lazy">
+        <figcaption>Im Live-Review geben Experten kurze Hinweise zu den Absätzen, die du gerade geändert hast.</figcaption>
+      </figure>
+      <figure class="shot">
+        <img src="img/disclosure.png" alt="Der Dialog Offenlegung mit Sprache, Format und Anhängen." width="1008" height="678" loading="lazy">
+        <figcaption>Die Offenlegung entsteht aus dem Protokoll und liegt danach neben deinem Dokument.</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>So arbeitest du damit</h2>
+    <ol class="steps">
+      <li><h3>Schreiben</h3><p>Du schreibst deinen Text in Markdown oder LaTeX. Der Editor speichert Dateien, die auch jedes andere Programm lesen kann.</p></li>
+      <li><h3>Fragen und einordnen</h3><p>Du fragst die KI oder einen Experten. Zu jeder Antwort sagst du, ob du sie genutzt, verändert oder verworfen hast.</p></li>
+      <li><h3>Offenlegen</h3><p>Am Ende schreibt der Editor die Offenlegung aus dem Protokoll. Du prüfst sie und passt sie an die Regeln deiner Hochschule oder Zeitschrift an.</p></li>
+    </ol>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>Wo QuesKat steht</h2>
+    <p class="intro">QuesKat ist eine Alpha. Die Termine sind das Ziel; über den Wechsel entscheiden festgelegte Kriterien.</p>
+    <table class="systems plan">
+      <tr><th scope="row">Alpha-Test</th><td>bis März 2027</td><td>Drei unabhängige Testpersonen schreiben je einen echten Text. Danach steht fest, ob der Funktionsumfang vollständig ist.</td></tr>
+      <tr><th scope="row">Beta</th><td>ab April 2027</td><td>Für alle, die einen echten Text damit schreiben. Jede Version öffnet alle Dokumente, Protokolle und Projekte seit der ersten Beta.</td></tr>
+      <tr><th scope="row">Version 1.0</th><td>Oktober 2027</td><td>Alles aus der Beta ist erledigt, und Menschen außerhalb des Projekts haben einen Text mit einer Offenlegung aus QuesKat abgegeben.</td></tr>
+    </table>
+    <p class="intro"><a href="https://github.com/dozwa/queskat/blob/main/docs/MATURITY.md">Die Kriterien im Einzelnen (englisch)</a></p>
+  </div>
+</section>
+
+<section class="part desk">
+  <div class="wrap">
+    <h2>Installieren</h2>
+    <p class="intro">pandoc und Typst für den Export sind dabei. QuesKat bietet neue Versionen aus der App heraus an. Wie die Installation abläuft und wie du die KI einrichtest, steht im <a href="https://github.com/dozwa/queskat/wiki/Installing">Handbuch</a> (englisch).</p>
+    <table class="systems">
+      <tr><th scope="row">macOS</th><td>Für Macs mit Apple-Chip. Signiert und von Apple notarisiert.</td><td><a href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_aarch64.dmg">Disk-Image (.dmg)</a></td></tr>
+      <tr><th scope="row">Windows</th><td>64 Bit. Noch ohne Signatur: SmartScreen warnt beim ersten Start.</td><td><a href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_x64-setup.exe">Installer (.exe)</a></td></tr>
+      <tr><th scope="row">Linux</th><td>64 Bit, als AppImage oder als Paket für Debian und Ubuntu.</td><td><a href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_amd64.AppImage">AppImage</a>, <a href="https://github.com/dozwa/queskat/releases/download/v0.3.3-alpha/QuesKat_0.3.3-alpha_amd64.deb">.deb</a></td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>Alles Weitere</h2>
+    <div class="links">
+      <div>
+        <h3>Benutzen</h3>
+        <ul>
+          <li><a href="https://github.com/dozwa/queskat/wiki">Handbuch (englisch)</a></li>
+          <li><a href="https://github.com/dozwa/queskat/wiki/First-steps">Erste Schritte</a></li>
+          <li><a href="https://github.com/dozwa/queskat/wiki/FAQ">Häufige Fragen</a></li>
+          <li><a href="https://github.com/dozwa/queskat/blob/main/CHANGELOG.md">Was sich geändert hat</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Projekt</h3>
+        <ul>
+          <li><a href="https://github.com/dozwa/queskat">Quelltext auf GitHub</a></li>
+          <li><a href="https://github.com/dozwa/queskat/issues">Fehler melden und Wünsche</a></li>
+          <li><a href="https://github.com/dozwa/queskat/releases">Alle Versionen</a></li>
+          <li><a href="https://github.com/dozwa/claude-cowriting">Das CoWriting-Plugin für Claude Code</a></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Daten und Offenlegung</h3>
+        <ul>
+          <li><a href="https://github.com/dozwa/queskat/blob/main/docs/DATENSCHUTZ.md">Datenschutzerklärung der App</a></li>
+          <li><a href="https://github.com/dozwa/queskat/blob/main/docs/NUTZUNGSBEDINGUNGEN.md">Nutzungsbedingungen</a></li>
+          <li><a href="https://github.com/dozwa/queskat/wiki/Privacy-and-what-is-sent-where">Was wohin gesendet wird</a></li>
+          <li><a href="https://github.com/dozwa/queskat/wiki/Disclosure">Die Offenlegung</a></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>QuesKat ist freie Software von Dorian Zwanzig.</p>
+    <a href="impressum.html">Impressum</a>
+    <a href="datenschutz.html">Datenschutz</a>
+  </div>
+</footer>
+</body>
+</html>
