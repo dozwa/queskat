@@ -147,9 +147,11 @@ python3 site/build.py --final    # fails while a placeholder [[…]] is open in 
 - The page says what the **released** version does, as the wiki does. The version, its day and
   the download addresses come from `latest.json`, so the page is built anew after an alpha is
   published.
-- `site/server/` is how it is served: one nginx without write access that keeps no log, on
-  `127.0.0.1:8790`, behind the Cloudflare Tunnel of the server (`compose.tunnel.yaml`). The built
-  files go beside the compose file as `html/`.
+- `site/server/` is how it is served: one nginx without rights and without write access that
+  keeps no log. It has no port on the server; its only network is closed, and the server's
+  Cloudflare Tunnel is put into that network to reach it. The page is never put into the
+  network of the server's other services. The compose file says how; the built files go beside
+  it as `html/`.
 
 ## Running it while developing
 

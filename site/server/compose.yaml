@@ -1,11 +1,25 @@
 # The landing page of QuesKat: one nginx that serves the built files and nothing else.
-# Nothing in it can be written, and it listens on this computer only.
 #
 #   site/dist  ->  ./html   (beside this file, on the server)
 #   docker compose up -d
-#   curl localhost:8790/
+#   docker exec queskat-site-web-1 wget -qO- 127.0.0.1:8080 | head -3
 #
-# On the server it goes behind the Cloudflare Tunnel: see compose.tunnel.yaml.
+# What keeps someone who got into this container from getting further:
+# - It runs as a user without rights, with no capability, and cannot gain any.
+# - Nothing in it can be written: the system, the page and the settings are read-only, and
+#   /tmp is 16 MB of memory in which nothing can be run.
+# - It has no port on the server. Its only network, queskat-site-edge, is closed: no way out to
+#   the internet, none to the server itself, and none to the other containers' networks.
+# - Memory and the number of processes are limited.
+#
+# The Cloudflare Tunnel reaches it by being put into that one network too, and into no other
+# for the page's sake (the page is never put into the tunnel's own network, where the server's
+# other services are):
+#
+#   docker network connect queskat-site-edge <the cloudflared container>
+#
+# or, to keep it when that container is made anew, the network as an external one in its compose
+# file. In the tunnel's settings at Cloudflare the hostname then points to http://queskat-site:8080.
 name: queskat-site
 services:
   web:
@@ -15,11 +29,16 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    tmpfs: ["/tmp:size=16m,mode=1777"]
+    tmpfs: ["/tmp:size=16m,mode=1777,noexec,nosuid,nodev"]
     volumes:
       - ./nginx.conf:/etc/nginx/nginx.conf:ro
       - ./html:/usr/share/nginx/html:ro
-    ports:
-      - "127.0.0.1:8790:8080"
+    networks:
+      edge:
+        aliases: ["queskat-site"]
     mem_limit: 64m
     pids_limit: 64
+networks:
+  edge:
+    name: queskat-site-edge
+    internal: true
