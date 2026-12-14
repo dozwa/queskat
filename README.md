@@ -14,6 +14,8 @@ Everything it says is logged, and the log becomes your disclosure of AI use.
 QuesKat is the standalone sibling of the [CoWriting plugin for Claude Code](https://github.com/dozwa/claude-cowriting)
 and writes the same log format. It was called **CoWriting Editor** until November 2026.
 
+**Website and downloads:** [queskat.dorianzwanzig.de](https://queskat.dorianzwanzig.de/en/) ([Deutsch](https://queskat.dorianzwanzig.de/))
+
 **How to use it:** the [user guide in the wiki](https://github.com/dozwa/queskat/wiki) describes
 every feature, with screenshots.
 

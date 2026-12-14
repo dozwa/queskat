@@ -67,6 +67,39 @@ def margin(alt):
     return f'<svg viewBox="0 0 964 210" role="img" aria-label="{alt}">' + "".join(lines) + rule + "".join(notes) + "</svg>"
 
 
+def about(lang, text):
+    """What the page is about, for search engines (schema.org)."""
+    facts = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "QuesKat",
+        "description": text["description"],
+        "url": ADDRESS + "/" + PAGES[lang]["dir"],
+        "image": f"{ADDRESS}/img/preview-{lang}.jpg",
+        "applicationCategory": "EducationalApplication",
+        "operatingSystem": "macOS, Windows, Linux",
+        "isAccessibleForFree": True,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+        "license": "https://opensource.org/license/mit",
+        "inLanguage": ["de", "en"],
+        "downloadUrl": f"{REPOSITORY}/releases",
+        "sameAs": REPOSITORY,
+        "author": {"@type": "Person", "name": "Dorian Zwanzig"},
+    }
+    return json.dumps(facts, ensure_ascii=False)
+
+
+def sitemap():
+    """The two start pages; the legal pages are `noindex` and not in it."""
+    links = [("de", "/"), ("en", "/en/"), ("x-default", "/en/")]
+    same = "".join(f'    <xhtml:link rel="alternate" hreflang="{lang}" href="{ADDRESS}{path}"/>\n' for lang, path in links)
+    pages = "".join(f"  <url>\n    <loc>{ADDRESS}{path}</loc>\n{same}  </url>\n" for path in ("/", "/en/"))
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+        f'xmlns:xhtml="http://www.w3.org/1999/xhtml">\n{pages}</urlset>\n'
+    )
+
+
 def fill(template, values):
     """Puts in `{{name}}`, also inside texts put in; an unknown name is an error."""
     for _ in range(3):
@@ -119,6 +152,8 @@ def main():
             "imprint_page": where["imprint_page"],
             "privacy_page": where["privacy_page"],
             "margin": margin(texts[lang]["margin_alt"]),
+            "locale": "de_DE" if lang == "de" else "en_GB",
+            "about": about(lang, texts[lang]),
         }
         folder = out / where["dir"]
         folder.mkdir(exist_ok=True)
@@ -130,6 +165,10 @@ def main():
             (folder / name).write_text(text, encoding="utf-8")
             if "[[" in text:
                 open_marks.append(where["dir"] + name)
+
+    (out / "sitemap.xml").write_text(sitemap(), encoding="utf-8")
+    # Cloudflare puts its own rules for AI crawlers before these
+    (out / "robots.txt").write_text(f"User-agent: *\nAllow: /\n\nSitemap: {ADDRESS}/sitemap.xml\n", encoding="utf-8")
 
     print(f"Landing page for version {version} ({day}) in {out}")
     if open_marks:

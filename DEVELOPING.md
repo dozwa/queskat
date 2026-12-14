@@ -146,6 +146,8 @@ python3 site/build.py --final    # fails while a placeholder [[…]] is open in 
   `site/page.html`, the legal pages are in `site/legal/`.
 - The page says what the **released** version does, as the wiki does. The version, its day and
   the download addresses come from the release's `latest.json`.
+- For search engines and shared links the build writes `sitemap.xml`, `robots.txt` and the facts in
+  each start page's head; the pictures for shared links are `img/preview-<language>.jpg` (1200 × 630).
 - Cloudflare would hide the mail addresses behind a script the page does not allow; the
   `<!--email_off-->` around them keeps them readable. Leave it there.
 
