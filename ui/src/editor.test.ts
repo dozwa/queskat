@@ -51,7 +51,7 @@ function editing(marked: string) {
 test('bold and italic go around what is selected, and come off again', () => {
   const { after, changes } = editing('A [strong] claim.')
   expect(after('bold')).toBe('A **[strong]** claim.')
-  expect(changes.length).toBeGreaterThan(1) // the document counts as changed
+  expect(changes.length).toBeGreaterThan(0) // the document counts as changed
   expect(after('italic')).toBe('A ***[strong]*** claim.')
   expect(after('italic')).toBe('A **[strong]** claim.')
   // italic does not mistake the stars of bold for its own
@@ -398,6 +398,38 @@ test('the file\'s text, taken after it was changed outside, replaces only what d
   expect(changes.length).toBe(before + 1) // only the undo was the author's
 })
 
+test('another document starts with nothing to undo: undoing never brings back the text that stood in the window before, and opening is no change of the author\'s', async () => {
+  const { undo, redo } = await import('@codemirror/commands')
+  const { editor, view, changes } = editing('TEXT OF A[]')
+  expect(changes.length).toBe(0)
+  editor.insert(' with an edit')
+  expect(changes.length).toBe(1)
+
+  editor.setText('text of b')
+  expect(changes.length).toBe(1)
+  expect(undo(view)).toBe(false)
+  expect(editor.getText()).toBe('text of b')
+  expect(redo(view)).toBe(false)
+
+  // what the author does in the new document is undone as ever, and no further back
+  editor.insert('My ')
+  expect(editor.getText()).toBe('My text of b')
+  undo(view)
+  undo(view)
+  expect(editor.getText()).toBe('text of b')
+})
+
+test('a picture is fetched again for another document, even under the same name', async () => {
+  const parent = document.createElement('div')
+  document.body.append(parent)
+  const asked: string[] = []
+  const editor = madeEditor(parent, { onChange: () => {}, onPaste: () => {}, loadPicture: async way => (asked.push(way), null) })
+  editor.setText('Start.\n\n![A](images/fig.png)\n\ntext\n')
+  await waitFor(() => expect(asked).toEqual(['images/fig.png']))
+  editor.setText('Start.\n\n![B](images/fig.png)\n\nother text\n')
+  await waitFor(() => expect(asked).toEqual(['images/fig.png', 'images/fig.png']))
+})
+
 test('the changes from one text to another leave the lines both have alone, at the ends of the text too', async () => {
   const { changesTo } = await import('./editor')
   /** Applies changes as the editor does: each at its place in the text as it was. */
@@ -472,7 +504,7 @@ test('a package is written into the preamble after the last one the document loa
   const { editor, changes } = editingLatex('[]\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
   expect(editor.loadPackage('graphicx')).toBe(true)
   expect(editor.getText()).toBe('\\documentclass{article}\n\\usepackage{inputenc}\n  \\usepackage{amsmath} % maths\n\\usepackage{graphicx}\n\\title{T}\n\\begin{document}\n\\usepackage{late}\n\\end{document}\n')
-  expect(changes.length).toBeGreaterThan(1) // the document counts as changed
+  expect(changes.length).toBeGreaterThan(0) // the document counts as changed
   const bare = editingLatex('[]\\documentclass{scrartcl}\n\\begin{document}\n\\end{document}\n')
   expect(bare.editor.loadPackage('graphicx')).toBe(true)
   expect(bare.editor.getText()).toBe('\\documentclass{scrartcl}\n\\usepackage{graphicx}\n\\begin{document}\n\\end{document}\n')
