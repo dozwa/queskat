@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- An answer through Claude Code that you stop no longer leaves its working folder behind in the system's temporary folder; it held the instructions for the AI with the text of your linked files.
 - **A question to the AI no longer waits without end**: when the connection went away without saying so (a laptop that slept, a network that changed), asking, the live review, the check of the plan and "Test connection" kept showing that they were at work, and only asking could be stopped. A call now gives up after five minutes without a sign from the provider (30 seconds for the connection) and says "The AI did not answer in time."
 - The technical log leaves out the whole of a path that has spaces in it; until now the words between its pieces (names of folders and files) could reach the log. Text in plain quotation marks and in »…« is left out as well.
 - Going back to a saved state no longer writes over a file that was changed outside the editor (by a sync or a pull) without a word: it is refused, and the window asks first which text stays, as it does at a save.

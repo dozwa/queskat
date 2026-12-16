@@ -129,6 +129,41 @@ mod turns {
     }
 
     #[tokio::test(flavor = "current_thread")]
+    async fn an_answer_that_is_stopped_leaves_no_working_folder_behind() {
+        let working = std::env::temp_dir().join(format!("queskat-stopped-{}", std::process::id()));
+        std::fs::create_dir_all(&working).unwrap();
+        let inside = || std::fs::read_dir(&working).unwrap().count();
+        let host = Arc::new(MemoryHost::default());
+        host.write(DOCUMENT, TEXT).unwrap();
+        let workspace = Workspace::open(host.clone(), DOCUMENT, "0.1.0");
+        let backend = stand_in().working_in(&working);
+        let ask = Ask { text: "SLOW".into(), document_text: TEXT.into(), model: "sonnet".into(), ..Default::default() };
+        {
+            // a stop drops the call where it waits: here after the folder is made and the program started
+            let mut seen = |_: TurnEvent| {};
+            let call = run_turn(&workspace, &backend, ask, &mut seen);
+            tokio::pin!(call);
+            let began = std::time::Instant::now();
+            while inside() == 0 && began.elapsed() < std::time::Duration::from_secs(10) {
+                assert!(futures_now(&mut call).is_none(), "the slow answer is not there yet");
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            assert_eq!(inside(), 1, "the call has its working folder");
+        }
+        assert_eq!(inside(), 0, "and the stopped call took it away");
+        let _ = std::fs::remove_dir_all(&working);
+    }
+
+    /// Lets a call go on as far as it can without waiting, and gives its result if it is done.
+    fn futures_now<F: std::future::Future>(call: &mut std::pin::Pin<&mut F>) -> Option<F::Output> {
+        let waker = std::task::Waker::noop();
+        match call.as_mut().poll(&mut std::task::Context::from_waker(waker)) {
+            std::task::Poll::Ready(output) => Some(output),
+            std::task::Poll::Pending => None,
+        }
+    }
+
+    #[tokio::test(flavor = "current_thread")]
     async fn a_turn_through_claude_code_is_logged_like_any_other_and_its_tools_are_the_editors() {
         let (host, workspace, outcome, events) = turn("Is line 3 clear?").await;
         let outcome = outcome.unwrap();
