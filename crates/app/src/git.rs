@@ -453,7 +453,15 @@ fn run_utc(root: &str, args: &[&str]) -> Option<String> {
 
 /// Adds lines to an ignore file, each once, and leaves what stands there as it stands.
 fn add_lines(file: &Path, lines: &[&str]) -> Result<(), Said> {
-    let was = std::fs::read_to_string(file).unwrap_or_default();
+    // a file that is there and cannot be read as text is not taken for an empty one: it would be written anew with these lines alone
+    let was = match std::fs::read_to_string(file) {
+        Ok(was) => was,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            return Err(said!("files.not-utf8-nothing-added", "{file} is not written as UTF-8, so nothing was added to it.", file = file.display().to_string()));
+        }
+        Err(e) => return Err(said!("files.not-read", "{file} could not be read: {why}", file = file.display().to_string(), why = e)),
+    };
     let missing: Vec<&str> = lines.iter().copied().filter(|line| !was.lines().any(|known| known.trim() == *line)).collect();
     if missing.is_empty() {
         return Ok(());

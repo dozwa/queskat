@@ -111,6 +111,7 @@ export const said: typeof pattern = {
   'files.not-read': '{file} konnte nicht gelesen werden: {why}',
   'files.not-renamed': 'Die Datei konnte nicht umbenannt werden: {why}',
   'files.not-there': '{file} ist nicht da.',
+  'files.not-utf8-nothing-added': '{file} ist nicht in UTF-8 geschrieben, deshalb wurde nichts hinzugefügt.',
   'files.not-written': '{file} konnte nicht geschrieben werden: {why}',
   'files.this-not-read': 'Die Datei konnte nicht gelesen werden: {why}',
   'files.this-not-written': 'Die Datei konnte nicht geschrieben werden: {why}',

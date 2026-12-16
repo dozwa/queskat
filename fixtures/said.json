@@ -106,6 +106,7 @@
   "files.not-read": "{file} could not be read: {why}",
   "files.not-renamed": "The file could not be renamed: {why}",
   "files.not-there": "{file} is not there.",
+  "files.not-utf8-nothing-added": "{file} is not written as UTF-8, so nothing was added to it.",
   "files.not-written": "{file} could not be written: {why}",
   "files.this-not-read": "The file could not be read: {why}",
   "files.this-not-written": "The file could not be written: {why}",
