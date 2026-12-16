@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- A source from Zotero whose date is typed as "March 2020" or "15/03/2020" shows its year; until now the first four characters were taken ("Marc", "15/0").
 - A `.gitignore` that is not written as UTF-8 is no longer replaced by the editor's own lines when it adds to it: it is left as it is, and the editor says why nothing was added.
 - An answer through Claude Code that you stop no longer leaves its working folder behind in the system's temporary folder; it held the instructions for the AI with the text of your linked files.
 - **A question to the AI no longer waits without end**: when the connection went away without saying so (a laptop that slept, a network that changed), asking, the live review, the check of the plan and "Test connection" kept showing that they were at work, and only asking could be stopped. A call now gives up after five minutes without a sign from the provider (30 seconds for the connection) and says "The AI did not answer in time."

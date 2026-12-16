@@ -96,7 +96,7 @@ pub fn parse_zotero(items: &Value) -> Vec<Hit> {
                 citekey: data["citationKey"].as_str().filter(|key| !key.is_empty()).map(String::from).or(in_extra),
                 title: text(&data["title"]),
                 authors: author_line(&creators),
-                year: text(&data["date"]).chars().take(4).collect(),
+                year: year_in(&text(&data["date"])),
                 doi: text(&data["DOI"]),
                 file: String::new(),
             }
@@ -204,4 +204,10 @@ pub async fn better_bibtex_export(keys: &[String]) -> Option<(String, Vec<String
         }
     }
     None
+}
+
+/// The year in a date as Zotero holds it, which is as the author typed it: "2020-03-01", "March 2020", "15/03/2020".
+/// It is the first run of exactly four digits; a date without one has no year.
+fn year_in(date: &str) -> String {
+    date.split(|c: char| !c.is_ascii_digit()).find(|digits| digits.len() == 4).unwrap_or_default().to_string()
 }

@@ -25,6 +25,9 @@ fn zotero_items_become_hits_with_the_citekey_where_zotero_has_one() {
     let hits = parse_zotero(&items);
     assert_eq!(hits.iter().map(|h| h.citekey.as_deref()).collect::<Vec<_>>(), [Some("smith2020"), Some("lee2021"), None]);
     assert_eq!((hits[0].authors.as_str(), hits[0].year.as_str(), hits[0].doi.as_str()), ("Smith, World Health Organization, Lee et al.", "2020", "10.1000/walk.2020"));
+    // a date is as the author typed it: the year is its four digits, wherever they stand
+    let typed = |date: &str| parse_zotero(&json!([{ "key": "K", "data": { "title": "T", "date": date } }]))[0].year.clone();
+    assert_eq!([typed("March 2020"), typed("15/03/2020"), typed("2020"), typed("in press"), typed("")], ["2020", "2020", "2020", "", ""]);
     assert_eq!(parse_zotero(&json!({ "error": "no" })), []);
 }
 
