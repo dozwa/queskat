@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- A LaTeX document whose file name begins with a hyphen is built as a file; its name was read by LaTeX as one of its options.
 - A source from Zotero whose date is typed as "March 2020" or "15/03/2020" shows its year; until now the first four characters were taken ("Marc", "15/0").
 - A `.gitignore` that is not written as UTF-8 is no longer replaced by the editor's own lines when it adds to it: it is left as it is, and the editor says why nothing was added.
 - An answer through Claude Code that you stop no longer leaves its working folder behind in the system's temporary folder; it held the instructions for the AI with the text of your linked files.

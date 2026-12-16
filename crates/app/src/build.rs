@@ -393,6 +393,16 @@ fn has_own_rules(folder: &str) -> bool {
 
 /// Builds the PDF of the document whose main file is `main`. `engine` is the one to set it with;
 /// `is_chosen` when the author chose it and the document's own rules for latexmk are passed over.
+/// A file's name as a program is given it. A name that begins with `-` would be read as one of the
+/// program's options (`-shell-escape.tex`); with its folder before it, it is a file's name and nothing else.
+fn as_file(name: &str) -> String {
+    if name.starts_with('-') {
+        format!("./{name}")
+    } else {
+        name.to_string()
+    }
+}
+
 /// The files are read from disk: the open document has to be saved.
 pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, Said> {
     build_with(main, engine, is_chosen, true, stop)
@@ -407,6 +417,9 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
     else {
         return Err(said!("build.not-latex", "{file} is not a file LaTeX can build.", file = main.to_string()));
     };
+    // from here on the name is what the programs are given
+    let named = as_file(name);
+    let name = named.as_str();
     if !path.is_file() {
         return Err(said!("build.main-missing", "{file} is not there: LaTeX builds from the file on disk.", file = main.to_string()));
     }
@@ -560,6 +573,12 @@ mod tests {
         assert_eq!(broken.lines().next().unwrap().chars().count(), 79);
         assert_eq!(remarks(&broken).1, [format!("{}tail", "k".repeat(54))]);
         assert_eq!(remarks("Output written on paper.pdf (1 page, 9 bytes).").0, Some(1));
+    }
+
+    #[test]
+    fn a_main_file_whose_name_begins_like_an_option_is_given_to_the_programs_as_a_file() {
+        assert_eq!(as_file("paper.tex"), "paper.tex");
+        assert_eq!(as_file("-shell-escape.tex"), "./-shell-escape.tex");
     }
 
     /// A folder of its own below the system's temporary one, empty at the start.
