@@ -96,6 +96,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const autosaving = useRef<number | undefined>(undefined)
   /** Another document is on its way into the window: nothing is saved meanwhile, since the text here and the file there are no longer the same document's. */
   const leaving = useRef(false)
+  /** Which question is being answered: counted up with each one, and when the window goes to another document. An answer that is not the present one's shows nothing. */
+  const asking = useRef(0)
+  /** Whether an answer is being awaited. */
+  const answering = useRef(false)
   /** Text typed and not saved when the editor last stopped without asking, until the author has taken it back or dropped it (#97). */
   const [left, setLeft] = useState<string | null>(null)
   const leftRef = useRef(left)
@@ -654,7 +658,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
         // a new author is shown around first; setting up the AI is a step of that
         if (s.showTour) setTourStep(0)
         else if (s.isFirstRun) setDialog('settings')
-        if (s.openAtStart !== null) await arrive(api.openDocument(s.openAtStart))
+        const first = s.openAtStart
+        if (first !== null) await arrive(() => api.openDocument(first))
       })
       .catch(fail)
   }, [api, show])
@@ -673,11 +678,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
 
   const leaveIsFine = async () => !isDirty || (await api.confirmLeave())
   /** Puts the document that is being opened into the window. From the call on nothing is saved by itself: the session behind the window may be the new document's already while the text is still the old one's. */
-  const arrive = async (opening: Promise<Opened>) => {
+  const arrive = async (opening: () => Promise<Opened>) => {
     leaving.current = true
     window.clearTimeout(autosaving.current)
     try {
-      await show(await opening)
+      // an answer still on its way belongs to the document that is left: it is stopped there, where it is logged as
+      // far as it came, and nothing of it is shown in the next document
+      if (answering.current) {
+        asking.current += 1
+        answering.current = false
+        await api.stopAnswer().catch(() => {})
+      }
+      await show(await opening())
     } finally {
       leaving.current = false
     }
@@ -687,7 +699,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (!(await leaveIsFine())) return
     try {
       const path = await api.pickDocument(preferences.documentsFolder)
-      if (path !== null) await arrive(api.openDocument(path))
+      if (path !== null) await arrive(() => api.openDocument(path))
     } catch (e) {
       fail(e)
     }
@@ -703,7 +715,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       // pictures the text names from its folder would stay behind: the author says what becomes of them
       const pictures = await api.picturesToMove(target, text)
       if (pictures.inside.length + pictures.outside.length > 0) setMoving({ target, pictures })
-      else await arrive(api.moveDocument(target, text))
+      else await arrive(() => api.moveDocument(target, text))
     } catch (e) {
       fail(e)
     }
@@ -713,7 +725,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setMoving(null)
     if (target === undefined || editor.current === null) return
     try {
-      await arrive(api.moveDocument(target, editor.current.getText(), pictures))
+      const text = editor.current.getText()
+      await arrive(() => api.moveDocument(target, text, pictures))
     } catch (e) {
       fail(e)
     }
@@ -721,7 +734,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
 
   const adopt = async (name: string, folder?: string) => {
     try {
-      await arrive(api.adoptLog(name, folder))
+      await arrive(() => api.adoptLog(name, folder))
     } catch (e) {
       fail(e)
     }
@@ -738,9 +751,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setTab('ask')
     if (replyTo === null) setThread([])
     setLive({ asked: text, who: persona === null ? m.app.assistant : (shownParty?.experts.find(e => e.id === persona)?.name ?? persona), text: '', steps: [] })
+    const mine = ++asking.current
+    answering.current = true
     const onEvent = (event: AskEvent) =>
       setLive(now => {
-        if (now === null) return now
+        if (now === null || asking.current !== mine) return now
         if (event.kind === 'text') return { ...now, text: now.text + event.text }
         if (event.kind === 'tool') return { ...now, steps: [...now.steps, (m.app.toolSteps as Record<string, string>)[event.name] ?? m.app.askingFor(event.name)] }
         if (event.kind === 'refused') return { ...now, steps: [...now.steps.slice(0, -1), m.app.refusedWrite(event.input)] }
@@ -748,13 +763,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
       })
     try {
       const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), ...(readsProject === true ? { readsProject } : {}), documentText: editor.current.getText() }, onEvent)
+      if (asking.current !== mine) return
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
-      fail(e)
+      if (asking.current === mine) fail(e)
     } finally {
-      setLive(null)
-      await refreshLog()
+      // another document is in the window by now: its own answer and its own log are not this question's to touch
+      if (asking.current === mine) {
+        answering.current = false
+        setLive(null)
+        await refreshLog()
+      }
     }
   }
 
@@ -865,7 +885,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const openFile = async (path: string) => {
     try {
       await saveIfChanged()
-      await arrive(api.openDocument(path))
+      await arrive(() => api.openDocument(path))
     } catch (e) {
       fail(e)
     }
@@ -888,7 +908,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     try {
       await saveIfChanged()
       await change()
-      await arrive(api.openDocument(doc.path))
+      await arrive(() => api.openDocument(doc.path))
       setError('')
     } catch (e) {
       fail(e)

@@ -2898,6 +2898,27 @@ test('Escape closes a dialog', async () => {
   await waitFor(() => expect(screen.queryByLabelText('Format')).toBeNull())
 })
 
+test('an answer that is still coming in when another document is opened is stopped where it was asked, and nothing of it shows in the new document', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ holdAnswer: true, book: ['thesis.md', 'methods.md'] })
+  api.pickDocument = async () => '/work/methods.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText('Why subjects')
+
+  await user.click(screen.getByRole('button', { name: 'Open…' }))
+  await documentOpened('methods.md')
+  // stopped before the other document was opened, so that the stop reached the document it was asked in
+  expect(calls.picked).toEqual(['stopped'])
+  await waitFor(() => expect(screen.queryByText('Why subjects')).toBeNull())
+  expect(screen.queryByText(/The answer is incomplete/)).toBeNull()
+  // and the new document can be asked about at once
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy()
+})
+
 test('an answer that is coming in can be stopped, and what was read stays', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ holdAnswer: true })

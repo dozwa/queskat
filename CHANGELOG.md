@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- An answer that is still coming in when you open another document is stopped in the document it was asked in, and logged there as far as it came. Until now it ran on: its text could appear under a question asked in the new document, and it could not be stopped any more.
 - A LaTeX document whose file name begins with a hyphen is built as a file; its name was read by LaTeX as one of its options.
 - A source from Zotero whose date is typed as "March 2020" or "15/03/2020" shows its year; until now the first four characters were taken ("Marc", "15/0").
 - A `.gitignore` that is not written as UTF-8 is no longer replaced by the editor's own lines when it adds to it: it is left as it is, and the editor says why nothing was added.
