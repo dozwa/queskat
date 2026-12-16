@@ -21,7 +21,13 @@ pub struct AnthropicBackend {
 impl AnthropicBackend {
     pub fn new(api_key: impl Into<String>, base_url: Option<&str>) -> AnthropicBackend {
         let base_url = base_url.map(str::trim).filter(|u| !u.is_empty()).unwrap_or(DEFAULT_BASE_URL).trim_end_matches('/').to_string();
-        AnthropicBackend { api_key: api_key.into(), base_url, http: reqwest::Client::new(), max_tokens: MAX_TOKENS }
+        AnthropicBackend { api_key: api_key.into(), base_url, http: crate::client(crate::SILENCE), max_tokens: MAX_TOKENS }
+    }
+
+    /// Another length of silence after which a call gives up; the tests wait less long than an author.
+    pub fn with_silence(mut self, silence: std::time::Duration) -> AnthropicBackend {
+        self.http = crate::client(silence);
+        self
     }
 
     /// The longest answer the author allows, thinking included; 0 keeps the editor's own room for a long answer.
@@ -54,6 +60,9 @@ impl AnthropicBackend {
 }
 
 fn unreachable(error: reqwest::Error) -> BackendError {
+    if let Some(late) = crate::out_of_time(&error) {
+        return late;
+    }
     said!("ai.not-reached", "The provider could not be reached: {why}", why = error.without_url().to_string()).into()
 }
 
@@ -265,11 +274,10 @@ impl Backend for AnthropicBackend {
             return Err(api_error(status, &response.text().await.unwrap_or_default()));
         }
         let mut assembler = Assembler::default();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|e| {
+            crate::out_of_time(&e)
+                .unwrap_or_else(|| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))
+        })? {
             assembler.feed(&chunk, on_text);
         }
         assembler.finish()

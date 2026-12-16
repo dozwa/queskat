@@ -15,6 +15,7 @@ export const said: typeof pattern = {
   'ai.model-or-address-unknown': 'Der Anbieter kennt dieses Modell oder diese Adresse nicht{detail}.',
   'ai.models-not-read': 'Die Modellliste des Anbieters konnte nicht gelesen werden.',
   'ai.no-key': 'Es ist noch kein API-Schlüssel hinterlegt. Tragen Sie einen in den Einstellungen ein, um die KI zu fragen.',
+  'ai.no-answer-in-time': 'Die KI hat nicht rechtzeitig geantwortet. Prüfen Sie die Verbindung und fragen Sie noch einmal.',
   'ai.not-reached': 'Der Anbieter war nicht zu erreichen: {why}',
   'ai.project-needs-model': 'Die eigene KI eines Projekts braucht ein Modell.',
   'ai.provider-trouble': 'Der Anbieter hat gerade Schwierigkeiten (HTTP {status}); versuchen Sie es gleich noch einmal{detail}.',

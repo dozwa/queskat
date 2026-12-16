@@ -39,7 +39,13 @@ impl OpenAiBackend {
     pub fn new(base_url: &str, api_key: Option<&str>) -> OpenAiBackend {
         let base_url = Some(base_url.trim()).filter(|u| !u.is_empty()).unwrap_or(OPENAI_BASE_URL).trim_end_matches('/').to_string();
         let api_key = api_key.map(str::trim).filter(|k| !k.is_empty()).map(String::from);
-        OpenAiBackend { base_url, api_key, http: reqwest::Client::new(), has_tools: AtomicBool::new(true), max_tokens: 0 }
+        OpenAiBackend { base_url, api_key, http: crate::client(crate::SILENCE), has_tools: AtomicBool::new(true), max_tokens: 0 }
+    }
+
+    /// Another length of silence after which a call gives up; the tests wait less long than an author.
+    pub fn with_silence(mut self, silence: std::time::Duration) -> OpenAiBackend {
+        self.http = crate::client(silence);
+        self
     }
 
     /// The longest answer the author allows; 0 leaves it to the provider.
@@ -80,6 +86,9 @@ impl OpenAiBackend {
     }
 
     fn unreachable(&self, error: reqwest::Error) -> BackendError {
+        if let Some(late) = crate::out_of_time(&error) {
+            return late;
+        }
         let (host, why) = (host_of(&self.base_url), error.without_url().to_string());
         if is_local(&self.base_url) {
             said!("ai.local-not-reached", "{host} could not be reached: {why}. Is the local model server running?", host = host, why = why).into()
@@ -307,11 +316,10 @@ impl Backend for OpenAiBackend {
             return Err(api_error(status, &body));
         }
         let mut assembler = Assembler::default();
-        while let Some(chunk) = response
-            .chunk()
-            .await
-            .map_err(|e| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))?
-        {
+        while let Some(chunk) = response.chunk().await.map_err(|e| {
+            crate::out_of_time(&e)
+                .unwrap_or_else(|| BackendError::from(said!("ai.connection-broke", "The connection to the provider broke off: {why}", why = e.without_url().to_string())))
+        })? {
             assembler.feed(&chunk, on_text);
         }
         assembler.finish()

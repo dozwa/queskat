@@ -10,6 +10,7 @@
   "ai.local-not-reached": "{host} could not be reached: {why}. Is the local model server running?",
   "ai.model-or-address-unknown": "The provider does not know that model or address{detail}.",
   "ai.models-not-read": "The provider's list of models could not be read.",
+  "ai.no-answer-in-time": "The AI did not answer in time. Check the connection and ask again.",
   "ai.no-key": "No API key is set yet. Add one in the settings to ask the AI.",
   "ai.not-reached": "The provider could not be reached: {why}",
   "ai.project-needs-model": "A project's own AI needs a model.",
