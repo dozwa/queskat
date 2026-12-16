@@ -244,6 +244,8 @@ const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform)
  * (Alt changes what they type); everything else is what the key types. Null for a modifier alone.
  */
 export function keysOf(event: KeyboardEvent): string | null {
+  // AltGr types a character (² and ³, @, € on a German keyboard), and Windows reports it as Ctrl with Alt: no shortcut
+  if (event.getModifierState?.('AltGraph') === true) return null
   const code = event.code ?? ''
   const key = /^Digit\d$/.test(code) ? code.slice(5) : event.altKey && /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase() : event.key === ' ' ? 'Space' : event.key.length === 1 ? event.key.toLowerCase() : event.key
   if (['Meta', 'Control', 'Alt', 'Shift', 'Dead', 'Unidentified', 'CapsLock', 'Process'].includes(key)) return null
