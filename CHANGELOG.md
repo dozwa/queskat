@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- A ChatGPT export that was cut short or edited (a message that is named and missing, a time that is none) is read as far as it goes.
 - The hints on a LaTeX document no longer fail on `\verb` whose mark is a character like `§`.
 - **A log file that was cut inside a letter no longer locks the log**: if the editor stopped while it wrote a line of the AI log, and the line ended inside a letter like "ü", the whole log could not be read: no question could be asked and no disclosure made until the file was repaired by hand. The cut line is now skipped like any other torn line.
 - **A save that is stopped halfway costs no text**: the document is written in place, so a crash, a power cut or a full disk in that moment left it empty or cut short. The text is now kept aside whole before the file is touched, and offered when the document is opened next, like other unsaved text. The editor's own files (settings, a project's files) are written beside the old file and put in its place in one step, so that a file cut short no longer resets them.

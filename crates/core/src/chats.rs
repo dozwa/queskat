@@ -118,7 +118,8 @@ fn text_of(value: &Value, key: &str) -> String {
 
 /// Seconds since 1970, as ChatGPT writes its times.
 fn from_seconds(value: &Value) -> String {
-    value.as_f64().filter(|s| *s > 0.0).map(|s| iso_utc(UNIX_EPOCH + Duration::from_secs_f64(s))).unwrap_or_default()
+    // a number that is no moment (an export that was edited, or damaged) is no time, and nothing to stop at
+    value.as_f64().filter(|s| *s > 0.0 && *s < 1e11).map(|s| iso_utc(UNIX_EPOCH + Duration::from_secs_f64(s))).unwrap_or_default()
 }
 
 /// A conversation of ChatGPT's data export (`conversations.json`): a tree of messages. Kept is the
@@ -141,7 +142,8 @@ fn chatgpt(conversation: &Value) -> Option<Chat> {
     chat.other_branches = mapping.iter().filter(|(id, node)| spoken(node) && !path.contains(&id.as_str())).count() as u32;
     let mut messages = Vec::new();
     for id in path {
-        let message = &mapping[id]["message"];
+        // a node the tree names and does not hold says nothing
+        let message = mapping.get(id).map_or(&Value::Null, |node| &node["message"]);
         let role = message["author"]["role"].as_str().unwrap_or("");
         let when = from_seconds(&message["create_time"]);
         if let Some(model) = message["metadata"]["model_slug"].as_str().filter(|m| !m.is_empty()) {
