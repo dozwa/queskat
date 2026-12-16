@@ -79,6 +79,15 @@ fn what_is_private_or_secret_never_reaches_the_file() {
     assert!(scrubbed(&"word ".repeat(500), &[]).chars().count() <= 301);
     // a model on this computer can be named
     assert_eq!(scrubbed("model gemma3:4b at localhost:11434 not found", &[]), "model gemma3:4b at localhost:11434 not found");
+
+    // a path with spaces in it is several words to the filter: the words between its pieces are names too
+    assert_eq!(scrubbed("/Volumes/Stick/Divorce papers 2026/letter to lawyer.docx could not be opened", &[]), "<path> could not be opened");
+    assert_eq!(scrubbed(r"C:\Users\Ada Lovelace\My thesis\chapter one.tex could not be read: denied", &[]), "<path> could not be read: denied");
+    assert_eq!(scrubbed("copying ~/Desktop/Mein Antrag/anhang zwei.pdf failed (os error 2)", &[]), "copying <path> failed (os error 2)");
+    // what stands in plain quotation marks or in »…« is somebody's words, and an apostrophe is none
+    assert_eq!(scrubbed("error: pathspec 'my secret title' did not match", &[]), "error: pathspec <quoted> did not match");
+    assert_eq!(scrubbed("Datei »Meine Scheidung« nicht gefunden", &[]), "Datei <quoted> nicht gefunden");
+    assert_eq!(scrubbed("the document's log couldn't be read", &[]), "the document's log couldn't be read");
 }
 
 #[test]
