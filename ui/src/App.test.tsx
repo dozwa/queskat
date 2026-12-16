@@ -2060,6 +2060,58 @@ test('with saving by itself on, the text is saved once the author pauses', async
   await screen.findByText('saved')
 })
 
+test('a save marks as saved only what it saved: what is typed while the file is written stays unsaved, and is saved after the next pause', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, autosaveSeconds: 0.2 } } })
+  // the first save takes its time
+  const write = api.saveDocument
+  let finish = () => {}
+  let isFirst = true
+  api.saveDocument = async text => {
+    if (isFirst) {
+      isFirst = false
+      await new Promise<void>(done => (finish = done))
+    }
+    return write(text)
+  }
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  await user.type(field, 'One.')
+  await waitFor(() => expect(isFirst).toBe(false))
+  // typed while the file is being written, and nothing after it
+  fireEvent.input(field, { target: { value: `${field.value} Two.` } })
+  finish()
+  await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nOne.']))
+  expect(screen.queryByText('saved')).toBeNull()
+  await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nOne.', '# Thesis\n\nWe recruited 48 subjects.\nOne. Two.']))
+  await screen.findByText('saved')
+})
+
+test('saving by itself never writes the text of the document that is being left into the one that is being opened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, autosaveSeconds: 0.2 } }, book: ['thesis.md', 'methods.md'] })
+  // the other file takes longer to open than the pause of saving by itself
+  const openIt = api.openDocument
+  let isLate = false
+  api.openDocument = async path => {
+    const opened = await openIt(path)
+    if (isLate) await new Promise(done => setTimeout(done, 500))
+    return opened
+  }
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  isLate = true
+  api.confirmLeave = async () => true
+  api.pickDocument = async () => '/work/methods.md'
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  fireEvent.input(field, { target: { value: 'Text of the thesis, changed.' } })
+  await user.click(screen.getByRole('button', { name: 'Open…' }))
+  await documentOpened('methods.md')
+  await new Promise(done => setTimeout(done, 300))
+  expect(calls.saved).toEqual([])
+})
+
 test('the row holds four tabs as standard, and the author adds the others in the settings', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()

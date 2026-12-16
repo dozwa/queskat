@@ -92,6 +92,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [outside, setOutside] = useState<string | null>(null)
   const outsideRef = useRef(outside)
   outsideRef.current = outside
+  /** The timer of saving by itself: it runs from the author's last change. */
+  const autosaving = useRef<number | undefined>(undefined)
+  /** Another document is on its way into the window: nothing is saved meanwhile, since the text here and the file there are no longer the same document's. */
+  const leaving = useRef(false)
   /** Text typed and not saved when the editor last stopped without asking, until the author has taken it back or dropped it (#97). */
   const [left, setLeft] = useState<string | null>(null)
   const leftRef = useRef(left)
@@ -275,13 +279,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (editor.current === null) return true
     // the file was changed outside: the author chooses first which text stays
     if (outsideRef.current !== null) return false
+    // on the way to another document the text here is not the open file's any more
+    if (leaving.current) return false
     try {
-      const saved = await api.saveDocument(editor.current.getText())
+      const text = editor.current.getText()
+      const saved = await api.saveDocument(text)
       if (saved.changedOutside) {
         await lookAtDisk()
         return false
       }
-      setDirty(false)
+      // what was typed while the file was written is not saved yet: it stays marked, and is saved after the next pause
+      if (editor.current.getText() === text) setDirty(false)
+      else {
+        window.clearTimeout(autosaving.current)
+        const pause = preferencesRef.current.autosaveSeconds
+        if (pause > 0) autosaving.current = window.setTimeout(() => void saveRef.current(), pause * 1000)
+      }
       setError('')
       if (saved.found.length > 0) setFound(foundNotice(saved.found))
       await refreshLog()
@@ -487,7 +500,6 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [selectedLines, setSelectedLines] = useState<[number, number] | null>(null)
   /** The detail behind the count, asked for when its panel is opened. */
   const [figures, setFigures] = useState<Figures | null>(null)
-  const autosaving = useRef<number | undefined>(undefined)
 
   /** Asks for the hints on the LaTeX text as it is now, and marks them; an answer to a text that has changed meanwhile is dropped. */
   const lookForHints = useCallback(() => {
@@ -642,7 +654,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         // a new author is shown around first; setting up the AI is a step of that
         if (s.showTour) setTourStep(0)
         else if (s.isFirstRun) setDialog('settings')
-        if (s.openAtStart !== null) await show(await api.openDocument(s.openAtStart))
+        if (s.openAtStart !== null) await arrive(api.openDocument(s.openAtStart))
       })
       .catch(fail)
   }, [api, show])
@@ -660,12 +672,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [api])
 
   const leaveIsFine = async () => !isDirty || (await api.confirmLeave())
+  /** Puts the document that is being opened into the window. From the call on nothing is saved by itself: the session behind the window may be the new document's already while the text is still the old one's. */
+  const arrive = async (opening: Promise<Opened>) => {
+    leaving.current = true
+    window.clearTimeout(autosaving.current)
+    try {
+      await show(await opening)
+    } finally {
+      leaving.current = false
+    }
+  }
 
   const open = async () => {
     if (!(await leaveIsFine())) return
     try {
       const path = await api.pickDocument(preferences.documentsFolder)
-      if (path !== null) await show(await api.openDocument(path))
+      if (path !== null) await arrive(api.openDocument(path))
     } catch (e) {
       fail(e)
     }
@@ -681,7 +703,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       // pictures the text names from its folder would stay behind: the author says what becomes of them
       const pictures = await api.picturesToMove(target, text)
       if (pictures.inside.length + pictures.outside.length > 0) setMoving({ target, pictures })
-      else await show(await api.moveDocument(target, text))
+      else await arrive(api.moveDocument(target, text))
     } catch (e) {
       fail(e)
     }
@@ -691,7 +713,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setMoving(null)
     if (target === undefined || editor.current === null) return
     try {
-      await show(await api.moveDocument(target, editor.current.getText(), pictures))
+      await arrive(api.moveDocument(target, editor.current.getText(), pictures))
     } catch (e) {
       fail(e)
     }
@@ -699,7 +721,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
 
   const adopt = async (name: string, folder?: string) => {
     try {
-      await show(await api.adoptLog(name, folder))
+      await arrive(api.adoptLog(name, folder))
     } catch (e) {
       fail(e)
     }
@@ -828,18 +850,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const saveIfChanged = async () => {
     if (!isDirty || editor.current === null) return
     if (outside !== null) throw m.app.outsideChoose
-    const saved = await api.saveDocument(editor.current.getText())
-    if (saved.changedOutside) {
-      await lookAtDisk()
-      throw m.app.outsideChoose
+    // what is typed while the file is written is saved too, before the other file takes this one's place
+    for (let text: string | null = null; text !== editor.current.getText(); ) {
+      text = editor.current.getText()
+      const saved = await api.saveDocument(text)
+      if (saved.changedOutside) {
+        await lookAtDisk()
+        throw m.app.outsideChoose
+      }
+      if (saved.found.length > 0) setFound(foundNotice(saved.found))
     }
     setDirty(false)
-    if (saved.found.length > 0) setFound(foundNotice(saved.found))
   }
   const openFile = async (path: string) => {
     try {
       await saveIfChanged()
-      await show(await api.openDocument(path))
+      await arrive(api.openDocument(path))
     } catch (e) {
       fail(e)
     }
@@ -862,7 +888,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     try {
       await saveIfChanged()
       await change()
-      await show(await api.openDocument(doc.path))
+      await arrive(api.openDocument(doc.path))
       setError('')
     } catch (e) {
       fail(e)
