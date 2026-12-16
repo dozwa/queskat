@@ -250,3 +250,12 @@ async fn the_point_check_is_logged_and_its_result_kept_for_the_progress() {
     assert_eq!((check.ts.as_str(), check.model.as_str()), ("2026-11-23T10:00:00.000Z", "m"));
     assert_eq!(host.read(DOCUMENT).unwrap(), TEXT);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_point_the_model_names_twice_is_counted_once() {
+    let (host, workspace) = workspace();
+    let model = backend(json!([{ "text": "[{\"n\": 1, \"status\": \"partial\"}, {\"n\": 1, \"status\": \"covered\"}, {\"n\": 1, \"status\": \"covered\"}]" }]));
+    host.write(&format!("{SIDECAR}/scope.md"), "## Goal\nShow it.\n\n## Points\n- 48 people in two offices\n").unwrap();
+    let summary = check_points(&workspace, &model, "m", TEXT).await.unwrap();
+    assert_eq!((summary.covered, summary.partial, summary.missing), (1, 0, 0));
+}

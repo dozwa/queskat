@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- The check of the plan's points counts a point once, however often the AI names it in its answer; a point named twice could turn the count of missing points into a number without sense.
 - A ChatGPT export that was cut short or edited (a message that is named and missing, a time that is none) is read as far as it goes.
 - The hints on a LaTeX document no longer fail on `\verb` whose mark is a character like `§`.
 - **A log file that was cut inside a letter no longer locks the log**: if the editor stopped while it wrote a line of the AI log, and the line ended inside a letter like "ü", the whole log could not be read: no question could be asked and no disclosure made until the file was repaired by hand. The cut line is now skipped like any other torn line.
