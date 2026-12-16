@@ -15,7 +15,7 @@ use queskat_core::sidecar::Sidecar;
 use std::sync::atomic::Ordering;
 
 /// Where a document's unsaved text is kept; nowhere when the editor has no folder of its own for it.
-fn file(sidecar: &Sidecar) -> Option<String> {
+pub(crate) fn file(sidecar: &Sidecar) -> Option<String> {
     sidecar.project.as_ref().map(|folder| format!("{folder}/unsaved.txt"))
 }
 
@@ -43,7 +43,7 @@ impl Session {
         self.unsaved_offered.store(false, Ordering::Relaxed);
         self.workspace
             .host
-            .write(&file, text)
+            .write_whole(&file, text)
             .map_err(|e| said!("unsaved.not-kept", "What you typed since the last save could not be kept aside in case the editor stops: {why}", why = e))
     }
 

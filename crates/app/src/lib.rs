@@ -852,6 +852,12 @@ impl Session {
             // as it was left, or gone: a file that was taken away is written again
             _ => {}
         }
+        // the file is written in place, so that it stays the same file to the system (its tags, its links, what a
+        // sync watches). In place means cut short if the writing is stopped: the text is kept aside whole first,
+        // and that copy, which is offered at the next opening, goes only when the save is done
+        if let Some(aside) = unsaved::file(&self.workspace.sidecar) {
+            host.write_whole(&aside, text).map_err(|e| said!("document.not-saved", "The document could not be saved: {why}", why = e))?;
+        }
         // the file keeps its line endings: only the lines the author changed are other bytes
         let written = disk::with_endings(&disk, text);
         host.write(document, &written).map_err(|e| said!("document.not-saved", "The document could not be saved: {why}", why = e))?;

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,6 +11,11 @@ pub trait Host: Send + Sync {
     fn read(&self, path: &str) -> io::Result<String>;
     /// Writes the whole file, creating its folders.
     fn write(&self, path: &str, text: &str) -> io::Result<()>;
+    /// Writes a file of the editor's own so that it is there whole or as it was before, whatever stops the
+    /// writing: a file that is cut short is one the editor cannot read at the next start.
+    fn write_whole(&self, path: &str, text: &str) -> io::Result<()> {
+        self.write(path, text)
+    }
     /// Adds to the end of the file, creating it and its folders.
     fn append(&self, path: &str, text: &str) -> io::Result<()>;
     fn remove(&self, path: &str) -> io::Result<()>;
@@ -86,10 +91,37 @@ impl Host for DiskHost {
     }
 
     fn write(&self, path: &str, text: &str) -> io::Result<()> {
+        use std::io::Write;
         if let Some(parent) = Path::new(path).parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::write(path, text)
+        // on the disk before the call returns: "saved" is said only of what a power cut would leave
+        let mut file = std::fs::File::create(path)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    }
+
+    fn write_whole(&self, path: &str, text: &str) -> io::Result<()> {
+        use std::io::Write;
+        // through a link, so that the link stays and the file it leads to is the one replaced
+        let target = std::fs::canonicalize(path).unwrap_or_else(|_| PathBuf::from(path));
+        let (Some(folder), Some(name)) = (target.parent(), target.file_name()) else { return self.write(path, text) };
+        std::fs::create_dir_all(folder)?;
+        // written beside the file under another name, then put in its place in one step
+        let beside = folder.join(format!(".{}.{}.tmp", name.to_string_lossy(), self.new_id()));
+        let written = (|| {
+            let mut file = std::fs::File::create(&beside)?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+            if let Ok(before) = std::fs::metadata(&target) {
+                std::fs::set_permissions(&beside, before.permissions())?;
+            }
+            std::fs::rename(&beside, &target)
+        })();
+        if written.is_err() {
+            let _ = std::fs::remove_file(&beside);
+        }
+        written
     }
 
     fn append(&self, path: &str, text: &str) -> io::Result<()> {
