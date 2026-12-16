@@ -1101,6 +1101,23 @@ test('a review that comes too soon is asked for again later, and a failed one is
   await waitFor(() => expect(calls.reviewed.length).toBeGreaterThan(1))
 })
 
+test('the shortcuts rest under every dialog, also one that a tab opened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const press = () => fireEvent.keyDown(document.body, { key: 'o', code: 'KeyO', ctrlKey: true })
+  const opened = () => calls.picked.filter(what => what.startsWith('open in')).length
+  press()
+  await waitFor(() => expect(opened()).toBe(1))
+  await user.click(screen.getByRole('tab', { name: 'Plan' }))
+  await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
+  screen.getByRole('dialog', { name: 'Your plan' })
+  press()
+  await new Promise(done => setTimeout(done, 50))
+  expect(opened()).toBe(1)
+})
+
 test('a plan is edited as text when the author wants that, and always when it says more than the fields hold', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
@@ -2917,6 +2934,18 @@ test('an answer that is still coming in when another document is opened is stopp
   // and the new document can be asked about at once
   expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
   expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy()
+})
+
+test('an answer shows no picture, so that none is fetched from an address the AI names', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ answer: 'Look: ![a chart](https://example.org/chart.png?thesis=walking) and so on.' })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/and so on\./)
+  expect(document.querySelector('.panel img, .answer img')).toBeNull()
+  expect(document.querySelector('img[src^="http"]')).toBeNull()
 })
 
 test('an answer that is coming in can be stopped, and what was read stays', async () => {

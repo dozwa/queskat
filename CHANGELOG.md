@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- The shortcuts rest under every dialog. Under some (the plan, a statement of AI use outside the editor, the dialogs about pictures and updates) they still worked: Cmd/Ctrl+O under the plan's dialog opened another document, and "Save plan" then wrote the old plan into it. An answer of the AI shows no pictures, so that none can be fetched from an address the AI names. And a check of the references ends when another document is opened, instead of going on with that document's references.
 - On Windows, a character typed with AltGr (² and ³ on a German keyboard) is no longer taken for a shortcut with Ctrl and Alt, which swallowed the character and made the line a heading.
 - An answer that is still coming in when you open another document is stopped in the document it was asked in, and logged there as far as it came. Until now it ran on: its text could appear under a question asked in the new document, and it could not be stopped any more.
 - A LaTeX document whose file name begins with a hyphen is built as a file; its name was read by LaTeX as one of its options.

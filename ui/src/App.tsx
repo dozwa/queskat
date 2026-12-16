@@ -90,6 +90,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
   dirtyRef.current = isDirty
   /** The file's text, where the file was changed outside the editor while the window holds unsaved changes: nothing is saved until the author has chosen. */
   const [outside, setOutside] = useState<string | null>(null)
+  /** The document in the window, for what runs on while the window may go to another one. */
+  const docPath = useRef<string | null>(null)
+  docPath.current = doc?.path ?? null
   const outsideRef = useRef(outside)
   outsideRef.current = outside
   /** The timer of saving by itself: it runs from the author's last change. */
@@ -1088,7 +1091,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [dialog])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (dialogRef.current !== null) return
+      // under a dialog the window cannot be used, whichever part of the window opened the dialog
+      if (dialogRef.current !== null || document.querySelector('dialog[open]') !== null) return
       const pressed = keysOf(event)
       if (pressed === null) return
       const keys = shortcutsOf(preferencesRef.current.shortcuts)
@@ -1426,9 +1430,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onSearch={query => withSources(text => api.searchSources(query, text))}
               onCheck={async (citedOnly, progress, isStopped) => {
                 // a few references at a time: the panel counts along, shows what is found, and can stop between two steps
+                // and it is this document's check: once another one is in the window, it asks about nothing more
+                const here = docPath.current
                 for (let from = 0; ; ) {
+                  if (docPath.current !== here) return
                   const part = await withSources(text => api.checkReferencesPart(text, from, citedOnly))
-                  if (part === null) return
+                  if (part === null || docPath.current !== here) return
                   from = part.checked.rows.length
                   progress(from, part.total)
                   if (from >= part.total || isStopped()) return

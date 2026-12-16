@@ -129,6 +129,8 @@ function HintBox({ hint }: { hint: number }) {
 // The parts of an answer that are drawn in the editor's own way. They are made once, not with every
 // drawing: otherwise a tick would build the whole answer anew and the box just ticked would lose the cursor.
 const ANSWER_PARTS: Components = {
+  // an answer shows no pictures: one named by an address would be fetched from there, which tells that server who reads
+  img: () => null,
   a({ href, children }) {
     const { onJump } = useContext(AnswerContext)
     const line = /^#line-(\d+)$/.exec(href ?? '')
