@@ -986,3 +986,40 @@ fn the_list_of_references_gets_a_heading_in_an_export_unless_the_author_has_seen
         assert_eq!(headed(own, "en", false), own);
     }
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_whose_name_leads_elsewhere_by_backslashes_is_refused_on_the_real_disk() {
+    let folder = Folder::new("backslash");
+    std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
+    // to the guard each `\` ends a folder; to this disk (unless it is Windows) `a\b\c\d` is one folder's name
+    std::fs::write(
+        folder.path("script.json"),
+        json!({"replies": [
+            {"tools": [
+                {"name": "write_note", "input": {"name": "a\\b\\c\\d/../../../../thesis.md", "text": "ghostwritten"}},
+                {"name": "write_note", "input": {"name": "a\\b/../../ai-log/2026-12.jsonl", "text": "{}"}},
+                {"name": "write_note", "input": {"name": "sub/note.md", "text": "in a folder"}},
+                {"name": "write_note", "input": {"name": ".hidden", "text": "hidden"}},
+                {"name": "read_note", "input": {"name": "a\\b\\c\\d/../../../../thesis.md"}},
+                {"name": "write_note", "input": {"name": "glossary.md", "text": "a real note"}}
+            ]},
+            {"text": "Done."}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let settings = BackendSettings { backend: format!("fake:{}", folder.path("script.json")), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
+    let backend = make_backend(&settings, None).unwrap();
+    let ask = Ask { text: "Rewrite it.".into(), document_text: TEXT.into(), model: settings.model.clone(), ..Default::default() };
+    let outcome = session.ask(backend.as_ref(), ask, &mut |_| {}).await.unwrap();
+
+    assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), TEXT, "the document is as the author left it");
+    assert_eq!(outcome.refused, 4, "the four names that are no file name of a note");
+    let files = folder.files();
+    let notes: Vec<&String> = files.iter().filter(|f| f.contains("/notes/")).collect();
+    assert_eq!(notes, [".queskat/thesis.md/notes/glossary.md"], "one note, and no folder made on the way: {files:?}");
+    let logs: Vec<&String> = files.iter().filter(|f| f.contains("/ai-log/")).collect();
+    assert_eq!(logs.len(), 1, "{files:?}");
+    assert!(std::fs::read_to_string(folder.path(logs[0])).unwrap().lines().all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()), "the log holds its own lines only");
+}

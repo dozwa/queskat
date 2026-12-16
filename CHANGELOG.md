@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- **The AI's notes cannot be led out of their folder by a backslash**: on macOS and Linux a note whose name held backslashes and `..` passed as a note and reached the document or the log. A note's name is now one file name, and anything else is refused and logged as a refused write.
 - **The disclosure says which part of the text an exchange was about** (#96): the register lists every exchange one by one, with its date, the model, what was asked, the part of the text and what you did with the answer, as universities ask for it. The part is named where the log holds it: the sections or lines a review was asked of, the lines of a live review, the line a passage of AI text was found at, and in a project the file. A question you typed names none, and the editor does not guess. The column "Chapters" of the table of purposes is now "Part of the text". Logs written before hold all of it too.
 - **A short form of the disclosure for a journal** (#96): in the dialog "Disclosure", "Form" chooses between the register with its tables and a statement of a few sentences from the same log, written to a file of its own (`thesis.ai-statement.en.md`).
 - **AI use outside the editor stands in the same overview** (#96, #65): each statement is a row in the table of purposes, and the exchanges of a kept chat are listed one by one beside the editor's own, with what you did with the chat. Until now they stood in a section of their own only.
