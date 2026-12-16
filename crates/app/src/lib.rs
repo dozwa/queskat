@@ -1796,7 +1796,8 @@ impl Session {
         let target = &project_files::native(target);
         let (host, sidecar) = (self.workspace.host.as_ref(), &self.workspace.sidecar);
         let to = self.elsewhere(target);
-        if std::path::Path::new(target) == std::path::Path::new(&sidecar.document) {
+        // the same file under another spelling too: written there and removed here, it would be gone
+        if std::path::Path::new(target) == std::path::Path::new(&sidecar.document) || host.same_file(target, &sidecar.document) {
             return Err(said!("move.already-there", "That is where the document already is."));
         }
         // a document stays what it is written in: a new name does not make markdown of LaTeX

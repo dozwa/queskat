@@ -31,6 +31,10 @@ pub trait Host: Send + Sync {
         }
         Ok(())
     }
+    /// Do the two paths name one file? On a disk two spellings can: another case where case is not told apart, or a way through a linked folder.
+    fn same_file(&self, a: &str, b: &str) -> bool {
+        a == b
+    }
     /// Now, as ISO 8601 in UTC with milliseconds: `2026-11-23T10:00:00.000Z`.
     fn now(&self) -> String;
     /// A new log id: 12 hex characters.
@@ -124,6 +128,10 @@ impl Host for DiskHost {
             }
         }
         Ok(names)
+    }
+
+    fn same_file(&self, a: &str, b: &str) -> bool {
+        a == b || matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
     }
 
     fn rename(&self, from: &str, to: &str) -> io::Result<()> {

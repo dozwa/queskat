@@ -1023,3 +1023,25 @@ async fn a_note_whose_name_leads_elsewhere_by_backslashes_is_refused_on_the_real
     assert_eq!(logs.len(), 1, "{files:?}");
     assert!(std::fs::read_to_string(folder.path(logs[0])).unwrap().lines().all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()), "the log holds its own lines only");
 }
+
+#[test]
+fn a_move_to_the_same_file_under_another_spelling_is_refused_and_the_file_stays() {
+    let folder = Folder::new("same-file");
+    std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let mut spellings = Vec::new();
+    // a disk that does not tell upper from lower case apart
+    if Path::new(&folder.path("Thesis.md")).exists() {
+        spellings.push(folder.path("Thesis.md"));
+    }
+    // the folder reached by a link
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&folder.0, folder.0.join("link")).unwrap();
+        spellings.push(folder.path("link/thesis.md"));
+    }
+    for spelling in spellings {
+        assert!(session.move_document(&spelling, "typed since").is_err(), "{spelling}");
+        assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), TEXT, "{spelling}");
+    }
+}
