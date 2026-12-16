@@ -126,7 +126,8 @@ impl Host for Stopping {
         self.0.read(path)
     }
     fn write(&self, path: &str, text: &str) -> std::io::Result<()> {
-        if path == DOCUMENT && self.1.load(std::sync::atomic::Ordering::Relaxed) {
+        // on Windows the editor names the document with backslashes
+        if path.replace('\\', "/") == DOCUMENT && self.1.load(std::sync::atomic::Ordering::Relaxed) {
             self.0.write(path, &text[..text.len() / 2])?;
             return Err(std::io::Error::other("the power went"));
         }
