@@ -255,6 +255,7 @@
   "sources.style-is-csl": "A reference style is a .csl file, as zotero.org/styles has them.",
   "sources.style-not-saved": "The style could not be saved: {why}",
   "sources.style-unusable": "The reference style {name} {why}. Choose another in the Sources tab, or take it off there.",
+  "states.changed-outside": "The document's file was changed outside the editor, so nothing was changed. Close this and choose first which text stays.",
   "states.gone": "That saved state is no longer there.",
   "states.is-present": "That saved state is the text as it is now: there is nothing to go back to.",
   "states.none": "That is no saved state.",

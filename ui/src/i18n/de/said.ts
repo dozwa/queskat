@@ -261,6 +261,7 @@ export const said: typeof pattern = {
   'sources.style-not-saved': 'Der Zitierstil konnte nicht gespeichert werden: {why}',
   'sources.style-unusable': 'Der Zitierstil {name} lässt sich nicht verwenden ({why}). Wählen Sie im Tab „Quellen“ einen anderen, oder nehmen Sie ihn dort heraus.',
   'states.gone': 'Diesen gespeicherten Stand gibt es nicht mehr.',
+  'states.changed-outside': 'Die Datei des Dokuments wurde außerhalb des Editors geändert, deshalb wurde nichts verändert. Schließen Sie diesen Dialog und wählen Sie zuerst, welcher Text bleibt.',
   'states.is-present': 'Dieser gespeicherte Stand ist der Text, wie er jetzt ist: Es gibt nichts, zu dem man zurückgehen könnte.',
   'states.none': 'Das ist kein gespeicherter Stand.',
   'states.not-kept': 'Das Dokument ist gespeichert, aber sein Stand konnte nicht zum Zurückgehen aufbewahrt werden: {why}',

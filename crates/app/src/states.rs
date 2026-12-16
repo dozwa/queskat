@@ -154,6 +154,23 @@ impl Session {
         if text == present {
             return Err(said!("states.is-present", "That saved state is the text as it is now: there is nothing to go back to."));
         }
+        // as with a save: a file someone else has written since is not written over unseen. The window shows
+        // that it was changed and asks which text stays; going back comes after that
+        match host.read(&self.workspace.sidecar.document) {
+            Ok(now) if now != *self.disk.lock().unwrap() => {
+                return Err(said!(
+                    "states.changed-outside",
+                    "The document's file was changed outside the editor, so nothing was changed. Close this and choose first which text stays."
+                ));
+            }
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                return Err(said!(
+                    "states.changed-outside",
+                    "The document's file was changed outside the editor, so nothing was changed. Close this and choose first which text stays."
+                ));
+            }
+            _ => {}
+        }
         // kept even where it is the newest state's text already: its moment is what taking this back sets the log to
         let limit = Some(self.kept_states.load(Ordering::Relaxed) as usize).filter(|number| *number > 0);
         keep(host, &self.states_folder(), present, limit, true)

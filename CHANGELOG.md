@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- Going back to a saved state no longer writes over a file that was changed outside the editor (by a sync or a pull) without a word: it is refused, and the window asks first which text stays, as it does at a save.
 - When a program of the AI's changes the log during an answer, the log is set back as before, but the question that was just asked now stays on the record; until now it was lost with the change, and the answer then stood in the log without it and in no disclosure.
 - The check of the plan's points counts a point once, however often the AI names it in its answer; a point named twice could turn the count of missing points into a number without sense.
 - A ChatGPT export that was cut short or edited (a message that is named and missing, a time that is none) is read as far as it goes.
