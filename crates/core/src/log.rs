@@ -162,7 +162,8 @@ impl Log {
         let _one = self.writing.lock().unwrap();
         let mut entries = Vec::new();
         for name in self.files()?.iter().filter(|n| n.ends_with(".jsonl")) {
-            entries.extend(parse_log(&self.host.read(&format!("{}/{name}", self.dir))?));
+            // a line that was cut inside a character is a torn line like any other: skipped, and the rest is read
+            entries.extend(parse_log(&self.host.read_lossy(&format!("{}/{name}", self.dir))?));
         }
         Ok(entries)
     }
@@ -171,7 +172,7 @@ impl Log {
     pub fn append(&self, entry: &LogEntry) -> io::Result<()> {
         let _one = self.writing.lock().unwrap();
         let path = format!("{}/{}", self.dir, month_file(&self.host.now()));
-        let before = if self.host.exists(&path) { self.host.read(&path)? } else { String::new() };
+        let before = if self.host.exists(&path) { self.host.read_lossy(&path)? } else { String::new() };
         let separator = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
         self.host.append(&path, &format!("{separator}{}\n", entry.to_line()))
     }
@@ -181,7 +182,7 @@ impl Log {
         let _one = self.writing.lock().unwrap();
         let mut out = LogSnapshot::new();
         for name in self.files()? {
-            out.insert(name.clone(), self.host.read(&format!("{}/{name}", self.dir)).unwrap_or_default());
+            out.insert(name.clone(), self.host.read_lossy(&format!("{}/{name}", self.dir)).unwrap_or_default());
         }
         Ok(out)
     }

@@ -9,6 +9,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 pub trait Host: Send + Sync {
     fn read(&self, path: &str) -> io::Result<String>;
+    /// The file's text even where its bytes are no text: what cannot be read as UTF-8 comes back as the mark
+    /// for that (U+FFFD). For a file that is read line by line, where one cut line must not cost the others.
+    fn read_lossy(&self, path: &str) -> io::Result<String> {
+        self.read(path)
+    }
     /// Writes the whole file, creating its folders.
     fn write(&self, path: &str, text: &str) -> io::Result<()>;
     /// Writes a file of the editor's own so that it is there whole or as it was before, whatever stops the
@@ -88,6 +93,10 @@ pub struct DiskHost;
 impl Host for DiskHost {
     fn read(&self, path: &str) -> io::Result<String> {
         std::fs::read_to_string(path)
+    }
+
+    fn read_lossy(&self, path: &str) -> io::Result<String> {
+        std::fs::read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
 
     fn write(&self, path: &str, text: &str) -> io::Result<()> {
