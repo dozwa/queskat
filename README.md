@@ -95,6 +95,15 @@ How the two are steered is in [`DEVELOPING.md`](DEVELOPING.md), signing and rele
 
 ## What changed
 
+**0.3.4, alpha (December 2026):** the disclosure lists every exchange with the part of the text it
+was about, and has a short form for a journal; an API key goes only to the address it was given
+for, and nothing goes unencrypted through the internet; git runs a program that a repository names
+only after you say that you trust the repository; many faults that could cost text are mended.
+
+**0.3.2 and 0.3.3, alpha (2026-12-13):** text not yet saved survives a crash; an outline of the
+headings to click; citation keys proposed while you type; a whole project exports with a page for
+each file and a heading over its references.
+
 **0.3.0 and 0.3.1, alpha (2026-12-11):** the editor asks at its first start for agreement to its
 terms of use and, separately and freely, whether it may send its maker usage figures: a sign of
 use, a session's figures, and which of its functions are used.
