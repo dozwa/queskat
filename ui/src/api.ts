@@ -429,7 +429,10 @@ export const api = {
   getSettings: () => invoke<SettingsView>('get_settings'),
   setSettings: (settings: Settings, apiKey: string | null) => invoke<void>('set_settings', { settings, apiKey }),
   /** Puts a key for one provider into the system's key store, without changing the general settings. */
-  setApiKey: (backend: string, apiKey: string) => invoke<void>('set_api_key', { backend, apiKey }),
+  /** The key is kept for the provider and the address in these settings, and used for no other. */
+  setApiKey: (settings: Settings, apiKey: string) => invoke<void>('set_api_key', { settings, apiKey }),
+  /** Whether a key is stored for the provider and the address in these settings. */
+  hasKey: (settings: Settings) => invoke<boolean>('has_key', { settings }),
   /** Asks the provider for its models with settings that are not saved yet. */
   testConnection: (settings: Settings, apiKey: string | null) => invoke<ModelChoice[]>('test_connection', { settings, apiKey }),
   /** Saves the preferences; returns them as the app keeps them, within their limits. */

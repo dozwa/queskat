@@ -7,6 +7,7 @@ import { ACTIONS, type Action, DARK_SCHEMES, HIDEABLE_TABS, LIGHT_SCHEMES, LIMIT
 import { More } from './more'
 import { Confirmed, Working } from './parts'
 import sign from './assets/queskat-sign.png'
+import { reachOf } from './address'
 import { sayReport } from './said'
 import { accentOn } from './colour'
 
@@ -20,7 +21,9 @@ const KINDS: Record<Kind, { backend: string; address: string; model: string }> =
   other: { backend: 'openai-compatible', address: '', model: '' },
 }
 
-const isLocalAddress = (url: string) => /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/.test(url)
+const isLocalAddress = (url: string) => reachOf(url) === 'thisComputer'
+/** How long after the last key is pressed in the address the key store is asked about it. */
+const ASK_KEY_MS = 300
 
 /** The shortest answer limit that still leaves a model room to think and answer. */
 const FEWEST_TOKENS = 500
@@ -58,6 +61,8 @@ function useAi(api: Api, settings: SettingsView) {
 
   const choose = (to: Kind) => {
     setKind(to)
+    // a key that was typed for one provider does not go to another
+    setKey('')
     setBaseUrl(KINDS[to].address)
     setModel(KINDS[to].model)
     setChoices(null)
@@ -79,8 +84,26 @@ function useAi(api: Api, settings: SettingsView) {
       setTesting(false)
     }
   }
-  const canSave = model.trim() !== '' && isLimitFine
-  return { isScripted, kind, choose, model, setModel, baseUrl, setBaseUrl, key, setKey, limit, setLimit, isLimitFine, choices, setChoices, isTesting, test, error, next, typedKey, differsFrom, reset, canSave, chosen, hasStoredKey: settings.hasKey && settings.backend === chosen.backend }
+  // Claude Code has an address of its own; everything else is judged as the app will judge it
+  const reach = kind === 'claudeCode' ? 'encrypted' : reachOf(next.baseUrl)
+  const isAddressFine = reach !== 'refused'
+  // an address that was saved before it was refused does not keep the author from saving something else
+  const canSave = model.trim() !== '' && isLimitFine && (isAddressFine || next.baseUrl === settings.baseUrl)
+  // a key belongs to its address: whether there is one is asked anew for each
+  const [hasStoredKey, setHasStoredKey] = useState(settings.hasKey)
+  const { backend, baseUrl: at } = next
+  useEffect(() => {
+    if (backend === settings.backend && at === settings.baseUrl) return setHasStoredKey(settings.hasKey)
+    setHasStoredKey(false)
+    if (backend === 'claude-code' || reachOf(at) === 'refused') return
+    let isCurrent = true
+    const timer = window.setTimeout(() => api.hasKey({ backend, model: '', baseUrl: at, maxTokens: 0 }).then(has => isCurrent && setHasStoredKey(has), () => {}), ASK_KEY_MS)
+    return () => {
+      isCurrent = false
+      window.clearTimeout(timer)
+    }
+  }, [api, backend, at, settings])
+  return { isScripted, kind, choose, model, setModel, baseUrl, setBaseUrl, key, setKey, limit, setLimit, isLimitFine, choices, setChoices, isTesting, test, error, next, typedKey, differsFrom, reset, canSave, chosen, hasStoredKey, reach, isAddressFine }
 }
 
 function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
@@ -107,7 +130,9 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
       {kind !== 'claudeCode' && (
         <label>
           {kind === 'anthropic' ? m.settings.addressOptional : m.settings.address}
-          <input value={ai.baseUrl} onChange={e => (ai.setBaseUrl(e.target.value), ai.setChoices(null))} placeholder={kind === 'anthropic' ? 'https://api.anthropic.com' : kind === 'other' ? 'https://api.openai.com/v1' : ''} />
+          <input value={ai.baseUrl} onChange={e => (ai.setBaseUrl(e.target.value), ai.setChoices(null))} aria-invalid={!ai.isAddressFine} placeholder={kind === 'anthropic' ? 'https://api.anthropic.com' : kind === 'other' ? 'https://api.openai.com/v1' : ''} />
+          {!ai.isAddressFine && <small className="over stays" role="alert">{m.settings.addressRefused}</small>}
+          {ai.reach === 'ownNetwork' && <small className="stays">{m.settings.addressUnencrypted}</small>}
           {kind === 'local' && (
             <small>
               <button className="link" onClick={() => ai.setBaseUrl('http://localhost:11434/v1')}>Ollama</button> · <button className="link" onClick={() => ai.setBaseUrl('http://localhost:1234/v1')}>LM Studio</button>
@@ -131,7 +156,7 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
       </label>
       {ai.isTesting && <Working>{m.settings.testing}</Working>}
       <div className="row">
-        <button onClick={() => void ai.test()} disabled={ai.isTesting}>{m.settings.test}</button>
+        <button onClick={() => void ai.test()} disabled={ai.isTesting || !ai.isAddressFine}>{m.settings.test}</button>
         {choices !== null && <Confirmed stays>{kind === 'claudeCode' ? m.settings.claudeCodeInstalled : m.settings.connected(choices.length)}</Confirmed>}
       </div>
       {kind === 'claudeCode' ? (
@@ -143,7 +168,7 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
           {ai.isLimitFine ? <More as="small" className="" guide="Setting-up-the-AI" more={m.settings.limitHintMore}>{m.settings.limitHint}</More> : <small>{m.settings.limitTooLow(FEWEST_TOKENS)}</small>}
         </label>
       )}
-      <p className="muted stays">{m.settings.kinds[kind].sent}</p>
+      <p className="muted stays">{m.settings.kinds[kind === 'local' && ai.reach !== 'thisComputer' ? 'other' : kind].sent}</p>
       {ai.error !== '' && <p className="error" role="alert">{ai.error}</p>}
     </>
   )
@@ -290,7 +315,7 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
     try {
       if (!isAiOwn && ai.differsFrom(settings.general)) await api.setSettings(ai.next, ai.typedKey)
       // a document's own AI is kept with the document; a key typed for it still goes to the key store
-      if (isAiOwn && ai.typedKey !== null && ai.next.backend !== 'claude-code') await api.setApiKey(ai.next.backend, ai.typedKey)
+      if (isAiOwn && ai.typedKey !== null && ai.next.backend !== 'claude-code') await api.setApiKey(ai.next, ai.typedKey)
       if (isChanged || (project !== null && isAiChanged)) {
         // a page that is the project's own is saved with the project, and the general settings keep what they had there
         const general = { ...draft }

@@ -39,6 +39,8 @@ export const settings = {
   claudeCodeNeeds: 'Needs Claude Code installed and signed in (run “claude” once in a terminal). Whether your plan allows this use is between you and Anthropic.',
   address: 'Address of the API',
   addressOptional: 'Address of the API (optional)',
+  addressRefused: 'This address would send your key and your text unencrypted, or is none. It begins with https://. Only a server on this computer or in your own network can be reached with http:// (by its number, or a name such as gpu.local).',
+  addressUnencrypted: 'The key and your text go to this server unencrypted. Use it only in a network you trust.',
   addressGateway: 'Only for a gateway that speaks the Claude API, such as one your institution runs.',
   model: 'Model',
   modelPlaceholder: 'Test the connection to list the models',

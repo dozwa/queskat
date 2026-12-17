@@ -276,7 +276,10 @@ project, and `Session::whole_record` reads all their logs for its disclosure, ke
 `.queskat/<project file>/`.
 
 API keys are in the system's key store only, under a service name taken from the app's
-identifier, so the dev app and the alpha do not share keys.
+identifier, so the dev app and the alpha do not share keys. An entry is named by the kind
+of provider and the address the key is for (`crates/app/src/keys.rs`), and a key is handed out for that
+address alone. Which addresses may be reached without encryption is judged in `crates/backends/src/address.rs`,
+and in `ui/src/address.ts` while an author types; `fixtures/addresses.json` holds both to the same.
 
 ## Layout of the code
 

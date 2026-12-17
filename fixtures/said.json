@@ -1,4 +1,5 @@
 {
+  "ai.address-refused": "The editor sends nothing to {address}: an API's address begins with https://. With http:// your key and your text would go unencrypted, so that is only for a server on this computer or in your own network. Change the address in the settings.",
   "ai.answer-stopped": "The provider stopped the answer: {why}",
   "ai.backend-unknown": "This version cannot use the backend “{backend}” yet.",
   "ai.connection-broke": "The connection to the provider broke off: {why}",

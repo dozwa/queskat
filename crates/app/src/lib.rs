@@ -10,6 +10,7 @@ pub mod disk;
 pub mod export;
 pub mod feedback;
 pub mod git;
+pub mod keys;
 pub mod layouts;
 pub mod linked;
 pub mod outside;
@@ -28,6 +29,7 @@ pub mod usage;
 pub mod word;
 
 pub use export::{DocumentExport, ExportTools, FileFormat, Paper, PdfChoice};
+use queskat_backends::address;
 use queskat_backends::anthropic::AnthropicBackend;
 use queskat_backends::fake::FakeBackend;
 use queskat_backends::openai::{OpenAiBackend, OPENAI_BASE_URL};
@@ -416,6 +418,8 @@ pub fn make_backend(settings: &BackendSettings, api_key: Option<&str>) -> Result
         return Ok(Box::new(FakeBackend::from_json(&json)?));
     }
     match settings.backend.as_str() {
+        // before a key is looked at: an address that is refused is what the author has to change
+        "anthropic" | "openai-compatible" if address::reach(&settings.base_url) == address::Reach::Refused => Err(address::allowed(&settings.base_url).expect_err("it is refused")),
         "anthropic" => match api_key.map(str::trim).filter(|k| !k.is_empty()) {
             Some(key) => Ok(Box::new(AnthropicBackend::new(key, Some(&settings.base_url)).with_max_tokens(settings.max_tokens))),
             None => Err(no_key()),
@@ -444,6 +448,9 @@ pub async fn list_models(settings: &BackendSettings, api_key: Option<&str>) -> R
         // found, not asked: whether it is signed in shows with the first question
         queskat_backends::claude_code::find_claude().ok_or_else(queskat_backends::claude_code::not_installed)?;
         return Ok(queskat_backends::claude_code::MODELS.iter().map(|(id, name)| (id.to_string(), name.to_string())).collect());
+    }
+    if keys::KINDS.contains(&settings.backend.as_str()) {
+        address::allowed(&settings.base_url)?;
     }
     let models = match settings.backend.as_str() {
         "anthropic" => AnthropicBackend::new(key.ok_or_else(no_key)?, Some(&settings.base_url)).models().await,

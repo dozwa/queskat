@@ -1,6 +1,7 @@
 //! How the editor reaches a model. Each backend makes one model call; the core's turn runs the
 //! tools and writes the log, so guard and log are the same whichever backend answers.
 
+pub mod address;
 pub mod anthropic;
 pub mod claude_code;
 pub mod fake;
@@ -18,8 +19,17 @@ const CONNECT_WAIT: Duration = Duration::from_secs(30);
 pub const SILENCE: Duration = Duration::from_secs(300);
 
 /// The HTTP client of a model call: it gives up after `silence` without a byte, and never waits without end.
+/// It follows a server that sends it on only to the same server: the key and the text were meant for that one.
 pub(crate) fn client(silence: Duration) -> reqwest::Client {
-    reqwest::Client::builder().connect_timeout(CONNECT_WAIT.min(silence)).read_timeout(silence).build().unwrap_or_default()
+    let same_server = reqwest::redirect::Policy::custom(|attempt| {
+        let is_same = attempt.previous().last().is_some_and(|before| before.origin() == attempt.url().origin());
+        if is_same && attempt.previous().len() < 10 {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    });
+    reqwest::Client::builder().redirect(same_server).connect_timeout(CONNECT_WAIT.min(silence)).read_timeout(silence).build().unwrap_or_default()
 }
 
 /// What the author is told when a call ended because nothing came: `None` when the error is another one.

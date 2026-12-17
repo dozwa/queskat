@@ -3,6 +3,7 @@ import type { said as pattern } from '../en/said'
 // Was die Rust-Seite meldet, auf Deutsch: ein Satz je Name aus `fixtures/said.json`, mit denselben
 // Werten in geschweiften Klammern wie der englische Satz dort.
 export const said: typeof pattern = {
+  'ai.address-refused': 'Der Editor sendet nichts an {address}: Die Adresse einer API beginnt mit https://. Mit http:// gingen Ihr Schlüssel und Ihr Text unverschlüsselt hinaus; das ist nur für einen Server auf diesem Computer oder in Ihrem eigenen Netz. Ändern Sie die Adresse in den Einstellungen.',
   'ai.answer-stopped': 'Der Anbieter hat die Antwort abgebrochen: {why}',
   'ai.backend-unknown': 'Diese Version kann den Anbieter „{backend}“ noch nicht verwenden.',
   'ai.connection-broke': 'Die Verbindung zum Anbieter ist abgerissen: {why}',

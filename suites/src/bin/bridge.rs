@@ -216,6 +216,7 @@ impl Bridge {
             }
             "keep_document" => Ok(self.session()?.keep_mine().map(|_| Value::Null)?),
             "git_state" => Ok(self.session()?.git_state(&text("documentText")).map(|found| json!(found))?),
+            "has_key" => Ok(json!(self.key.lock().unwrap().is_some())),
             "git_trust" => {
                 let programs: Vec<queskat_app::trust::Program> = serde_json::from_value(args["programs"].clone()).map_err(|e| e.to_string())?;
                 Ok(self.session()?.answer_trust(&programs, args["isTrusted"] == json!(true)).map(|_| Value::Null)?)

@@ -165,6 +165,10 @@ fn without_a_key_the_editor_says_so_instead_of_asking() {
     let other = |base_url: &str| BackendSettings { backend: "openai-compatible".into(), model: "m".into(), base_url: base_url.into(), max_tokens: 0 };
     assert!(make_backend(&other(""), None).is_err());
     assert!(make_backend(&other("http://localhost:11434/v1"), None).is_ok());
+    // nothing goes unencrypted through the internet, whatever was saved before
+    assert_eq!(make_backend(&other("http://api.example.org/v1"), Some("sk-something")).err().unwrap().name, "ai.address-refused");
+    assert_eq!(make_backend(&BackendSettings { base_url: "http://gate.example.org".into(), ..Default::default() }, Some("sk-something")).err().unwrap().name, "ai.address-refused");
+    assert!(make_backend(&other("http://192.168.1.20:8000/v1"), None).is_ok());
     assert_eq!(make_backend(&other("http://localhost:11434/v1"), None).unwrap().provider(), "a local model server (localhost:11434)");
     // Claude Code needs no key of ours, only to be installed
     let claude_code = BackendSettings { backend: "claude-code".into(), model: "sonnet".into(), base_url: String::new(), max_tokens: 0 };

@@ -246,7 +246,9 @@ function standIn(options: { /** The points an expert's first answer is a report 
     supportAnswered: async what => void calls.support.push(what),
     tourSeen: async () => void calls.support.push('tour'),
     getSettings: async () => settings,
-    setApiKey: async (backend, apiKey) => void calls.project.push(['key', backend, apiKey]),
+    setApiKey: async (at, apiKey) => void calls.project.push(['key', at.backend, apiKey]),
+    // one key, kept for Anthropic's own address
+    hasKey: async at => at.backend === 'anthropic' && at.baseUrl === '',
     setSettings: async (next, apiKey) => {
       calls.settings.push([next, apiKey])
       settings = { ...settings, ...next, general: next, isReady: true, isFirstRun: false, modelStatus: 'untested' }
@@ -4638,4 +4640,46 @@ test('a new project that cannot be made is said in the dialog, which stays for a
   await user.clear(dialog.getByLabelText('Title'))
   await user.click(dialog.getByRole('button', { name: 'Create…' }))
   await waitFor(() => expect(calls.begun.map(([path, work]) => [path, work.kind, work.chapters])).toEqual([['/work/untitled', 'markdownProject', []]]))
+})
+
+test('a key is shown as stored only for the address it was given for', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const key = () => screen.getByLabelText(/^API key/) as HTMLInputElement
+  const address = () => screen.getByLabelText(/^Address of the API/) as HTMLInputElement
+  await waitFor(() => expect(key().placeholder).toContain('A key is stored'))
+  await user.type(address(), 'https://gate.example.org')
+  expect(key().placeholder).toBe('')
+  await user.clear(address())
+  await waitFor(() => expect(key().placeholder).toContain('A key is stored'))
+  // and one that was typed for one provider is not taken along to another
+  await user.type(key(), 'sk-claude')
+  await user.click(screen.getByRole('radio', { name: /Another provider/ }))
+  expect(key().value).toBe('')
+})
+
+test('an address that would send the text unencrypted through the internet is refused at the field, one in the own network says what it means', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  await user.click(screen.getByRole('radio', { name: /Another provider/ }))
+  await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'some-model')
+  const address = screen.getByLabelText(/^Address of the API/) as HTMLInputElement
+  const button = (name: string) => within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name }) as HTMLButtonElement
+  await user.type(address, 'http://api.example.org/v1')
+  expect(address.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByText(/would send your key and your text unencrypted/)).toBeTruthy()
+  expect([button('Save').disabled, button('Test the connection').disabled]).toEqual([true, true])
+
+  await user.clear(address)
+  await user.type(address, 'http://192.168.1.20:8000/v1')
+  expect(address.getAttribute('aria-invalid')).toBe('false')
+  expect(screen.getByText(/go to this server unencrypted/)).toBeTruthy()
+  await user.click(button('Save'))
+  await waitFor(() => expect(calls.settings[0]?.[0].baseUrl).toBe('http://192.168.1.20:8000/v1'))
 })

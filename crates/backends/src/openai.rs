@@ -4,6 +4,7 @@
 //! A model that cannot call tools is noticed from the provider's refusal; the turn then sends
 //! the document with the question instead (`Backend::uses_tools`).
 
+use crate::address::{host, reach, Reach};
 use async_trait::async_trait;
 use queskat_core::backend::{Backend, BackendError, Block, Message, ModelReply, ModelRequest, Role, Stop};
 use queskat_core::said;
@@ -23,16 +24,9 @@ pub struct OpenAiBackend {
     max_tokens: u32,
 }
 
-/// The host a base URL names, with its port: who the text is sent to.
-fn host_of(base_url: &str) -> String {
-    base_url.split("://").nth(1).unwrap_or(base_url).split('/').next().unwrap_or("").to_string()
-}
-
 /// Is this address on the author's own machine?
 pub fn is_local(base_url: &str) -> bool {
-    let host = host_of(base_url);
-    let name = host.rsplit_once(':').map_or(host.as_str(), |(name, port)| if port.chars().all(|c| c.is_ascii_digit()) { name } else { host.as_str() });
-    matches!(name, "localhost" | "127.0.0.1" | "[::1]" | "0.0.0.0")
+    reach(base_url) == Reach::ThisComputer
 }
 
 impl OpenAiBackend {
@@ -89,7 +83,7 @@ impl OpenAiBackend {
         if let Some(late) = crate::out_of_time(&error) {
             return late;
         }
-        let (host, why) = (host_of(&self.base_url), error.without_url().to_string());
+        let (host, why) = (host(&self.base_url), error.without_url().to_string());
         if is_local(&self.base_url) {
             said!("ai.local-not-reached", "{host} could not be reached: {why}. Is the local model server running?", host = host, why = why).into()
         } else {
@@ -290,7 +284,7 @@ impl Backend for OpenAiBackend {
     }
 
     fn provider(&self) -> String {
-        let host = host_of(&self.base_url);
+        let host = host(&self.base_url);
         if self.base_url == OPENAI_BASE_URL {
             "OpenAI".into()
         } else if is_local(&self.base_url) {

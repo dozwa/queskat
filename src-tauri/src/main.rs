@@ -6,6 +6,7 @@
 //! are only ever touched here.
 
 use queskat_app::diagnostics::{name_only, Diagnostics, Seen};
+use queskat_app::keys::{self, KeyStore};
 use queskat_app::preferences::{in_export_folder, last_document, remember_document, Preferences, SettingsFile};
 use queskat_app::update_check;
 use queskat_app::usage::{self, Counted, Sender};
@@ -458,7 +459,8 @@ fn bring_legacy_settings(app: &tauri::AppHandle) -> Result<(), Said> {
     copy_tree(&old, &incoming).map_err(|e| said!("settings.not-copied", "The settings of {folder} could not be copied: {why}", folder = old.display().to_string(), why = e))?;
     std::fs::rename(&incoming, &new)
         .map_err(|e| said!("settings.not-put-in-place", "The settings could not be put in place at {folder}: {why}", folder = new.display().to_string(), why = e))?;
-    for backend in ["anthropic", "openai-compatible"] {
+    // by the provider alone, as that app kept them: `keys::take_over` then gives them their address
+    for backend in keys::KINDS {
         let kept = keyring::Entry::new(&legacy, backend).ok().and_then(|entry| entry.get_password().ok()).filter(|key| !key.trim().is_empty());
         if let Some(key) = kept {
             let _ = keyring::Entry::new(key_service(), backend).and_then(|entry| entry.set_password(&key));
@@ -516,10 +518,50 @@ fn settings_here(app: &tauri::AppHandle, session: Option<&Session>) -> BackendSe
     settings
 }
 
-/// The key the system's key store holds for a backend. An environment variable serves where there is no key store.
-fn api_key(backend: &str) -> Option<String> {
-    let from_environment = || if backend == "anthropic" { std::env::var("ANTHROPIC_API_KEY").ok() } else { None };
-    keyring::Entry::new(key_service(), backend).ok().and_then(|entry| entry.get_password().ok()).or_else(from_environment).filter(|key| !key.trim().is_empty())
+/// The system's key store, with the app's own entries in it.
+struct SystemKeys;
+
+impl KeyStore for SystemKeys {
+    fn get(&self, name: &str) -> Result<Option<String>, String> {
+        match keyring::Entry::new(key_service(), name).and_then(|entry| entry.get_password()) {
+            Ok(key) => Ok(Some(key)),
+            Err(keyring::Error::NoEntry) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+    fn set(&self, name: &str, value: &str) -> Result<(), String> {
+        keyring::Entry::new(key_service(), name).and_then(|entry| entry.set_password(value)).map_err(|e| e.to_string())
+    }
+    fn remove(&self, name: &str) -> Result<(), String> {
+        match keyring::Entry::new(key_service(), name).and_then(|entry| entry.delete_credential()) {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+}
+
+/// The key store, with a key of an earlier version taken over for the address it belongs to. Done
+/// before a key is first read or the settings are first changed, and once in a run of the editor.
+fn key_store(app: &tauri::AppHandle) -> SystemKeys {
+    static TAKEN_OVER: std::sync::Once = std::sync::Once::new();
+    TAKEN_OVER.call_once(|| {
+        let general = read_file(app).backend.unwrap_or_default();
+        if let Err(why) = keys::take_over(&SystemKeys, state_file(app).as_deref(), &general) {
+            eprintln!("the keys were not taken over: {why}");
+        }
+    });
+    SystemKeys
+}
+
+/// The key for the provider in these settings, at the address in them and for no other.
+fn api_key(app: &tauri::AppHandle, settings: &BackendSettings) -> Option<String> {
+    keys::key_for(&key_store(app), &settings.backend, &settings.base_url, std::env::var("ANTHROPIC_API_KEY").ok())
+}
+
+/// Whether a key is stored for a provider at an address, as the settings have them while they are edited.
+#[tauri::command]
+async fn has_key(app: tauri::AppHandle, settings: BackendSettings) -> Result<bool, Said> {
+    apart(move || Ok(api_key(&app, &settings).is_some())).await
 }
 
 #[derive(Serialize)]
@@ -590,8 +632,9 @@ fn settings_view(app: &tauri::AppHandle) -> SettingsView {
     let session = editor.session().ok();
     let settings = settings_here(app, session.as_deref());
     let general = read_settings(app);
-    let key = api_key(&settings.backend);
-    let is_ready = make_backend(&settings, key.as_deref()).is_ok();
+    let key = api_key(app, &settings);
+    // an address that is refused is not "not set up": asking then says what to change
+    let is_ready = make_backend(&settings, key.as_deref()).map_or_else(|why| why.name == "ai.address-refused", |_| true);
     let (asking, notices) = (*editor.asking.lock().unwrap(), editor.notices.lock().unwrap().clone());
     let model_status = model_status(&tested_models(), &settings.backend, &settings.model);
     let is_first_run = file.backend.is_none() && std::env::var("QUESKAT_BACKEND").is_err();
@@ -631,28 +674,28 @@ fn settings_view(app: &tauri::AppHandle) -> SettingsView {
 #[tauri::command]
 async fn set_settings(app: tauri::AppHandle, settings: BackendSettings, api_key: Option<String>) -> Result<(), Said> {
     apart(move || {
-        SettingsFile::save_backend(&settings_file(&app)?, &settings)?;
-        if let Some(key) = api_key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty()) {
-            store_key(&settings.backend, &key)?;
+        // the key first: where it cannot be kept, the settings stay as they were. The store is made
+        // ready in any case, since a key of an earlier version belongs to the address set until now.
+        let store = key_store(&app);
+        if let Some(key) = api_key.filter(|k| !k.trim().is_empty()) {
+            store_key(&store, &settings, &key)?;
         }
-        Ok(())
+        SettingsFile::save_backend(&settings_file(&app)?, &settings)
     })
     .await
 }
 
-fn store_key(backend: &str, key: &str) -> Result<(), Said> {
-    keyring::Entry::new(key_service(), backend)
-        .and_then(|entry| entry.set_password(key))
-        .map_err(|e| said!("keys.not-stored", "The key could not be put into the system's key store: {why}", why = e.to_string()))
+fn store_key(store: &SystemKeys, settings: &BackendSettings, key: &str) -> Result<(), Said> {
+    keys::keep(store, &settings.backend, &settings.base_url, key).map_err(|e| said!("keys.not-stored", "The key could not be put into the system's key store: {why}", why = e))
 }
 
 /// Puts a key for one provider into the system's key store: for a document whose own AI is not the general one.
 #[tauri::command]
-async fn set_api_key(backend: String, api_key: String) -> Result<(), Said> {
-    if !["anthropic", "openai-compatible"].contains(&backend.as_str()) || api_key.trim().is_empty() {
+async fn set_api_key(app: tauri::AppHandle, settings: BackendSettings, api_key: String) -> Result<(), Said> {
+    if !keys::KINDS.contains(&settings.backend.as_str()) || api_key.trim().is_empty() {
         return Err(said!("keys.needs-provider", "A key needs a provider that takes one."));
     }
-    apart(move || store_key(&backend, api_key.trim())).await
+    apart(move || store_key(&key_store(&app), &settings, &api_key)).await
 }
 
 /// Saves the preferences and returns them as saved, within their limits. An open document's live review keeps the new pace at once.
@@ -874,8 +917,10 @@ struct ModelChoice {
 /// Asks the provider in these settings (not yet saved) for its models: the connection test.
 /// A key that is given is used; otherwise the stored one.
 #[tauri::command]
-async fn test_connection(settings: BackendSettings, api_key: Option<String>) -> Result<Vec<ModelChoice>, Said> {
-    let key = api_key.filter(|k| !k.trim().is_empty()).or_else(|| self::api_key(&settings.backend));
+async fn test_connection(app: tauri::AppHandle, settings: BackendSettings, api_key: Option<String>) -> Result<Vec<ModelChoice>, Said> {
+    let typed = api_key.filter(|k| !k.trim().is_empty());
+    let (here, at) = (app.clone(), settings.clone());
+    let key = apart(move || Ok(typed.or_else(|| self::api_key(&here, &at)))).await?;
     let tested = tested_models();
     let models = list_models(&settings, key.as_deref()).await?;
     Ok(models.into_iter().map(|(id, name)| ModelChoice { status: model_status(&tested, &settings.backend, &id), id, name }).collect())
@@ -1254,7 +1299,7 @@ fn stop_answer(editor: State<Editor>) -> Result<(), Said> {
 async fn ask(app: tauri::AppHandle, editor: State<'_, Editor>, input: AskInput, on_event: Channel<AskEvent>) -> Result<AskResult, Said> {
     let session = editor.session()?;
     let settings = settings_here(&app, Some(&session));
-    let backend = make_backend(&settings, api_key(&settings.backend).as_deref())?;
+    let backend = make_backend(&settings, api_key(&app, &settings).as_deref())?;
     let command = input.persona.as_ref().map(|_| "ask".to_string()).or(input.command);
     let about = format!(
         "{} {}, {}, question of {} characters, document of {} characters",
@@ -1324,7 +1369,7 @@ fn set_live(editor: State<Editor>, is_on: bool, personas: Vec<String>, document_
 async fn live_review(app: tauri::AppHandle, editor: State<'_, Editor>, document_text: String) -> Result<LiveOutcome, Said> {
     let session = editor.session()?;
     let settings = settings_here(&app, Some(&session));
-    let backend = make_backend(&settings, api_key(&settings.backend).as_deref())?;
+    let backend = make_backend(&settings, api_key(&app, &settings).as_deref())?;
     let outcome = noting_failure("live-review", &document_text, session.live_review(backend.as_ref(), &settings.model, &document_text).await)?;
     // only a review that reached the model counts as a request
     if !matches!(outcome, LiveOutcome::Off | LiveOutcome::Unchanged | LiveOutcome::Wait { .. } | LiveOutcome::Paused) {
@@ -1401,7 +1446,7 @@ fn set_scope_plan(editor: State<Editor>, plan: queskat_core::scope::ScopePlan, i
 async fn check_points(app: tauri::AppHandle, editor: State<'_, Editor>, document_text: String) -> Result<CheckSummary, Said> {
     let session = editor.session()?;
     let settings = settings_here(&app, Some(&session));
-    let backend = make_backend(&settings, api_key(&settings.backend).as_deref())?;
+    let backend = make_backend(&settings, api_key(&app, &settings).as_deref())?;
     editor.counted.lock().unwrap().request(&settings.backend, &settings.model);
     noting_failure("check-points", &document_text, session.check_points(backend.as_ref(), &settings.model, &document_text).await)
 }
@@ -1765,6 +1810,7 @@ fn main() {
             set_settings,
             set_preferences,
             set_api_key,
+            has_key,
             show_settings_folder,
             test_connection,
             open_document,
