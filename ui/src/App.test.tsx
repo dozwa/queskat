@@ -381,6 +381,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
     gitCommit: async (paths, message) => {
       calls.git.push(`commit ${paths.join(' ')} | ${message}`)
       if (repository.state !== null) repository.state = { ...repository.state, changed: repository.state.changed.filter(file => !paths.includes(file.path)), ahead: repository.state.ahead + 1, aiTurns: 0 }
+      return { outcome: 'done', commits: 1 }
     },
     gitUntrackBuild: async paths => {
       calls.git.push(`untrack ${paths.join(' ')}`)
@@ -4243,6 +4244,28 @@ test('the sync dialog commits the files the author ticked, says in the message t
   // Overleaf is named as a case, not as a given
   expect(dialog.getByText(/If this repository is connected to Overleaf/)).toBeTruthy()
   expect(calls.git[1]).toBe('push')
+})
+
+test('a commit that takes long can be stopped, and what was written for it stays', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ git: { changed: [{ path: 'thesis.md', what: 'changed', kind: 'document', isTicked: true }] } })
+  let end: (done: Synced) => void = () => {}
+  api.gitCommit = () => new Promise(resolve => (end = resolve))
+  api.gitStop = async () => (calls.git.push('stop'), end({ outcome: 'stopped' }))
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  const message = (await dialog.findByRole('textbox')) as HTMLTextAreaElement
+  await user.clear(message)
+  await user.type(message, 'A long thought')
+  await user.click(dialog.getByRole('button', { name: 'Commit 1 file' }))
+  await dialog.findByText('Committing…')
+  await user.click(dialog.getByRole('button', { name: 'Stop' }))
+  expect(await dialog.findByText('Stopped. No commit was made.')).toBeTruthy()
+  expect(dialog.queryByRole('alert')).toBeNull()
+  expect(message.value).toBe('A long thought')
+  expect(calls.git).toEqual(['stop'])
 })
 
 test('a pull loads what it brought, and where both sides have commits the dialog says that nothing was changed', async () => {

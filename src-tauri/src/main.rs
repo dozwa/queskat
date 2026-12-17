@@ -1034,7 +1034,7 @@ fn git_set_sidecar(editor: State<Editor>, choice: queskat_app::git::Sidecar) -> 
 
 /// Commits the files the author chose, and no others.
 #[tauri::command]
-fn git_commit(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<(), Said> {
+fn git_commit(editor: State<Editor>, paths: Vec<String>, message: String) -> Result<queskat_app::git::Synced, Said> {
     queskat_app::git::commit(&editor.session()?.git_root()?, &paths, &message)
 }
 
@@ -1088,7 +1088,7 @@ fn git_finish_merge(editor: State<Editor>) -> Result<(), Said> {
     queskat_app::git::finish_merge(&editor.session()?.git_root()?)
 }
 
-/// Stops the pull or push that is talking to the server.
+/// Stops the pull, push or commit that is under way.
 #[tauri::command]
 fn git_stop() {
     queskat_app::git::stop()

@@ -20,7 +20,7 @@ export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | '
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
 export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
-export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
+export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number } | { outcome: 'stopped' }
 /** How one place of a conflict, or one file, is solved. */
 export type Take = 'mine' | 'theirs' | 'both'
 /** A file a merge could not put together. `hunks` are the places of a text; empty where the file is taken whole. */
@@ -623,7 +623,7 @@ export const api = {
   gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
   gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
   /** Commits these files, named from the repository's folder, and no others. */
-  gitCommit: (paths: string[], message: string) => invoke<void>('git_commit', { paths, message }),
+  gitCommit: (paths: string[], message: string) => invoke<Synced>('git_commit', { paths, message }),
   /** Takes build files out of the versioning in a commit of its own; they stay on disk. */
   gitUntrackBuild: (paths: string[], message: string) => invoke<void>('git_untrack_build', { paths, message }),
   /** Fetches, and takes what the server has where the branch only moves forward. */

@@ -4,6 +4,7 @@
 
 pub mod begin;
 pub mod build;
+mod child;
 pub mod diagnostics;
 pub mod disk;
 pub mod export;

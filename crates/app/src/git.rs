@@ -7,13 +7,16 @@
 //! changed the same lines, and can stop the merge at any point), and pushes. It never forces a push, rewrites a commit, resets, stashes, cleans, adds
 //! everything, changes the branch, passes over a hook, or writes an identity or a token.
 
+use crate::child::{self, End};
 use crate::export::find_program;
 use queskat_core::said;
 use queskat_core::said::Said;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::Mutex;
+use std::process::Command;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// The endings of files LaTeX makes while it builds: not the author's work, and never offered for a commit.
 const BUILD_ENDINGS: &[&str] =
@@ -131,7 +134,7 @@ pub struct Conflict {
     pub hunks: Vec<Hunk>,
 }
 
-/// What a pull or a push came to.
+/// What a pull, a push, a merge or a commit came to.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", tag = "outcome")]
 pub enum Synced {
@@ -147,6 +150,8 @@ pub enum Synced {
     NoSignIn { said: String },
     /// The merge is begun and waits for the author: this many files hold conflicts.
     Conflicts { files: usize },
+    /// The author stopped it.
+    Stopped,
 }
 
 /// What a command of git gave back.
@@ -156,8 +161,39 @@ struct Ran {
     err: String,
 }
 
-/// The command that talks to a server now, so that it can be stopped.
-static RUNNING: Mutex<Option<u32>> = Mutex::new(None);
+/// The step that can be stopped now (a pull, a push, a commit), if one is under way.
+static UNDER_WAY: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+/// How long a look at the repository may take: nothing in the window can stop it.
+const LONGEST_LOOK: Duration = Duration::from_secs(120);
+
+/// A step the author can stop, from its begin to its end.
+struct Step(Arc<AtomicBool>);
+
+impl Step {
+    fn begin() -> Step {
+        let stop = Arc::new(AtomicBool::new(false));
+        *UNDER_WAY.lock().unwrap() = Some(stop.clone());
+        Step(stop)
+    }
+}
+
+impl Drop for Step {
+    fn drop(&mut self) {
+        let mut now = UNDER_WAY.lock().unwrap();
+        // another step may have begun meanwhile: that one stays
+        if now.as_ref().is_some_and(|step| Arc::ptr_eq(step, &self.0)) {
+            *now = None;
+        }
+    }
+}
+
+/// Stops the pull, push or commit that is under way.
+pub fn stop() {
+    if let Some(step) = UNDER_WAY.lock().unwrap().as_ref() {
+        step.store(true, Ordering::SeqCst);
+    }
+}
 
 /// Addresses with a name or a token in them, with that part taken out: what git says is shown to the author and may be copied on.
 pub fn without_secrets(text: &str) -> String {
@@ -185,51 +221,44 @@ fn git() -> Result<PathBuf, Said> {
     })
 }
 
-/// Runs git in a folder. It never asks at a terminal, and answers in English whatever the computer's language is.
-fn run_in(folder: &Path, args: &[&str], is_stoppable: bool) -> Result<Ran, Said> {
+/// The command for git in a folder. It never asks at a terminal, and answers in English whatever the computer's language is.
+fn command_in(folder: &Path, args: &[&str]) -> Result<Command, Said> {
     let mut command = Command::new(git()?);
     // a repository's own settings may name programs to run for a status; the editor only looks
     command.args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=false"]).args(args).current_dir(folder);
     command.env("GIT_TERMINAL_PROMPT", "0").env("LC_ALL", "C").env("LANGUAGE", "C").env("GIT_OPTIONAL_LOCKS", "0");
-    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // no console window
-    }
-    let child = command.spawn().map_err(|e| said!("git.not-started", "git could not be started: {why}", why = e))?;
-    if is_stoppable {
-        *RUNNING.lock().unwrap() = Some(child.id());
-    }
-    let output = child.wait_with_output();
-    if is_stoppable {
-        *RUNNING.lock().unwrap() = None;
-    }
-    let output = output.map_err(|e| said!("git.not-finished", "git did not finish: {why}", why = e))?;
-    Ok(Ran { ok: output.status.success(), out: String::from_utf8_lossy(&output.stdout).into_owned(), err: without_secrets(String::from_utf8_lossy(&output.stderr).trim()) })
+    Ok(command)
 }
 
+/// Runs it; None when the author stopped it.
+fn finish(command: Command, stop: &AtomicBool, longest: Option<Duration>) -> Result<Option<Ran>, Said> {
+    match child::run(command, stop, longest) {
+        Ok(End::Done { ok, out, err }) => Ok(Some(Ran { ok, out: String::from_utf8_lossy(&out).into_owned(), err: without_secrets(String::from_utf8_lossy(&err).trim()) })),
+        Ok(End::Stopped) => Ok(None),
+        Ok(End::TooLong) => Err(said!("git.too-long", "git did not answer within {minutes} minutes and was stopped.", minutes = (LONGEST_LOOK.as_secs() / 60).to_string())),
+        Err(e) => Err(said!("git.not-started", "git could not be started: {why}", why = e)),
+    }
+}
+
+/// A look at the repository, which changes nothing: ended when it takes too long.
+fn look(folder: impl AsRef<Path>, args: &[&str]) -> Result<Ran, Said> {
+    Ok(finish(command_in(folder.as_ref(), args)?, &AtomicBool::new(false), Some(LONGEST_LOOK))?.expect("nobody stops a look"))
+}
+
+/// A step that writes and is not stopped halfway.
 fn run(root: &str, args: &[&str]) -> Result<Ran, Said> {
-    run_in(Path::new(root), args, false)
+    Ok(finish(command_in(Path::new(root), args)?, &AtomicBool::new(false), None)?.expect("nobody stops this step"))
 }
 
-/// Stops the pull or push that is talking to the server.
-pub fn stop() {
-    if let Some(id) = *RUNNING.lock().unwrap() {
-        let mut command = if cfg!(windows) { Command::new("taskkill") } else { Command::new("kill") };
-        if cfg!(windows) {
-            command.args(["/PID", &id.to_string(), "/T", "/F"]);
-        } else {
-            command.arg(id.to_string());
-        }
-        let _ = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
-    }
+/// A step the author can stop; None when they did.
+fn run_until(root: &str, args: &[&str], stop: &AtomicBool) -> Result<Option<Ran>, Said> {
+    finish(command_in(Path::new(root), args)?, stop, None)
 }
 
 /// The folder of the repository a file lies in; None when it lies in none, or git is not there.
 pub fn root_of(document: &str) -> Option<String> {
     let folder = Path::new(document).parent()?;
-    let ran = run_in(folder, &["rev-parse", "--show-toplevel"], false).ok()?;
+    let ran = look(folder, &["rev-parse", "--show-toplevel"]).ok()?;
     ran.ok.then(|| ran.out.trim().to_string()).filter(|root| !root.is_empty())
 }
 
@@ -331,7 +360,7 @@ fn is_named(text: &str, document_folder: &str, path: &str) -> bool {
 
 /// Whether git's own folder holds this file: its mark that something is under way.
 fn is_there(root: &str, name: &str) -> bool {
-    run(root, &["rev-parse", "--absolute-git-dir"]).is_ok_and(|ran| ran.ok && Path::new(ran.out.trim()).join(name).exists())
+    look(root, &["rev-parse", "--absolute-git-dir"]).is_ok_and(|ran| ran.ok && Path::new(ran.out.trim()).join(name).exists())
 }
 
 pub fn is_merging(root: &str) -> bool {
@@ -352,7 +381,7 @@ fn refusal(root: &str, status: &Status, has_remote: bool) -> Option<Said> {
     if is_there("rebase-merge") || is_there("rebase-apply") || is_there("CHERRY_PICK_HEAD") || is_there("REVERT_HEAD") || is_there("BISECT_LOG") {
         return Some(said!("git.something-unfinished", "Something was started in this repository outside the editor and is not finished (a rebase, a cherry-pick, a revert or a bisect). Finish it there first; the editor does not touch a repository in that state."));
     }
-    if run(root, &["rev-parse", "--show-superproject-working-tree"]).is_ok_and(|ran| !ran.out.trim().is_empty()) {
+    if look(root, &["rev-parse", "--show-superproject-working-tree"]).is_ok_and(|ran| !ran.out.trim().is_empty()) {
         return Some(said!(
             "git.submodule",
             "This folder is a submodule of another repository. The editor does not commit or sync in submodules: what is recorded there concerns the repository around it too."
@@ -371,16 +400,16 @@ fn refusal(root: &str, status: &Status, has_remote: bool) -> Option<Said> {
 /// The repository of a document; None when it lies in none. `text` is the document as the window has it.
 pub fn state(document: &str, text: &str) -> Result<Option<GitState>, Said> {
     let Some(root) = root_of(document) else { return Ok(None) };
-    let listed = run(&root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"])?;
+    let listed = look(&root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"])?;
     if !listed.ok {
         return Err(said!("git.no-status", "git could not say how the repository stands: {why}", why = listed.err.to_string()));
     }
     let status = parse_status(&listed.out);
-    let has_remote = run(&root, &["remote"])?.out.lines().any(|line| !line.trim().is_empty());
-    let sidecar = run(&root, &["config", "--local", "--get", SIDECAR_SETTING]).ok().and_then(|ran| Sidecar::of(&ran.out));
+    let has_remote = look(&root, &["remote"])?.out.lines().any(|line| !line.trim().is_empty());
+    let sidecar = look(&root, &["config", "--local", "--get", SIDECAR_SETTING]).ok().and_then(|ran| Sidecar::of(&ran.out));
     let document_path = inside(&root, document).unwrap_or_default();
     let document_folder = document_path.rsplit_once('/').map_or("", |(folder, _)| folder);
-    let tracked = run(&root, &["ls-files", "-z"])?;
+    let tracked = look(&root, &["ls-files", "-z"])?;
     let all: Vec<&str> = tracked.out.split('\0').filter(|path| !path.is_empty()).collect();
     // a PDF beside a LaTeX file of the same name is that file's build
     let is_built_pdf = |path: &str| path.to_lowercase().ends_with(".pdf") && all.contains(&format!("{}.tex", &path[..path.len() - 4]).as_str());
@@ -440,15 +469,10 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, Said> {
 
 /// A command whose dates are wanted in UTC.
 fn run_utc(root: &str, args: &[&str]) -> Option<String> {
-    let mut command = Command::new(git().ok()?);
-    command.args(args).current_dir(root).env("TZ", "UTC").env("LC_ALL", "C").env("GIT_OPTIONAL_LOCKS", "0").stdin(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000);
-    }
-    let output = command.output().ok()?;
-    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).trim().to_string())
+    let mut command = command_in(Path::new(root), args).ok()?;
+    command.env("TZ", "UTC");
+    let ran = finish(command, &AtomicBool::new(false), Some(LONGEST_LOOK)).ok()??;
+    ran.ok.then(|| ran.out.trim().to_string())
 }
 
 /// Adds lines to an ignore file, each once, and leaves what stands there as it stands.
@@ -485,7 +509,7 @@ fn add_lines(file: &Path, lines: &[&str]) -> Result<(), Said> {
 pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), Said> {
     match choice {
         Sidecar::Exclude => {
-            let path = run(root, &["rev-parse", "--git-path", "info/exclude"])?;
+            let path = look(root, &["rev-parse", "--git-path", "info/exclude"])?;
             if !path.ok {
                 return Err(said!("git.no-exclude-file", "git did not say where its list of left-out files is: {why}", why = path.err.to_string()));
             }
@@ -505,7 +529,7 @@ fn refused_now(root: &str) -> Result<(), Said> {
     if is_merging(root) {
         return Err(merge_first());
     }
-    let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
+    let listed = look(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     match refusal(root, &parse_status(&listed.out), true) {
         Some(why) => Err(why),
         None => Ok(()),
@@ -513,7 +537,16 @@ fn refused_now(root: &str) -> Result<(), Said> {
 }
 
 /// Commits these files and no others: what was staged outside the editor stays staged, and is not in this commit.
-pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
+pub fn commit(root: &str, paths: &[String], message: &str) -> Result<Synced, Said> {
+    commit_until(root, paths, message, &Step::begin().0)
+}
+
+/// The commit the branch is on; None where there is none yet.
+fn head(root: &str) -> Option<String> {
+    look(root, &["rev-parse", "--verify", "--quiet", "HEAD"]).ok().filter(|ran| ran.ok).map(|ran| ran.out)
+}
+
+fn commit_until(root: &str, paths: &[String], message: &str, stop: &AtomicBool) -> Result<Synced, Said> {
     if paths.is_empty() {
         return Err(said!("git.nothing-chosen", "No file is chosen, so there is nothing to commit."));
     }
@@ -521,7 +554,7 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
         return Err(said!("git.needs-message", "A commit needs a message that says what was changed."));
     }
     refused_now(root)?;
-    let listed = run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=all"])?;
+    let listed = look(root, &["status", "--porcelain=v2", "-z", "--untracked-files=all"])?;
     let status = parse_status(&listed.out);
     if let Some(conflict) = paths.iter().find(|path| status.files.iter().any(|(known, what, _)| known == *path && *what == "conflict")) {
         return Err(said!("git.conflict-in-file", "{file} holds a conflict that is not solved, so it cannot be committed.", file = conflict.to_string()));
@@ -539,9 +572,13 @@ pub fn commit(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
     }
     let mut args = vec!["commit", "-m", message, "--"];
     args.extend(paths.iter().map(String::as_str));
-    let made = run(root, &args)?;
+    let before = head(root);
+    let Some(made) = run_until(root, &args, stop)? else {
+        // stopped in what runs after the commit (a hook): the commit is there
+        return Ok(if head(root) == before { Synced::Stopped } else { Synced::Done { commits: 1 } });
+    };
     if made.ok {
-        return Ok(());
+        return Ok(Synced::Done { commits: 1 });
     }
     let said = if made.err.is_empty() { made.out.trim().to_string() } else { made.err };
     Err(no_identity(&said).unwrap_or_else(|| said!("git.commit-failed", "git did not make the commit: {said}", said = said.to_string())))
@@ -561,7 +598,7 @@ pub fn untrack_build(root: &str, paths: &[String], message: &str) -> Result<(), 
         return Ok(());
     }
     refused_now(root)?;
-    let status = parse_status(&run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?.out);
+    let status = parse_status(&look(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?.out);
     if status.files.iter().any(|(_, _, is_staged)| *is_staged) {
         return Err(said!(
             "git.staged-outside",
@@ -619,12 +656,12 @@ fn branch_state(root: &str) -> Result<Status, Said> {
     if is_merging(root) {
         return Err(merge_first());
     }
-    let listed = run(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
+    let listed = look(root, &["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=no"])?;
     let status = parse_status(&listed.out);
     if let Some(why) = refusal(root, &status, true) {
         return Err(why);
     }
-    if run(root, &["remote"])?.out.trim().is_empty() {
+    if look(root, &["remote"])?.out.trim().is_empty() {
         return Err(said!("git.no-remote", "This repository has no server it is connected to (no \"remote\"), so there is nothing to sync with. Commits stay on this computer."));
     }
     if status.upstream.is_none() {
@@ -640,8 +677,9 @@ fn branch_state(root: &str) -> Result<Status, Said> {
 /// Fetches, and moves the branch forward where that is all there is to do. Where both sides
 /// have commits of their own, nothing is changed and the outcome says so.
 pub fn pull(root: &str) -> Result<Synced, Said> {
+    let step = Step::begin();
     branch_state(root)?;
-    let fetched = run_in(Path::new(root), &["fetch", "--quiet"], true)?;
+    let Some(fetched) = run_until(root, &["fetch", "--quiet"], &step.0)? else { return Ok(Synced::Stopped) };
     if !fetched.ok {
         return if no_sign_in(&fetched.err) {
             Ok(Synced::NoSignIn { said: fetched.err })
@@ -650,6 +688,10 @@ pub fn pull(root: &str) -> Result<Synced, Said> {
         };
     }
     let status = branch_state(root)?;
+    // pressed while the folder was looked at: nothing was taken yet. What follows is not stopped halfway.
+    if step.0.load(Ordering::SeqCst) {
+        return Ok(Synced::Stopped);
+    }
     match (status.ahead, status.behind) {
         (_, 0) => Ok(Synced::UpToDate),
         (0, behind) => {
@@ -665,11 +707,12 @@ pub fn pull(root: &str) -> Result<Synced, Said> {
 
 /// Pushes the branch's commits to the branch it follows, plainly: what the server refuses is not forced.
 pub fn push(root: &str) -> Result<Synced, Said> {
+    let step = Step::begin();
     let status = branch_state(root)?;
     if status.ahead == 0 {
         return Ok(Synced::UpToDate);
     }
-    let pushed = run_in(Path::new(root), &["push", "--quiet"], true)?;
+    let Some(pushed) = run_until(root, &["push", "--quiet"], &step.0)? else { return Ok(Synced::Stopped) };
     if pushed.ok {
         return Ok(Synced::Done { commits: status.ahead });
     }
@@ -764,7 +807,7 @@ pub fn solved(text: &str, takes: &[Take]) -> Result<String, Said> {
 
 /// The files that hold a conflict, each with the two letters git gives its state.
 fn unmerged(root: &str) -> Result<Vec<(String, String)>, Said> {
-    let listed = run(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?;
+    let listed = look(root, &["status", "--porcelain=v2", "-z", "--untracked-files=no"])?;
     Ok(listed
         .out
         .split('\0')
@@ -846,7 +889,7 @@ pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), Said> {
             };
             // the index holds my version as its second, theirs as its third; a side that deleted the file has none
             let (stage, side) = if take == Take::Mine { ("2", "--ours") } else { ("3", "--theirs") };
-            let has_side = run(root, &["ls-files", "--unmerged", "--", path])?.out.lines().any(|line| line.split_whitespace().nth(2) == Some(stage));
+            let has_side = look(root, &["ls-files", "--unmerged", "--", path])?.out.lines().any(|line| line.split_whitespace().nth(2) == Some(stage));
             if has_side {
                 let taken = run(root, &["checkout", side, "--", path])?;
                 if !taken.ok {
@@ -989,5 +1032,59 @@ mod tests {
     fn build_files_are_known_by_their_endings() {
         assert!(is_build_file("paper.aux") && is_build_file("out/paper.synctex.gz") && is_build_file("paper.fdb_latexmk"));
         assert!(!is_build_file("paper.tex") && !is_build_file("paper.pdf") && !is_build_file("refs.bib"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_commit_that_is_stopped_in_a_hook_makes_no_commit_and_leaves_no_lock() {
+        use std::os::unix::fs::PermissionsExt;
+        if git().is_err() {
+            assert!(std::env::var_os("QUESKAT_NEED_TOOLS").is_none(), "git is not there");
+            return;
+        }
+        let folder = std::env::temp_dir().join(format!("queskat-stopped-commit-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let root = folder.to_string_lossy().into_owned();
+        for args in
+            [&["init", "--quiet", "-b", "main"][..], &["config", "user.name", "A Writer"], &["config", "user.email", "writer@example.org"], &["config", "commit.gpgsign", "false"]]
+        {
+            assert!(run(&root, args).unwrap().ok);
+        }
+        std::fs::write(folder.join("paper.tex"), "One.").unwrap();
+        let begun = folder.join("begun");
+        let hook = folder.join(".git/hooks/pre-commit");
+        std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+        std::fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\nsleep 60\n", begun.display())).unwrap();
+        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (press, seen) = (stop.clone(), begun.clone());
+        std::thread::spawn(move || {
+            while !seen.exists() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            press.store(true, Ordering::SeqCst);
+        });
+        assert_eq!(commit_until(&root, &["paper.tex".into()], "One", &stop), Ok(Synced::Stopped));
+        assert_eq!(head(&root), None);
+        let locks: Vec<_> =
+            std::fs::read_dir(folder.join(".git")).unwrap().flatten().map(|entry| entry.file_name().into_string().unwrap()).filter(|name| name.ends_with(".lock")).collect();
+        assert!(locks.is_empty(), "{locks:?}");
+        // and the next commit goes through
+        std::fs::remove_file(&hook).unwrap();
+        assert_eq!(commit_until(&root, &["paper.tex".into()], "One", &AtomicBool::new(false)), Ok(Synced::Done { commits: 1 }));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn stopping_reaches_the_step_under_way_and_no_later_one() {
+        let first = Step::begin();
+        let second = Step::begin();
+        drop(first);
+        stop();
+        assert!(second.0.load(Ordering::SeqCst));
+        drop(second);
+        stop();
+        assert!(!Step::begin().0.load(Ordering::SeqCst));
     }
 }

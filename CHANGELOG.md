@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- **A pull, a push or a commit no longer waits without end**: a connection that ssh keeps open for later held the Sync dialog although the pull was done, and "Stop" ended git but not what git had started. A commit can now be stopped too (a hook or a signature can take long), and git is asked to end before it is killed, so that it leaves no lock behind that refuses the next commit. The same holds for building a PDF with LaTeX.
 - The shortcuts rest under every dialog. Under some (the plan, a statement of AI use outside the editor, the dialogs about pictures and updates) they still worked: Cmd/Ctrl+O under the plan's dialog opened another document, and "Save plan" then wrote the old plan into it. An answer of the AI shows no pictures, so that none can be fetched from an address the AI names. And a check of the references ends when another document is opened, instead of going on with that document's references.
 - On Windows, a character typed with AltGr (² and ³ on a German keyboard) is no longer taken for a shortcut with Ctrl and Alt, which swallowed the character and made the line a heading.
 - An answer that is still coming in when you open another document is stopped in the document it was asked in, and logged there as far as it came. Until now it ran on: its text could appear under a question asked in the new document, and it could not be stopped any more.

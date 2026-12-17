@@ -220,8 +220,10 @@ impl Bridge {
             "git_commit" | "git_untrack_build" => {
                 let paths: Vec<String> = serde_json::from_value(args["paths"].clone()).map_err(|e| e.to_string())?;
                 let root = self.session()?.git_root()?;
-                if name == "git_commit" { queskat_app::git::commit(&root, &paths, &text("message")) } else { queskat_app::git::untrack_build(&root, &paths, &text("message")) }
-                    .map(|_| Value::Null)
+                if name == "git_commit" {
+                    return queskat_app::git::commit(&root, &paths, &text("message")).map(|done| json!(done));
+                }
+                queskat_app::git::untrack_build(&root, &paths, &text("message")).map(|_| Value::Null)
             }
             "git_pull" => Ok(queskat_app::git::pull(&self.session()?.git_root()?).map(|done| json!(done))?),
             "git_push" => Ok(queskat_app::git::push(&self.session()?.git_root()?).map(|done| json!(done))?),

@@ -31,6 +31,11 @@ export const git = {
   commit: (n: number) => `Commit ${n} ${n === 1 ? 'file' : 'files'}`,
   committing: 'Committing…',
   committed: 'Committed on this computer. Push sends it to the server.',
+  stopped: {
+    commit: 'Stopped. No commit was made.',
+    pull: 'Stopped. Nothing in your folder was changed.',
+    push: 'Stopped. What had already reached the server stays there; pushing again sends the rest.',
+  } as Record<string, string>,
   pull: 'Pull',
   pullTitle: 'Fetch what the server has and take it, where that only moves your branch forward',
   pulling: 'Asking the server…',

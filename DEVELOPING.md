@@ -319,7 +319,9 @@ identifier, so the dev app and the alpha do not share keys.
   computer; its head says what it never does (force, rewrite, reset, stash, add everything). A pull
   and a merge write the document's file too, and the window then loads it as any change from
   outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
-  tests (`tests/git.rs`) make their own repositories and need git.
+  tests (`tests/git.rs`) make their own repositories and need git. `child.rs` is the one way
+  git and LaTeX are run: in a group of their own, so that a stop reaches what they started, and never waited for
+  without end.
   `usage.rs` is everything the editor tells its maker, and only with consent: the three messages
   (a sign of use, a session's figures, the functions used), what is counted for them while the
   editor is open, and the fixed list `FEATURES` of functions that can be counted at all

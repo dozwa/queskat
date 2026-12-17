@@ -29,6 +29,11 @@ export const git: typeof pattern = {
   commit: n => `${n} ${n === 1 ? 'Datei' : 'Dateien'} committen`,
   committing: 'Commit wird angelegt…',
   committed: 'Auf diesem Rechner committet. Mit Push geht es an den Server.',
+  stopped: {
+    commit: 'Angehalten. Es wurde kein Commit angelegt.',
+    pull: 'Angehalten. In Ihrem Ordner wurde nichts verändert.',
+    push: 'Angehalten. Was den Server schon erreicht hat, bleibt dort; ein neuer Push sendet den Rest.',
+  },
   pull: 'Pull',
   pullTitle: 'Holen, was der Server hat, und es übernehmen, wo Ihr Zweig dadurch nur vorrückt',
   pulling: 'Server wird gefragt…',
