@@ -225,20 +225,40 @@ pub fn scrubbed(message: &str, private: &[String]) -> String {
         text = text.replace(word.as_str(), "<private>");
     }
     let text = without_quoted(&text);
+    let tokens: Vec<&str> = text.split(' ').filter(|token| !token.is_empty()).collect();
     let mut out = String::new();
-    for token in text.split(' ').filter(|token| !token.is_empty()) {
+    let mut at = 0;
+    while at < tokens.len() {
         if !out.is_empty() {
             out.push(' ');
         }
-        out.push_str(match kind_of(token) {
-            Some(instead) => instead,
-            None => token,
-        });
+        let kind = kind_of(tokens[at]);
+        // a path with spaces in it is several words here, and those between its pieces are names of folders and
+        // files too: from where a whole path begins, everything goes up to the file's name that ends it, if one
+        // follows closely, and else up to the last piece of a path that does
+        if kind == Some("<path>") && begins_whole_path(tokens[at]) && !names_file(tokens[at]) {
+            let behind = at + 1..tokens.len().min(at + 1 + PATH_WORDS);
+            let ending = behind.clone().find(|next| names_file(tokens[*next]));
+            let last = ending.or_else(|| behind.rev().find(|next| kind_of(tokens[*next]) == Some("<path>")));
+            at = last.unwrap_or(at);
+        }
+        out.push_str(kind.unwrap_or(tokens[at]));
+        at += 1;
     }
     if out.chars().count() > LONGEST {
         out = out.chars().take(LONGEST).collect::<String>() + "…";
     }
     out
+}
+
+/// How many words behind the beginning of a path are looked at for more of the same path.
+const PATH_WORDS: usize = 8;
+
+/// Does this word begin a path from the top: `/…`, `~…`, `C:\…` or `\\server\…`?
+fn begins_whole_path(token: &str) -> bool {
+    let core = token.trim_start_matches(['(', '[', '{', '<', '=', ':']);
+    let letters = core.as_bytes();
+    core.starts_with(['/', '~', '\\']) || (letters.len() > 2 && letters[0].is_ascii_alphabetic() && letters[1] == b':' && matches!(letters[2], b'/' | b'\\'))
 }
 
 /// Whatever stands between quotation marks is somebody's words (a value, a name, a passage): it goes.
@@ -248,30 +268,57 @@ fn without_quoted(text: &str) -> String {
         '`' => Some('`'),
         '“' | '„' => Some('”'),
         '«' => Some('»'),
+        '»' => Some('«'),
         _ => None,
     };
+    let chars: Vec<char> = text.chars().collect();
     let mut out = String::new();
-    let mut chars = text.chars();
-    while let Some(c) = chars.next() {
-        match closing(c) {
-            Some(close) => {
-                // „…“ closes with either mark
-                for inner in chars.by_ref() {
-                    if inner == close || (c == '„' && inner == '“') {
-                        break;
-                    }
-                }
-                out.push_str("<quoted>");
+    let mut at = 0;
+    while at < chars.len() {
+        let c = chars[at];
+        at += 1;
+        if let Some(close) = closing(c) {
+            // „…“ closes with either mark
+            while at < chars.len() && !(chars[at] == close || (c == '„' && chars[at] == '“')) {
+                at += 1;
             }
-            None => out.push(c),
+            at += 1;
+            out.push_str("<quoted>");
+        } else if c == '\'' && (at < 2 || chars[at - 2].is_whitespace() || matches!(chars[at - 2], '(' | ':' | '=')) {
+            // the plain mark is an apostrophe too ("the document's"): it opens only at a word's beginning, and only when
+            // one that ends a word closes it
+            let ends_word = |next: usize| chars.get(next + 1).is_none_or(|after| after.is_whitespace() || matches!(after, '.' | ',' | ';' | ':' | ')' | '!' | '?'));
+            match (at..chars.len()).find(|next| chars[*next] == '\'' && ends_word(*next)) {
+                Some(close) => {
+                    at = close + 1;
+                    out.push_str("<quoted>");
+                }
+                None => out.push(c),
+            }
+        } else {
+            out.push(c);
         }
     }
     out
 }
 
+/// The endings by which a word is taken for a file's name.
+const FILES: [&str; 16] = [".md", ".markdown", ".bib", ".bibtex", ".json", ".jsonl", ".ris", ".nbib", ".csl", ".pdf", ".docx", ".tex", ".txt", ".yaml", ".yml", ".log"];
+
+/// A word without the signs a sentence puts around it.
+fn core_of(token: &str) -> &str {
+    token.trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | ':' | '.' | '\'' | '!' | '?' | '<' | '>' | '='))
+}
+
+/// Does this word end as a file's name does?
+fn names_file(token: &str) -> bool {
+    let lower = core_of(token).to_lowercase();
+    FILES.iter().any(|ending| lower.ends_with(ending) && lower.len() > ending.len())
+}
+
 /// What a word is replaced with, if it is one of the things that are never written.
 fn kind_of(token: &str) -> Option<&'static str> {
-    let core = token.trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | '{' | '}' | ',' | ';' | ':' | '.' | '\'' | '!' | '?' | '<' | '>' | '='));
+    let core = core_of(token);
     if core.is_empty() || core == "private" || core == "quoted" {
         return None;
     }
@@ -285,8 +332,7 @@ fn kind_of(token: &str) -> Option<&'static str> {
     if core.contains('/') || core.contains('\\') || core.starts_with('~') {
         return Some("<path>");
     }
-    const FILES: [&str; 16] = [".md", ".markdown", ".bib", ".bibtex", ".json", ".jsonl", ".ris", ".nbib", ".csl", ".pdf", ".docx", ".tex", ".txt", ".yaml", ".yml", ".log"];
-    if FILES.iter().any(|ending| lower.ends_with(ending) && lower.len() > ending.len()) {
+    if names_file(token) {
         return Some("<file>");
     }
     // an address without its scheme: a host with a port, a number address, a name of three parts

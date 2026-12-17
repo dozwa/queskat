@@ -331,7 +331,15 @@ fn the_disclosure_of_the_whole_project_is_made_of_the_logs_of_all_its_files() {
     let method = folder.open("book/chapters/method.md");
     method.state_external(&ExternalUse { tool: "DeepL".into(), purpose: "Translating the method section".into(), ..Default::default() }).unwrap();
 
-    let options = |whole_project| ExportOptions { language: "en".into(), format: "md".into(), with_prompts: true, with_answers: false, with_outside: true, whole_project };
+    let options = |whole_project| ExportOptions {
+        language: "en".into(),
+        format: "md".into(),
+        with_prompts: true,
+        form: String::new(),
+        with_answers: false,
+        with_outside: true,
+        whole_project,
+    };
     let made = method.export(&options(true)).unwrap();
     // beside the project's file, under the project's name (#74)
     assert_eq!(made.paths, ["register", "prompts", "outside"].map(|part| project_files::native(&folder.path(&format!("book/book.ai-{part}.en.md")))));

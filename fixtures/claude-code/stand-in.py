@@ -13,6 +13,10 @@ if args == ["--version"]:
     sys.exit(0)
 after = lambda flag: args[args.index(flag) + 1] if flag in args else None
 question = sys.stdin.read()
+if "SLOW" in question:
+    # an answer that takes long enough to be stopped
+    import time
+    time.sleep(30)
 system = open(after("--system-prompt-file"), encoding="utf-8").read()
 emit = lambda event: print(json.dumps(event), flush=True)
 config = json.loads(after("--mcp-config") or "{}").get("mcpServers", {}).get("queskat")

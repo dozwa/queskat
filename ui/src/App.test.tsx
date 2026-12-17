@@ -34,7 +34,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const pictures: string[] = []
   // kept by this editor itself: a late answer to an earlier test's window must not write into the editor of the test that runs now
   const own: { hints: { from: number; to: number }[] } = { hints: [] }
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), cursorLine: () => field.value.slice(0, field.selectionStart).split('\n').length, setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), cursorLine: () => field.value.slice(0, field.selectionStart).split('\n').length, setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), hold: is => void (field.readOnly = is), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -53,7 +53,7 @@ let updateHeard: (progress: UpdateProgress) => void = () => {}
 const closing = { answers: [] as ('save' | 'discard' | 'stay')[], unsaved: [] as boolean[] }
 
 /** The disclosure's files as the app names them: beside the document, after it (#74). */
-const disclosurePaths = (o: ExportOptions) => ['register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
+const disclosurePaths = (o: ExportOptions) => [o.form === 'short' ? 'statement' : 'register', ...(o.withPrompts ? ['prompts'] : []), ...(o.withOutside ? ['outside'] : [])].map(part => `/work/thesis.ai-${part}.${o.language}.${o.format}`)
 /** The disclosure's files written so far in a test, and the author's answers when asked whether to replace them. */
 const disclosureWritten = new Set<string>()
 const replacing = { answers: [] as boolean[] }
@@ -246,7 +246,9 @@ function standIn(options: { /** The points an expert's first answer is a report 
     supportAnswered: async what => void calls.support.push(what),
     tourSeen: async () => void calls.support.push('tour'),
     getSettings: async () => settings,
-    setApiKey: async (backend, apiKey) => void calls.project.push(['key', backend, apiKey]),
+    setApiKey: async (at, apiKey) => void calls.project.push(['key', at.backend, apiKey]),
+    // one key, kept for Anthropic's own address
+    hasKey: async at => at.backend === 'anthropic' && at.baseUrl === '',
     setSettings: async (next, apiKey) => {
       calls.settings.push([next, apiKey])
       settings = { ...settings, ...next, general: next, isReady: true, isFirstRun: false, modelStatus: 'untested' }
@@ -369,11 +371,18 @@ function standIn(options: { /** The points an expert's first answer is a report 
     },
     keepUnsaved: async text => void calls.unsaved.push(`keep ${text}`),
     dropUnsaved: async () => void calls.unsaved.push('drop'),
+    keptUnsaved: async () => false,
+    saveKeptUnsaved: async (path, target) => void calls.unsaved.push(`save ${path} as ${target}`),
+    pickKept: async path => path.replace('.md', '-unsaved.md'),
     keepDocument: async () => {
       calls.kept += 1
       disk.theirs = null
     },
     gitState: async () => repository.state,
+    gitTrust: async (programs, isTrusted) => {
+      calls.git.push(`trust ${programs.map(program => program.setting).join(' ')} ${isTrusted}`)
+      if (repository.state !== null) repository.state = isTrusted ? { ...repository.state, programs: undefined, isLeftOff: false } : { ...repository.state, isLeftOff: true }
+    },
     gitSetSidecar: async choice => {
       calls.git.push(`sidecar ${choice}`)
       if (repository.state !== null) repository.state = { ...repository.state, sidecar: choice }
@@ -381,6 +390,7 @@ function standIn(options: { /** The points an expert's first answer is a report 
     gitCommit: async (paths, message) => {
       calls.git.push(`commit ${paths.join(' ')} | ${message}`)
       if (repository.state !== null) repository.state = { ...repository.state, changed: repository.state.changed.filter(file => !paths.includes(file.path)), ahead: repository.state.ahead + 1, aiTurns: 0 }
+      return { outcome: 'done', commits: 1 }
     },
     gitUntrackBuild: async paths => {
       calls.git.push(`untrack ${paths.join(' ')}`)
@@ -703,6 +713,16 @@ test('the author asks, reads the answer, classifies it, and the log shows the ch
   await user.click(screen.getByRole('button', { name: 'Copy the text' }))
   await screen.findByText('Copied.')
   expect(copied).toEqual(['# AI register (disclosure of AI use)'])
+
+  // the same log gives a short statement for a journal, a file of its own (#96)
+  await user.selectOptions(screen.getByLabelText('Form'), 'Statement of a few sentences, as journals ask for it')
+  await user.click(screen.getByRole('button', { name: 'Write the disclosure' }))
+  await screen.findByText('/work/thesis.ai-statement.en.md')
+  expect(calls.exported.at(-1)).toEqual({ language: 'en', format: 'md', withPrompts: false, withAnswers: false, withOutside: false, form: 'short' })
+  // back to the register: the option goes as it went before
+  await user.click(within(screen.getByRole('dialog', { name: 'Disclosure written' })).getByRole('button', { name: 'Close' }))
+  await user.selectOptions(screen.getByLabelText('Form'), 'Register with tables, as universities ask for it')
+  expect((screen.getByLabelText('Form') as HTMLSelectElement).value).toBe('long')
 })
 
 test('saving sends the text as typed, and a refused write is shown in the log', async () => {
@@ -1089,6 +1109,23 @@ test('a review that comes too soon is asked for again later, and a failed one is
   await waitFor(() => expect(calls.reviewed.length).toBe(1))
   expect((await screen.findByRole('status')).textContent).toBe('waiting: at most one review every minute')
   await waitFor(() => expect(calls.reviewed.length).toBeGreaterThan(1))
+})
+
+test('the shortcuts rest under every dialog, also one that a tab opened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: EVERY_TAB } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const press = () => fireEvent.keyDown(document.body, { key: 'o', code: 'KeyO', ctrlKey: true })
+  const opened = () => calls.picked.filter(what => what.startsWith('open in')).length
+  press()
+  await waitFor(() => expect(opened()).toBe(1))
+  await user.click(screen.getByRole('tab', { name: 'Plan' }))
+  await user.click(await screen.findByRole('button', { name: 'Make a plan' }))
+  screen.getByRole('dialog', { name: 'Your plan' })
+  press()
+  await new Promise(done => setTimeout(done, 50))
+  expect(opened()).toBe(1)
 })
 
 test('a plan is edited as text when the author wants that, and always when it says more than the fields hold', async () => {
@@ -2050,6 +2087,58 @@ test('with saving by itself on, the text is saved once the author pauses', async
   await screen.findByText('saved')
 })
 
+test('a save marks as saved only what it saved: what is typed while the file is written stays unsaved, and is saved after the next pause', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, autosaveSeconds: 0.2 } } })
+  // the first save takes its time
+  const write = api.saveDocument
+  let finish = () => {}
+  let isFirst = true
+  api.saveDocument = async text => {
+    if (isFirst) {
+      isFirst = false
+      await new Promise<void>(done => (finish = done))
+    }
+    return write(text)
+  }
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  await user.type(field, 'One.')
+  await waitFor(() => expect(isFirst).toBe(false))
+  // typed while the file is being written, and nothing after it
+  fireEvent.input(field, { target: { value: `${field.value} Two.` } })
+  finish()
+  await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nOne.']))
+  expect(screen.queryByText('saved')).toBeNull()
+  await waitFor(() => expect(calls.saved).toEqual(['# Thesis\n\nWe recruited 48 subjects.\nOne.', '# Thesis\n\nWe recruited 48 subjects.\nOne. Two.']))
+  await screen.findByText('saved')
+})
+
+test('saving by itself never writes the text of the document that is being left into the one that is being opened', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ settings: { preferences: { ...STANDARD, autosaveSeconds: 0.2 } }, book: ['thesis.md', 'methods.md'] })
+  // the other file takes longer to open than the pause of saving by itself
+  const openIt = api.openDocument
+  let isLate = false
+  api.openDocument = async path => {
+    const opened = await openIt(path)
+    if (isLate) await new Promise(done => setTimeout(done, 500))
+    return opened
+  }
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  isLate = true
+  api.confirmLeave = async () => true
+  api.pickDocument = async () => '/work/methods.md'
+  const field = screen.getByLabelText('Document') as HTMLTextAreaElement
+  fireEvent.input(field, { target: { value: 'Text of the thesis, changed.' } })
+  await user.click(screen.getByRole('button', { name: 'Open…' }))
+  await documentOpened('methods.md')
+  await new Promise(done => setTimeout(done, 300))
+  expect(calls.saved).toEqual([])
+})
+
 test('the row holds four tabs as standard, and the author adds the others in the settings', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()
@@ -2834,6 +2923,66 @@ test('Escape closes a dialog', async () => {
   await user.click(await screen.findByLabelText('Format'))
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByLabelText('Format')).toBeNull())
+})
+
+test('while a document takes long to open the window says so, takes nothing typed for the old one, and opens no second one', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  api.pickDocument = async () => '/work/methods.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByRole('textbox', { name: 'Document' }) as HTMLTextAreaElement
+  const before = field.value
+  const opened = await api.openDocument('/work/methods.md')
+  const asked: string[] = []
+  let arrives: (document: typeof opened) => void = () => {}
+  api.openDocument = path => (asked.push(path), new Promise(resolve => (arrives = resolve)))
+  await user.keyboard('{Control>}o{/Control}')
+  expect(await screen.findByText('Opening the document…')).toBeTruthy()
+  await user.type(field, 'lost words')
+  expect(field.value).toBe(before)
+  await user.keyboard('{Control>}o{/Control}')
+  await user.keyboard('{Control>}s{/Control}')
+  expect(asked).toHaveLength(1)
+  expect(calls.saved).toEqual([])
+  arrives({ ...opened, text: 'The other one.' })
+  await waitFor(() => expect(field.value).toBe('The other one.'))
+  await waitFor(() => expect(screen.queryByText('Opening the document…')).toBeNull())
+  await user.type(field, ' And on.')
+  expect(field.value).toBe('The other one. And on.')
+})
+
+test('an answer that is still coming in when another document is opened is stopped where it was asked, and nothing of it shows in the new document', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ holdAnswer: true, book: ['thesis.md', 'methods.md'] })
+  api.pickDocument = async () => '/work/methods.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText('Why subjects')
+
+  await user.click(screen.getByRole('button', { name: 'Open…' }))
+  await documentOpened('methods.md')
+  // stopped before the other document was opened, so that the stop reached the document it was asked in
+  expect(calls.picked).toEqual(['stopped'])
+  await waitFor(() => expect(screen.queryByText('Why subjects')).toBeNull())
+  expect(screen.queryByText(/The answer is incomplete/)).toBeNull()
+  // and the new document can be asked about at once
+  expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Ask' })).toBeTruthy()
+})
+
+test('an answer shows no picture, so that none is fetched from an address the AI names', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn({ answer: 'Look: ![a chart](https://example.org/chart.png?thesis=walking) and so on.' })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.type(screen.getByLabelText('Ask the AI'), 'Any feedback?')
+  await user.click(screen.getByRole('button', { name: 'Ask' }))
+  await screen.findByText(/and so on\./)
+  expect(document.querySelector('.panel img, .answer img')).toBeNull()
+  expect(document.querySelector('img[src^="http"]')).toBeNull()
 })
 
 test('an answer that is coming in can be stopped, and what was read stays', async () => {
@@ -4090,6 +4239,40 @@ test('a document in no repository has no sync, and one whose question was answer
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('a repository that names programs of its own is asked about before anything of git runs, and its own files only after a yes', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ git: { branch: null, sidecar: null, programs: [{ setting: 'filter.sent.clean', runs: './tools/clean.sh', mark: '' }] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const name = { name: 'Do you trust this repository?' }
+  let dialog = within(await screen.findByRole('dialog', name))
+  expect(dialog.getByText('./tools/clean.sh')).toBeTruthy()
+  // "Not now" answers nothing
+  await user.click(dialog.getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.git).toEqual([])
+  // the button at the top leads back to the question, not to the sync dialog
+  await user.click(screen.getByRole('button', { name: /Sync…/ }))
+  dialog = within(await screen.findByRole('dialog', name))
+  await user.click(dialog.getByRole('button', { name: 'Leave git off here' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // an author who thinks again: what was answered is not offered once more
+  await user.click(screen.getByRole('button', { name: /Sync…/ }))
+  dialog = within(await screen.findByRole('dialog', name))
+  expect(dialog.queryByRole('button', { name: 'Leave git off here' })).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'Trust this repository' }))
+  expect(await screen.findByRole('dialog', { name: 'This document lies in a git repository' })).toBeTruthy()
+  expect(calls.git).toEqual(['trust filter.sent.clean false', 'trust filter.sent.clean true'])
+})
+
+test('a repository where git was left off is not asked about again', async () => {
+  const { api } = standIn({ git: { branch: null, sidecar: null, isLeftOff: true, programs: [{ setting: 'hooks/pre-commit', runs: '/work/.git/hooks/pre-commit', mark: 'ab' }] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect((await screen.findByRole('button', { name: /Sync…/ })).getAttribute('title')).toContain('git is off here')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
 test('the sync dialog commits the files the author ticked, says in the message that the AI was used, and pushes', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn({
@@ -4131,6 +4314,28 @@ test('the sync dialog commits the files the author ticked, says in the message t
   // Overleaf is named as a case, not as a given
   expect(dialog.getByText(/If this repository is connected to Overleaf/)).toBeTruthy()
   expect(calls.git[1]).toBe('push')
+})
+
+test('a commit that takes long can be stopped, and what was written for it stays', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ git: { changed: [{ path: 'thesis.md', what: 'changed', kind: 'document', isTicked: true }] } })
+  let end: (done: Synced) => void = () => {}
+  api.gitCommit = () => new Promise(resolve => (end = resolve))
+  api.gitStop = async () => (calls.git.push('stop'), end({ outcome: 'stopped' }))
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(await screen.findByRole('button', { name: /Sync…/ }))
+  const dialog = within(await screen.findByRole('dialog', { name: 'Commit and sync' }))
+  const message = (await dialog.findByRole('textbox')) as HTMLTextAreaElement
+  await user.clear(message)
+  await user.type(message, 'A long thought')
+  await user.click(dialog.getByRole('button', { name: 'Commit 1 file' }))
+  await dialog.findByText('Committing…')
+  await user.click(dialog.getByRole('button', { name: 'Stop' }))
+  expect(await dialog.findByText('Stopped. No commit was made.')).toBeTruthy()
+  expect(dialog.queryByRole('alert')).toBeNull()
+  expect(message.value).toBe('A long thought')
+  expect(calls.git).toEqual(['stop'])
 })
 
 test('a pull loads what it brought, and where both sides have commits the dialog says that nothing was changed', async () => {
@@ -4438,4 +4643,76 @@ test('a new project that cannot be made is said in the dialog, which stays for a
   await user.clear(dialog.getByLabelText('Title'))
   await user.click(dialog.getByRole('button', { name: 'Create…' }))
   await waitFor(() => expect(calls.begun.map(([path, work]) => [path, work.kind, work.chapters])).toEqual([['/work/untitled', 'markdownProject', []]]))
+})
+
+test('a key is shown as stored only for the address it was given for', async () => {
+  const user = userEvent.setup()
+  const { api } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const key = () => screen.getByLabelText(/^API key/) as HTMLInputElement
+  const address = () => screen.getByLabelText(/^Address of the API/) as HTMLInputElement
+  await waitFor(() => expect(key().placeholder).toContain('A key is stored'))
+  await user.type(address(), 'https://gate.example.org')
+  expect(key().placeholder).toBe('')
+  await user.clear(address())
+  await waitFor(() => expect(key().placeholder).toContain('A key is stored'))
+  // and one that was typed for one provider is not taken along to another
+  await user.type(key(), 'sk-claude')
+  await user.click(screen.getByRole('radio', { name: /Another provider/ }))
+  expect(key().value).toBe('')
+})
+
+test('an address that would send the text unencrypted through the internet is refused at the field, one in the own network says what it means', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  await user.click(screen.getByRole('radio', { name: /Another provider/ }))
+  await user.type(screen.getByRole('textbox', { name: /^Model/ }), 'some-model')
+  const address = screen.getByLabelText(/^Address of the API/) as HTMLInputElement
+  const button = (name: string) => within(screen.getByRole('dialog', { name: 'Settings' })).getByRole('button', { name }) as HTMLButtonElement
+  await user.type(address, 'http://api.example.org/v1')
+  expect(address.getAttribute('aria-invalid')).toBe('true')
+  expect(screen.getByText(/would send your key and your text unencrypted/)).toBeTruthy()
+  expect([button('Save').disabled, button('Test the connection').disabled]).toEqual([true, true])
+
+  await user.clear(address)
+  await user.type(address, 'http://192.168.1.20:8000/v1')
+  expect(address.getAttribute('aria-invalid')).toBe('false')
+  expect(screen.getByText(/go to this server unencrypted/)).toBeTruthy()
+  await user.click(button('Save'))
+  await waitFor(() => expect(calls.settings[0]?.[0].baseUrl).toBe('http://192.168.1.20:8000/v1'))
+})
+
+test('a document that cannot be opened offers what was typed in it and not saved, as a file of its own', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  const openAny = api.openDocument
+  const asked: string[] = []
+  api.openDocument = async path => {
+    asked.push(path)
+    if (path === '/work/thesis.md') throw 'thesis.md could not be opened: it is gone'
+    return openAny(path)
+  }
+  api.keptUnsaved = async path => path === '/work/thesis.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  // at the start already, where the last document is opened by itself
+  expect(await screen.findByText(/could not be opened: it is gone/)).toBeTruthy()
+  expect(screen.getByText(/What you had typed in thesis\.md and not saved is still kept/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Save it as a file…' }))
+  await waitFor(() => expect(asked).toEqual(['/work/thesis.md', '/work/thesis-unsaved.md']))
+  expect(calls.unsaved).toContain('save /work/thesis.md as /work/thesis-unsaved.md')
+  await waitFor(() => expect(screen.queryByText(/is still kept/)).toBeNull())
+  expect(screen.queryByText(/could not be opened/)).toBeNull()
+})
+
+test('a document that cannot be opened and has nothing kept says only why', async () => {
+  const { api } = standIn()
+  api.openDocument = () => Promise.reject('thesis.md could not be opened: it is gone')
+  render(<App api={api} makeEditor={plainEditor} />)
+  expect(await screen.findByText(/could not be opened: it is gone/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Save it as a file…' })).toBeNull()
 })

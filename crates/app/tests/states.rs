@@ -205,3 +205,29 @@ fn a_document_that_never_asked_the_ai_goes_back_without_getting_a_log_and_only_t
     assert_eq!(host.read(DOCUMENT).unwrap(), TEXT);
     assert!(!host.files().keys().any(|path| path.ends_with("doc.json") || path.contains("/ai-log/")), "{:?}", host.files().keys());
 }
+
+#[test]
+fn going_back_to_a_state_does_not_write_over_a_file_that_was_changed_outside_the_editor() {
+    let (host, session) = opened();
+    session.set_kept_states(10);
+    at(&host, "09:00");
+    let morning = format!("{TEXT}\nA line of the morning.\n");
+    session.save(&morning).unwrap();
+    at(&host, "10:00");
+    let later = format!("{morning}\nA line written since.\n");
+    session.save(&later).unwrap();
+    let states = session.saved_states();
+    let first = states.iter().find(|state| session.saved_state(&state.id).unwrap() == morning).expect("the morning's state");
+
+    // a colleague's version arrives by a sync
+    let theirs = format!("{later}\nA line of a colleague's.\n");
+    host.write(DOCUMENT, &theirs).unwrap();
+    let refused = session.restore_state(&first.id, &later).unwrap_err();
+    assert!(refused.contains("changed outside the editor"), "{refused}");
+    assert_eq!(host.read(DOCUMENT).unwrap(), theirs, "their text is still there");
+
+    // once the author has chosen (here: the file's text is taken), going back works
+    session.reload(None).unwrap();
+    session.restore_state(&first.id, &theirs).unwrap();
+    assert_eq!(host.read(DOCUMENT).unwrap(), morning);
+}

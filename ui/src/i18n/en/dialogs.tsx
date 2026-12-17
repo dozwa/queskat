@@ -40,7 +40,10 @@ export const dialogs = {
   wholeProjectNote: 'All files in the project’s order, as one document; every file begins on a new page. Title, authors and abstract are those of the title page in the Project tab; while there is none, those of the first file’s front matter.',
 
   disclosureTitle: 'Disclosure of AI use',
-  disclosureIntro: 'A register of what the AI was used for, built from the log. Check it and adapt it to your institution’s rules before you hand it in.',
+  disclosureIntro: 'What the AI was used for, built from the log. Check it and adapt it to your institution’s rules before you hand it in.',
+  disclosureForm: 'Form',
+  disclosureLong: 'Register with tables, as universities ask for it',
+  disclosureShort: 'Statement of a few sentences, as journals ask for it',
   notClassified: (n: number) => `${n === 1 ? 'One AI input is' : `${n} AI inputs are`} not classified yet and will be listed as “not annotated”.`,
   language: 'Language',
   withPrompts: 'Also write the appendix with every prompt',
@@ -138,6 +141,7 @@ export const dialogs = {
   citedSummary: (cited: number, fromZotero: number) => `${cited} cited, ${fromZotero} of them from Zotero.`,
   fontsNotHere: (fonts: string) => `This computer does not have ${fonts}. Those parts of the PDF are set in another typeface. Install the typeface, or choose another one under “Type and layout”.`,
   notFound: (keys: string) => `Not found anywhere, and left as they are in the text: ${keys}.`,
+  writingDisclosure: 'Writing the disclosure…',
   exporting: 'Exporting…',
   // the PDF of a LaTeX document
   buildTitle: 'Build PDF',

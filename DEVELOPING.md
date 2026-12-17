@@ -127,9 +127,67 @@ then merged into `dev` by hand.
 
 ## Where the branches stand now
 
-`main` is the alpha 0.3.2 (2026-12-13), the tenth release; `dev` is `0.3.3-dev` and holds nothing
+`main` is the alpha 0.3.3 (2026-12-13), the eleventh release; `dev` is `0.3.4-dev` and holds nothing
 beyond it yet. Both branches have the same workflows: a push is checked and tested, an app is
 built only by `gh workflow run ci.yml --ref dev` (the dev app) or by a merge into `main` (an alpha).
+
+## The landing page
+
+`site/` is the page people are sent to: plain HTML and CSS, German at the root and English under
+`en/`, with the same type and the same two inks as the app. It loads nothing from other servers,
+sets no cookie and counts no visit, and its own privacy page says so.
+
+```
+python3 site/build.py            # into site/dist, for the version in latest.json on the branch updates
+python3 site/build.py --final    # fails while a placeholder [[…]] is open in a legal page
+```
+
+- The texts of both languages are in `site/texts.json`, with the same names in each; the page is
+  `site/page.html`, the legal pages are in `site/legal/`.
+- The page says what the **released** version does, as the wiki does. The version, its day and
+  the download addresses come from the release's `latest.json`.
+- For search engines and shared links the build writes `sitemap.xml`, `robots.txt` and the facts in
+  each start page's head; the pictures for shared links are `img/preview-<language>.jpg` (1200 × 630).
+- Cloudflare would hide the mail addresses behind a script the page does not allow; the
+  `<!--email_off-->` around them keeps them readable. Leave it there.
+
+**How a change gets onto the page.** Nothing is copied to the server by hand.
+
+1. *With a release, by itself.* Publishing the draft runs `.github/workflows/website.yml`: it builds
+   `site/` of `dev` for the newest release (`--final`, and every download must be in the release)
+   and puts the result on the branch `website`. Whatever else has changed in `site/` on `dev` goes
+   out with it.
+2. *Other changes:* commit and push them on `dev`, then Actions ▸ Website ▸ Run workflow, or
+   `scripts/publish-website.sh` from a clone.
+
+The server looks at the branch every ten minutes (`site/server/fetch.sh`). GitHub has no access to
+the server: there is no key and no open port for it. The fetching runs as a user of its own,
+`queskat-site`, who may write two folders under `/srv/queskat-site`, and it takes plain files only
+and no page with a `[[…]]` part. Whether it ran: `journalctl -t queskat-site` on the server.
+
+**The container** (`site/server/`) is an nginx without rights and without write access that keeps
+no log. It has no port on the server, and its only network is closed: from it neither the server
+nor the internet nor another service can be reached. The server's Cloudflare Tunnel is in that
+network, as an external one in its own compose file; the page is never put into the network of the
+server's other services. A change to these files does not get there by itself (`hetzner` is the name
+in the SSH configuration):
+
+```
+rsync -rtp --delete site/server/ hetzner:/root/queskat-site/
+ssh hetzner sh /root/queskat-site/install.sh
+```
+
+After a change to the container or its network, check that every line says `shut`:
+
+```
+ssh hetzner 'docker exec -i queskat-site-web-1 sh' <<'E'
+for z in 1.1.1.1:443 157.90.29.50:22 172.17.0.1:22 172.18.0.1:22 169.254.169.254:80 mein-server-tunnel-1:20241; do
+  nc -z -w 3 ${z%:*} ${z#*:} 2>/dev/null && echo "OPEN $z" || echo "shut $z"
+done
+E
+```
+
+nginx itself is kept up to date by `site/server/update.sh`, on Sundays at 04:20 (UTC).
 
 ## Running it while developing
 
@@ -218,7 +276,10 @@ project, and `Session::whole_record` reads all their logs for its disclosure, ke
 `.queskat/<project file>/`.
 
 API keys are in the system's key store only, under a service name taken from the app's
-identifier, so the dev app and the alpha do not share keys.
+identifier, so the dev app and the alpha do not share keys. An entry is named by the kind
+of provider and the address the key is for (`crates/app/src/keys.rs`), and a key is handed out for that
+address alone. Which addresses may be reached without encryption is judged in `crates/backends/src/address.rs`,
+and in `ui/src/address.ts` while an author types; `fixtures/addresses.json` holds both to the same.
 
 ## Layout of the code
 
@@ -261,7 +322,11 @@ identifier, so the dev app and the alpha do not share keys.
   computer; its head says what it never does (force, rewrite, reset, stash, add everything). A pull
   and a merge write the document's file too, and the window then loads it as any change from
   outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
-  tests (`tests/git.rs`) make their own repositories and need git.
+  tests (`tests/git.rs`) make their own repositories and need git. `child.rs` is the one way
+  git and LaTeX are run: in a group of their own, so that a stop reaches what they started, and never waited for
+  without end. `trust.rs` finds the programs a repository's own settings and hooks name; until the author said
+  that they trust it, `Session::git_root` refuses, and every step of git goes through that. A command of the window that can take long does its work through `apart` in
+  `src-tauri/src/main.rs`; the head of that function says which commands stay on the main thread and why.
   `usage.rs` is everything the editor tells its maker, and only with consent: the three messages
   (a sign of use, a session's figures, the functions used), what is counted for them while the
   editor is open, and the fixed list `FEATURES` of functions that can be counted at all

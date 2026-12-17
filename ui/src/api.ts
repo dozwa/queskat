@@ -18,9 +18,11 @@ export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */
 export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
-export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
+/** A program a repository names for git to run: the setting or hook, what it says, and a checksum of a hook's file. */
+export type GitProgram = { setting: string; runs: string; mark: string }
+export type GitState = { root: string; /** Programs the repository names and the author did not say yes to: git is off here, and nothing else is known. */ programs?: GitProgram[]; /** The author chose to leave git off here. */ isLeftOff?: boolean; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
-export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number }
+export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number } | { outcome: 'stopped' }
 /** How one place of a conflict, or one file, is solved. */
 export type Take = 'mine' | 'theirs' | 'both'
 /** A file a merge could not put together. `hunks` are the places of a text; empty where the file is taken whole. */
@@ -307,7 +309,7 @@ export type SettingsView = Settings & { /** The general AI settings; the fields 
 export type ModelChoice = { id: string; name: string; status: ModelStatus }
 
 /** Where the disclosure goes: beside the document (or the project's file), named after it. */
-export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean }
+export type ExportOptions = { language: 'en' | 'de'; format: 'md' | 'tex' | 'docx' | 'pdf'; withPrompts: boolean; withAnswers: boolean; withOutside: boolean; /** For a file of a project: the disclosure of the whole project. */ wholeProject?: boolean; /** The statement of a few sentences instead of the register with its tables. */ form?: 'short' }
 export type Exported = { paths: string[]; register: string }
 
 /** Read when a file dialog opens, so the name is in the language shown now. */
@@ -427,7 +429,10 @@ export const api = {
   getSettings: () => invoke<SettingsView>('get_settings'),
   setSettings: (settings: Settings, apiKey: string | null) => invoke<void>('set_settings', { settings, apiKey }),
   /** Puts a key for one provider into the system's key store, without changing the general settings. */
-  setApiKey: (backend: string, apiKey: string) => invoke<void>('set_api_key', { backend, apiKey }),
+  /** The key is kept for the provider and the address in these settings, and used for no other. */
+  setApiKey: (settings: Settings, apiKey: string) => invoke<void>('set_api_key', { settings, apiKey }),
+  /** Whether a key is stored for the provider and the address in these settings. */
+  hasKey: (settings: Settings) => invoke<boolean>('has_key', { settings }),
   /** Asks the provider for its models with settings that are not saved yet. */
   testConnection: (settings: Settings, apiKey: string | null) => invoke<ModelChoice[]>('test_connection', { settings, apiKey }),
   /** Saves the preferences; returns them as the app keeps them, within their limits. */
@@ -618,12 +623,20 @@ export const api = {
   /** Keeps the window's unsaved text aside on this computer, in case the editor stops without asking. A save removes the copy. */
   keepUnsaved: (text: string) => invoke<void>('keep_unsaved', { text }),
   /** Removes that copy: the author gave the changes up, or dropped a copy that was offered. */
+  /** Whether unsaved text is kept for a document that could not be opened. */
+  keptUnsaved: (path: string) => invoke<boolean>('kept_unsaved', { path }),
+  /** Writes that text to a file of its own. */
+  saveKeptUnsaved: (path: string, target: string) => invoke<void>('save_kept_unsaved', { path, target }),
+  /** Asks where that file goes: beside the document, under a name that says what it is. */
+  pickKept: (path: string) => save({ filters: /\.tex$/i.test(path) ? latex() : markdown(), defaultPath: path.replace(/(\.[^./\\]+)?$/, ending => `-${m.app.keptName}${ending}`) }),
   dropUnsaved: () => invoke<void>('drop_unsaved'),
   /** The repository the open document lies in; null for a document in none. */
   gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
+  /** Whether the author trusts the repository with the programs they were shown. */
+  gitTrust: (programs: GitProgram[], isTrusted: boolean) => invoke<void>('git_trust', { programs, isTrusted }),
   gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
   /** Commits these files, named from the repository's folder, and no others. */
-  gitCommit: (paths: string[], message: string) => invoke<void>('git_commit', { paths, message }),
+  gitCommit: (paths: string[], message: string) => invoke<Synced>('git_commit', { paths, message }),
   /** Takes build files out of the versioning in a commit of its own; they stay on disk. */
   gitUntrackBuild: (paths: string[], message: string) => invoke<void>('git_untrack_build', { paths, message }),
   /** Fetches, and takes what the server has where the branch only moves forward. */

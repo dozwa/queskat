@@ -178,5 +178,5 @@ pub fn write<T: Serialize>(host: &dyn Host, path: &str, kind: &Kind, value: &T) 
         _ => return Err(io::Error::other("a stored file is a JSON object")),
     };
     json.insert("schema".into(), kind.schema().into());
-    host.write(path, &format!("{}\n", serde_json::to_string_pretty(&json).expect("plain data")))
+    host.write_whole(path, &format!("{}\n", serde_json::to_string_pretty(&json).expect("plain data")))
 }

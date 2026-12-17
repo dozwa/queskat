@@ -148,3 +148,68 @@ async fn a_refused_key_is_said_in_plain_words() {
     assert_eq!(error.message, "The API key was not accepted (invalid x-api-key).");
     served.join().unwrap();
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_server_that_takes_the_call_and_then_says_nothing_is_given_up_on_and_the_author_is_told() {
+    // it takes every connection and never answers, as a network does that went away without saying so
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let (done, wait) = std::sync::mpsc::channel::<()>();
+    let silent = std::thread::spawn(move || {
+        listener.set_nonblocking(true).unwrap();
+        let mut held = Vec::new();
+        while wait.try_recv().is_err() {
+            if let Ok((taken, _)) = listener.accept() {
+                held.push(taken);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    });
+    let backend = AnthropicBackend::new("key", Some(&address)).with_silence(std::time::Duration::from_millis(300));
+    let began = std::time::Instant::now();
+    let error = backend.models().await.unwrap_err();
+    assert_eq!(error.message, "The AI did not answer in time. Check the connection and ask again.");
+    let request = ModelRequest { system: "s".into(), messages: vec![Message::user("hi")], tools: Vec::new(), model: "m".into() };
+    let error = backend.complete(&request, &mut |_| {}).await.unwrap_err();
+    assert_eq!(error.message, "The AI did not answer in time. Check the connection and ask again.");
+    assert!(began.elapsed() < std::time::Duration::from_secs(10));
+    done.send(()).unwrap();
+    silent.join().unwrap();
+}
+
+/// Answers one request with a redirect to `to`.
+fn send_on(to: String) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut buffer = [0u8; 4096];
+        let _ = stream.read(&mut buffer).unwrap();
+        let _ = stream.write_all(format!("HTTP/1.1 307 Temporary Redirect\r\nlocation: {to}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").as_bytes());
+    });
+    address
+}
+
+#[tokio::test]
+async fn a_server_that_sends_the_call_on_to_another_one_does_not_get_the_key_there() {
+    let other = TcpListener::bind("127.0.0.1:0").unwrap();
+    other.set_nonblocking(true).unwrap();
+    let there = format!("http://{}/v1/models", other.local_addr().unwrap());
+    let (seen, stop) = (std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let (was_asked, is_over) = (seen.clone(), stop.clone());
+    let watch = std::thread::spawn(move || {
+        while !is_over.load(std::sync::atomic::Ordering::SeqCst) {
+            // whoever comes is noted and sent away without an answer
+            if other.accept().is_ok() {
+                was_asked.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    });
+    assert!(AnthropicBackend::new("key", Some(&send_on(there.clone()))).models().await.is_err());
+    assert!(queskat_backends::openai::OpenAiBackend::new(&send_on(there), Some("key")).models().await.is_err());
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    watch.join().unwrap();
+    assert!(!seen.load(std::sync::atomic::Ordering::SeqCst), "the other server was asked");
+}

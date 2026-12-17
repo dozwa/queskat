@@ -134,11 +134,14 @@ pub struct Log {
     /// Where a rewritten log file's altered form is kept.
     rewrites_dir: String,
     writing: Mutex<()>,
+    /// The files this log has added to, by name → what each holds if nobody else wrote to it: what it held
+    /// before the first addition, and every addition since. What a rewritten file is set back to.
+    own: Mutex<BTreeMap<String, String>>,
 }
 
 impl Log {
     pub fn new(host: Arc<dyn Host>, dir: impl Into<String>, rewrites_dir: impl Into<String>) -> Self {
-        Log { host, dir: dir.into(), rewrites_dir: rewrites_dir.into(), writing: Mutex::new(()) }
+        Log { host, dir: dir.into(), rewrites_dir: rewrites_dir.into(), writing: Mutex::new(()), own: Mutex::new(BTreeMap::new()) }
     }
 
     fn files(&self) -> io::Result<Vec<String>> {
@@ -162,7 +165,8 @@ impl Log {
         let _one = self.writing.lock().unwrap();
         let mut entries = Vec::new();
         for name in self.files()?.iter().filter(|n| n.ends_with(".jsonl")) {
-            entries.extend(parse_log(&self.host.read(&format!("{}/{name}", self.dir))?));
+            // a line that was cut inside a character is a torn line like any other: skipped, and the rest is read
+            entries.extend(parse_log(&self.host.read_lossy(&format!("{}/{name}", self.dir))?));
         }
         Ok(entries)
     }
@@ -170,10 +174,14 @@ impl Log {
     /// Adds one entry to this month's file.
     pub fn append(&self, entry: &LogEntry) -> io::Result<()> {
         let _one = self.writing.lock().unwrap();
-        let path = format!("{}/{}", self.dir, month_file(&self.host.now()));
-        let before = if self.host.exists(&path) { self.host.read(&path)? } else { String::new() };
+        let month = month_file(&self.host.now());
+        let path = format!("{}/{month}", self.dir);
+        let before = if self.host.exists(&path) { self.host.read_lossy(&path)? } else { String::new() };
         let separator = if before.is_empty() || before.ends_with('\n') { "" } else { "\n" };
-        self.host.append(&path, &format!("{separator}{}\n", entry.to_line()))
+        let added = format!("{separator}{}\n", entry.to_line());
+        self.host.append(&path, &added)?;
+        self.own.lock().unwrap().entry(month).or_insert(before).push_str(&added);
+        Ok(())
     }
 
     /// The log's files as they are now, by content.
@@ -181,19 +189,26 @@ impl Log {
         let _one = self.writing.lock().unwrap();
         let mut out = LogSnapshot::new();
         for name in self.files()? {
-            out.insert(name.clone(), self.host.read(&format!("{}/{name}", self.dir)).unwrap_or_default());
+            out.insert(name.clone(), self.host.read_lossy(&format!("{}/{name}", self.dir)).unwrap_or_default());
         }
         Ok(out)
     }
 
     /// Undoes what happened to the log between two snapshots: rewritten files go back, new ones
     /// other than this month's come out. What they had become is kept in the rewrites folder.
+    /// What this log itself added meanwhile stays: a file goes back to what it held before with
+    /// those additions, so that the question of the turn that found the change is not lost with it,
+    /// and a file this log began itself (a turn that went over the end of a month) is no stray.
     /// Returns the files it restored or removed.
     pub fn restore(&self, before: &LogSnapshot, after: &LogSnapshot) -> io::Result<Vec<String>> {
         let now = self.host.now();
-        let rewritten = rewritten_log_files(before, after);
-        let strays = stray_log_files(before, after, &month_file(&now));
         let _one = self.writing.lock().unwrap();
+        let own = self.own.lock().unwrap();
+        // as the file would be had only this log written to it; without additions of its own, as it was before
+        let rightly = |file: &String| own.get(file).filter(|mine| before.get(file).is_none_or(|was| mine.starts_with(was.as_str())));
+        let is_as_it_should = |file: &String| rightly(file).is_some_and(|mine| after.get(file) == Some(mine));
+        let rewritten: Vec<String> = rewritten_log_files(before, after).into_iter().filter(|file| !is_as_it_should(file)).collect();
+        let strays: Vec<String> = stray_log_files(before, after, &month_file(&now)).into_iter().filter(|file| !is_as_it_should(file)).collect();
         let stamp = now.replace([':', '.'], "-");
         for file in rewritten.iter().chain(&strays) {
             if let Some(altered) = after.get(file) {
@@ -201,10 +216,13 @@ impl Log {
             }
         }
         for file in &rewritten {
-            self.host.write(&format!("{}/{file}", self.dir), &before[file])?;
+            self.host.write(&format!("{}/{file}", self.dir), rightly(file).unwrap_or(&before[file]))?;
         }
         for file in &strays {
-            self.host.remove(&format!("{}/{file}", self.dir))?;
+            match rightly(file) {
+                Some(mine) => self.host.write(&format!("{}/{file}", self.dir), mine)?,
+                None => self.host.remove(&format!("{}/{file}", self.dir))?,
+            }
         }
         Ok(rewritten.into_iter().chain(strays).collect())
     }

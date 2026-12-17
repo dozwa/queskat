@@ -322,7 +322,8 @@ pub async fn check_points(workspace: &Workspace, backend: &dyn Backend, model: &
     let points: BTreeMap<String, Checked> = results.iter().map(|r| (plan.points[r.n - 1].text.clone(), r.found.clone())).collect();
     let file = CheckFile { ts, model: answered_by, points, extra: Default::default() };
     crate::stored::write(workspace.host.as_ref(), &workspace.sidecar.check_json(), &crate::stored::CHECK, &file).map_err(TurnError::Io)?;
-    let count = |status: PointStatus| results.iter().filter(|r| r.found.status == status).count();
+    // counted as kept: one result for a point, the last, however often the model named it
+    let count = |status: PointStatus| file.points.values().filter(|found| found.status == status).count();
     let (covered, partial) = (count(PointStatus::Covered), count(PointStatus::Partial));
-    Ok(CheckSummary { covered, partial, missing: plan.points.len() - covered - partial })
+    Ok(CheckSummary { covered, partial, missing: plan.points.len().saturating_sub(covered + partial) })
 }

@@ -18,7 +18,7 @@ a form the rule does not allow changes the rule here first, in the same commit, 
 | Form | Used when | Not for |
 |---|---|---|
 | **Inline in the side panel** | The thing is used while writing, again and again, with the text in view: asking, hints, classifying, the list of sources. Two fields at most. | Setting something up; anything with more than two fields; a list that pushes what the tab is for out of sight. |
-| **Dialog over the window** | A task with a beginning and an end that needs room or several fields, done now and then: settings, export, managing files, making the plan. | Things looked at while writing; a mere message. |
+| **Dialog over the window** | A task with a beginning and an end that needs room or several fields, done now and then: settings, export, managing files, making the plan. Also a question that must be answered before a part of the editor may work, with Esc and a button that leave it unanswered: what happens to the editor's own files in a repository, whether a repository is trusted (#133). | Things looked at while writing; a mere message. |
 | **Small panel at its place** | Detail about one thing on the screen, looked at and closed: the figures behind a count, the choices of one entry. | Anything that must not be missed; anything that is saved. |
 | **Message** | The outcome of something the author started. | Explaining how something works. |
 | **Sign of work** | Everything that takes longer than a second. | |

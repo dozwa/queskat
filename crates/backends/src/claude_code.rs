@@ -59,11 +59,19 @@ pub fn find_claude() -> Option<PathBuf> {
 
 pub struct ClaudeCodeBackend {
     program: PathBuf,
+    /// Where a call's working folder is made: the system's folder for what is not kept.
+    working_in: PathBuf,
 }
 
 impl ClaudeCodeBackend {
     pub fn new(program: impl Into<PathBuf>) -> ClaudeCodeBackend {
-        ClaudeCodeBackend { program: program.into() }
+        ClaudeCodeBackend { program: program.into(), working_in: std::env::temp_dir() }
+    }
+
+    /// Another place for the working folders, so that a test sees its own alone.
+    pub fn working_in(mut self, folder: impl Into<PathBuf>) -> ClaudeCodeBackend {
+        self.working_in = folder.into();
+        self
     }
 }
 
@@ -268,15 +276,26 @@ impl Heard {
     }
 }
 
+/// A working folder that is removed with everything in it when this is dropped.
+struct Removed(std::path::PathBuf);
+
+impl Drop for Removed {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 impl ClaudeCodeBackend {
     async fn run(&self, request: &ModelRequest, on_text: &mut (dyn for<'s> FnMut(&'s str) + Send), run_tool: Option<&mut RunTool<'_>>) -> Result<ModelReply, BackendError> {
         let token = token();
         // an empty folder of its own: nothing of a project is found, and nothing is left behind
-        let folder = std::env::temp_dir().join(format!("queskat-claude-{token}"));
+        let folder = self.working_in.join(format!("queskat-claude-{token}"));
         std::fs::create_dir_all(&folder)
             .map_err(|e| BackendError::from(said!("claude-code.no-working-folder", "A working folder for Claude Code could not be made: {why}", why = e)))?;
+        // removed when this goes, which is also when the answer is stopped: a stop drops the call where it waits,
+        // and the folder holds the system prompt with the text of the author's linked files
+        let _removed = Removed(folder.clone());
         let outcome = self.run_in(&folder, &token, request, on_text, run_tool).await;
-        let _ = std::fs::remove_dir_all(&folder);
         outcome.map_err(BackendError::from)
     }
 

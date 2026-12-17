@@ -35,6 +35,13 @@ pub const NOTE_REFUSAL: &str = "QuesKat: you write only notes, inside the notes 
      (DFG good scientific practice: only natural persons are authors). Give located feedback, questions or corrected example sentences in your answer instead; \
      the author decides what goes into the text.";
 
+/// Is this a note's name: one file name, and no way to another folder? The guard resolves `\` as a
+/// folder's end, which it is on Windows only: elsewhere `a\b/../../x` would be one folder up to the
+/// guard and two to the disk. A name without any separator cannot differ between the two.
+fn is_one_file_name(name: &str) -> bool {
+    !name.trim().is_empty() && !name.starts_with('.') && !name.contains(['/', '\\', '\0'])
+}
+
 pub fn tool_defs() -> Vec<ToolDef> {
     let no_input = json!({ "type": "object", "properties": {}, "additionalProperties": false });
     vec![
@@ -202,7 +209,7 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
         "read_note" => {
             let path = format!("{notes}/{}", text_of("name"));
             // reading is confined like writing: a note's name never leads out of the notes
-            if judge_write(&path, &context.sidecar.layout()) != Verdict::Allowed {
+            if !is_one_file_name(&text_of("name")) || judge_write(&path, &context.sidecar.layout()) != Verdict::Allowed {
                 return ToolResult::failed("There is no note of that name.");
             }
             match context.host.read(&path) {
@@ -286,7 +293,7 @@ pub fn execute(context: &ToolContext, name: &str, input: &Value) -> ToolResult {
         "write_note" => {
             let (note, text) = (text_of("name"), text_of("text"));
             let path = format!("{notes}/{note}");
-            if note.trim().is_empty() || judge_write(&path, &context.sidecar.layout()) != Verdict::Allowed {
+            if !is_one_file_name(&note) || judge_write(&path, &context.sidecar.layout()) != Verdict::Allowed {
                 return ToolResult::refused(NOTE_REFUSAL, &format!("write_note {note}"));
             }
             let day = context.host.now().chars().take(10).collect::<String>();

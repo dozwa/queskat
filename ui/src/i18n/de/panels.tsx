@@ -132,6 +132,7 @@ export const panels: typeof pattern = {
   keptNotAsLogged: 'Nicht alles ist so, wie es abgelegt wurde.',
   takeAway: 'Entfernen',
   takeAwayThis: (what: string) => `${what} entfernen`,
+  readingFile: 'Datei wird gelesen…',
   addFile: 'Chat oder Datei hinzufügen…',
   addPasted: 'Chat einfügen…',
   chooseChats: (name: string, form: string) => `${name} (${form}): Welche Unterhaltungen gehören zu dieser Arbeit?`,

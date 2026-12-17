@@ -117,3 +117,97 @@ fn going_to_another_document_leaves_no_copy_of_the_one_left_but_a_copy_on_offer_
     thesis.move_document("/work/moved.md", TYPED).unwrap();
     assert_eq!((copies(&host), open("/work/moved.md").1.unsaved), (Vec::new(), None));
 }
+
+/// A disk on which the writing of the document stops halfway, once the test says so: the file is left cut short.
+struct Stopping(Memory, std::sync::atomic::AtomicBool);
+
+impl Host for Stopping {
+    fn read(&self, path: &str) -> std::io::Result<String> {
+        self.0.read(path)
+    }
+    fn write(&self, path: &str, text: &str) -> std::io::Result<()> {
+        // on Windows the editor names the document with backslashes
+        if path.replace('\\', "/") == DOCUMENT && self.1.load(std::sync::atomic::Ordering::Relaxed) {
+            self.0.write(path, &text[..text.len() / 2])?;
+            return Err(std::io::Error::other("the power went"));
+        }
+        self.0.write(path, text)
+    }
+    fn append(&self, path: &str, text: &str) -> std::io::Result<()> {
+        self.0.append(path, text)
+    }
+    fn remove(&self, path: &str) -> std::io::Result<()> {
+        self.0.remove(path)
+    }
+    fn exists(&self, path: &str) -> bool {
+        self.0.exists(path)
+    }
+    fn list(&self, path: &str) -> std::io::Result<Vec<String>> {
+        self.0.list(path)
+    }
+    fn folders(&self, path: &str) -> std::io::Result<Vec<String>> {
+        self.0.folders(path)
+    }
+    fn rename(&self, from: &str, to: &str) -> std::io::Result<()> {
+        self.0.rename(from, to)
+    }
+    fn now(&self) -> String {
+        self.0.now()
+    }
+    fn new_id(&self) -> String {
+        self.0.new_id()
+    }
+}
+
+#[test]
+fn a_save_that_is_stopped_while_the_file_is_written_costs_no_text_the_whole_of_it_is_offered_at_the_next_opening() {
+    let host = Arc::new(Stopping(Memory(MemoryHost::default()), false.into()));
+    host.write(DOCUMENT, TEXT).unwrap();
+    let (session, _) = Session::open_in(host.clone(), DOCUMENT, Some(PROJECTS)).unwrap();
+    // the window had not handed the text over yet: the save itself is all that knows it
+    host.1.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(session.save_checked(TYPED).is_err());
+    assert_eq!(host.read(DOCUMENT).unwrap(), &TYPED[..TYPED.len() / 2], "the file was cut short");
+
+    host.1.store(false, std::sync::atomic::Ordering::Relaxed);
+    let (again, opened) = Session::open_in(host.clone(), DOCUMENT, Some(PROJECTS)).unwrap();
+    assert_eq!(opened.unsaved.as_deref(), Some(TYPED));
+    // and a save that goes through leaves no copy behind, as ever
+    again.save_checked(TYPED).unwrap();
+    assert_eq!(copies(&host.0), Vec::<String>::new());
+}
+
+#[test]
+fn unsaved_text_is_found_and_saved_as_a_file_of_its_own_when_its_document_cannot_be_opened() {
+    use queskat_core::host::DiskHost;
+    let folder = std::env::temp_dir().join(format!("queskat-kept-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    let at = |name: &str| folder.join(name).to_string_lossy().into_owned();
+    let (document, projects, target) = (at("thesis.md"), at("projects"), at("thesis-unsaved.md"));
+    std::fs::write(&document, TEXT).unwrap();
+    assert_eq!(unsaved::kept_for(&DiskHost, &document, &projects), None);
+    assert_eq!(unsaved::save_kept_as(&DiskHost, &document, &projects, &target).unwrap_err().name, "unsaved.none-kept");
+    let (session, _) = Session::open_in(Arc::new(DiskHost), &document, Some(&projects)).unwrap();
+    session.keep_unsaved(TYPED).unwrap();
+    drop(session);
+
+    let open = || Session::open_in(Arc::new(DiskHost), &document, Some(&projects)).map(|(_, opened)| opened);
+    // written in another encoding by another program, then gone
+    std::fs::write(&document, b"caf\xe9\n").unwrap();
+    assert_eq!(open().unwrap_err().name, "document.not-utf8");
+    assert_eq!(unsaved::kept_for(&DiskHost, &document, &projects).as_deref(), Some(TYPED));
+    // the file that could not be read is not written over
+    assert_eq!(unsaved::save_kept_as(&DiskHost, &document, &projects, &document).unwrap_err().name, "unsaved.needs-other-file");
+    assert_eq!(std::fs::read(&document).unwrap(), b"caf\xe9\n");
+    std::fs::remove_file(&document).unwrap();
+    assert!(open().is_err());
+
+    unsaved::save_kept_as(&DiskHost, &document, &projects, &target).unwrap();
+    let (_, opened) = Session::open_in(Arc::new(DiskHost), &target, Some(&projects)).unwrap();
+    assert_eq!((opened.text.as_str(), opened.unsaved), (TYPED, None));
+    // and when the document is there again, the copy is offered as ever
+    std::fs::write(&document, TEXT).unwrap();
+    assert_eq!(open().unwrap().unsaved.as_deref(), Some(TYPED));
+    let _ = std::fs::remove_dir_all(&folder);
+}

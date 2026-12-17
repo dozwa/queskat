@@ -126,7 +126,23 @@ async fn open_ask_classify_export_and_everything_is_on_disk() {
     assert!(register
         .contains(&format!("The version used was QuesKat {}, and the models were served by a script (no model); they are named in the table.", queskat_app::EDITOR_VERSION)));
     assert!(register.contains("| General questions | scripted | 1 request, "));
-    assert!(register.contains("| adapted: 1 | – |"));
+    assert!(register.contains("| adapted: 1 | not recorded |"));
+    // every exchange one by one, with the part of the text it was about where the log says it (#96)
+    assert!(
+        register.contains("## The exchanges one by one\n\n| Date | Model | Request | Part of the text | Use |")
+            && register.contains("| scripted | Any feedback on my methods? | not recorded | adapted |"),
+        "{register}"
+    );
+    // the short form for a journal is a file of its own beside the register, and the window shows its text
+    let short = session.export(&ExportOptions { language: "en".into(), format: "md".into(), form: "short".into(), ..Default::default() }).unwrap();
+    assert_eq!(short.paths, [folder.path("thesis.ai-statement.en.md").to_string()]);
+    assert!(
+        short.register.starts_with("# Statement on the use of AI\n\nFor “thesis.md”, generative AI (scripted, served by a script (no model)) was used through QuesKat"),
+        "{}",
+        short.register
+    );
+    assert_eq!(std::fs::read_to_string(&short.paths[0]).unwrap(), short.register);
+    assert!(std::fs::read_to_string(&exported.paths[0]).unwrap() == register, "the register stays as it was written");
     assert!(register.contains("write_note – write_note ../../../thesis.md\nThese changed nothing."));
     let appendix = std::fs::read_to_string(&exported.paths[1]).unwrap();
     assert!(appendix.contains("> Any feedback on my methods?"));
@@ -149,6 +165,10 @@ fn without_a_key_the_editor_says_so_instead_of_asking() {
     let other = |base_url: &str| BackendSettings { backend: "openai-compatible".into(), model: "m".into(), base_url: base_url.into(), max_tokens: 0 };
     assert!(make_backend(&other(""), None).is_err());
     assert!(make_backend(&other("http://localhost:11434/v1"), None).is_ok());
+    // nothing goes unencrypted through the internet, whatever was saved before
+    assert_eq!(make_backend(&other("http://api.example.org/v1"), Some("sk-something")).err().unwrap().name, "ai.address-refused");
+    assert_eq!(make_backend(&BackendSettings { base_url: "http://gate.example.org".into(), ..Default::default() }, Some("sk-something")).err().unwrap().name, "ai.address-refused");
+    assert!(make_backend(&other("http://192.168.1.20:8000/v1"), None).is_ok());
     assert_eq!(make_backend(&other("http://localhost:11434/v1"), None).unwrap().provider(), "a local model server (localhost:11434)");
     // Claude Code needs no key of ours, only to be installed
     let claude_code = BackendSettings { backend: "claude-code".into(), model: "sonnet".into(), base_url: String::new(), max_tokens: 0 };
@@ -968,5 +988,64 @@ fn the_list_of_references_gets_a_heading_in_an_export_unless_the_author_has_seen
         "---\nsuppress-bibliography: true\n---\n\nMood improved [@smith2020].\n",
     ] {
         assert_eq!(headed(own, "en", false), own);
+    }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_note_whose_name_leads_elsewhere_by_backslashes_is_refused_on_the_real_disk() {
+    let folder = Folder::new("backslash");
+    std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
+    // to the guard each `\` ends a folder; to this disk (unless it is Windows) `a\b\c\d` is one folder's name
+    std::fs::write(
+        folder.path("script.json"),
+        json!({"replies": [
+            {"tools": [
+                {"name": "write_note", "input": {"name": "a\\b\\c\\d/../../../../thesis.md", "text": "ghostwritten"}},
+                {"name": "write_note", "input": {"name": "a\\b/../../ai-log/2026-12.jsonl", "text": "{}"}},
+                {"name": "write_note", "input": {"name": "sub/note.md", "text": "in a folder"}},
+                {"name": "write_note", "input": {"name": ".hidden", "text": "hidden"}},
+                {"name": "read_note", "input": {"name": "a\\b\\c\\d/../../../../thesis.md"}},
+                {"name": "write_note", "input": {"name": "glossary.md", "text": "a real note"}}
+            ]},
+            {"text": "Done."}
+        ]})
+        .to_string(),
+    )
+    .unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let settings = BackendSettings { backend: format!("fake:{}", folder.path("script.json")), model: "scripted".into(), base_url: String::new(), max_tokens: 0 };
+    let backend = make_backend(&settings, None).unwrap();
+    let ask = Ask { text: "Rewrite it.".into(), document_text: TEXT.into(), model: settings.model.clone(), ..Default::default() };
+    let outcome = session.ask(backend.as_ref(), ask, &mut |_| {}).await.unwrap();
+
+    assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), TEXT, "the document is as the author left it");
+    assert_eq!(outcome.refused, 4, "the four names that are no file name of a note");
+    let files = folder.files();
+    let notes: Vec<&String> = files.iter().filter(|f| f.contains("/notes/")).collect();
+    assert_eq!(notes, [".queskat/thesis.md/notes/glossary.md"], "one note, and no folder made on the way: {files:?}");
+    let logs: Vec<&String> = files.iter().filter(|f| f.contains("/ai-log/")).collect();
+    assert_eq!(logs.len(), 1, "{files:?}");
+    assert!(std::fs::read_to_string(folder.path(logs[0])).unwrap().lines().all(|line| serde_json::from_str::<serde_json::Value>(line).is_ok()), "the log holds its own lines only");
+}
+
+#[test]
+fn a_move_to_the_same_file_under_another_spelling_is_refused_and_the_file_stays() {
+    let folder = Folder::new("same-file");
+    std::fs::write(folder.path("thesis.md"), TEXT).unwrap();
+    let (session, _) = Session::open(Arc::new(DiskHost), &folder.path("thesis.md")).unwrap();
+    let mut spellings = Vec::new();
+    // a disk that does not tell upper from lower case apart
+    if Path::new(&folder.path("Thesis.md")).exists() {
+        spellings.push(folder.path("Thesis.md"));
+    }
+    // the folder reached by a link
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&folder.0, folder.0.join("link")).unwrap();
+        spellings.push(folder.path("link/thesis.md"));
+    }
+    for spelling in spellings {
+        assert!(session.move_document(&spelling, "typed since").is_err(), "{spelling}");
+        assert_eq!(std::fs::read_to_string(folder.path("thesis.md")).unwrap(), TEXT, "{spelling}");
     }
 }

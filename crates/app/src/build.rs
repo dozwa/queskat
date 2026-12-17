@@ -7,6 +7,7 @@
 //! run is `latexmk` where it is there (it knows how often LaTeX has to run, and runs BibTeX or
 //! Biber), else the engine itself with BibTeX or Biber between its runs, or Tectonic.
 
+use crate::child::{self, End};
 use crate::export::{find_program, program_dirs};
 use queskat_core::latexcheck::Hint;
 use queskat_core::said;
@@ -18,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The programs that set a LaTeX document, in the order they are fallen back to.
 const ENGINES: [&str; 4] = ["pdflatex", "xelatex", "lualatex", "tectonic"];
@@ -236,58 +237,18 @@ fn run(program: &Path, args: &[&str], folder: &str, stop: &AtomicBool) -> Result
     let mut command = Command::new(program);
     // the programs LaTeX calls itself (bibtex, kpsewhich, makeindex) are found where it is
     let path = std::env::join_paths(program.parent().map(Path::to_path_buf).into_iter().chain(program_dirs())).map_err(|e| e.to_string())?;
-    command.args(args).current_dir(folder).env("PATH", path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(unix)]
-    {
-        // a group of its own, so that stopping latexmk stops the LaTeX it started
-        use std::os::unix::process::CommandExt;
-        command.process_group(0);
+    command.args(args).current_dir(folder).env("PATH", path);
+    match child::run(command, stop, Some(LONGEST)) {
+        Ok(End::Done { ok, out, err }) => Ok(Ran { is_ok: ok, said: format!("{}{}", String::from_utf8_lossy(&out), String::from_utf8_lossy(&err)) }),
+        Ok(End::Stopped) => Err(said!("build.stopped", "The build was stopped.")),
+        Ok(End::TooLong) => Err(said!(
+            "build.too-long",
+            "{program} did not finish within {minutes} minutes and was stopped.",
+            program = name.to_string(),
+            minutes = (LONGEST.as_secs() / 60).to_string()
+        )),
+        Err(e) => Err(said!("build.not-started", "{program} could not be started: {why}", program = name.to_string(), why = e)),
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x0800_0000); // no console window
-    }
-    let mut child = command.spawn().map_err(|e| said!("build.not-started", "{program} could not be started: {why}", program = name.to_string(), why = e))?;
-    let read = |mut from: Box<dyn Read + Send>| {
-        std::thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let _ = from.read_to_end(&mut bytes);
-            String::from_utf8_lossy(&bytes).into_owned()
-        })
-    };
-    let (out, err) = (read(Box::new(child.stdout.take().expect("piped"))), read(Box::new(child.stderr.take().expect("piped"))));
-    let started = Instant::now();
-    let kill = |child: &mut std::process::Child| {
-        #[cfg(unix)]
-        let _ = Command::new("kill").args(["-TERM", &format!("-{}", child.id())]).status();
-        #[cfg(windows)]
-        let _ = Command::new("taskkill").args(["/T", "/F", "/PID", &child.id().to_string()]).stdout(Stdio::null()).stderr(Stdio::null()).status();
-        let _ = child.kill();
-        let _ = child.wait();
-    };
-    let status = loop {
-        match child.try_wait() {
-            Ok(Some(status)) => break status,
-            Ok(None) if stop.load(Ordering::SeqCst) => {
-                kill(&mut child);
-                return Err(said!("build.stopped", "The build was stopped."));
-            }
-            Ok(None) if started.elapsed() > LONGEST => {
-                kill(&mut child);
-                return Err(said!(
-                    "build.too-long",
-                    "{program} did not finish within {minutes} minutes and was stopped.",
-                    program = name.to_string(),
-                    minutes = (LONGEST.as_secs() / 60).to_string()
-                ));
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(40)),
-            Err(e) => return Err(said!("build.not-finished", "{program} did not finish: {why}", program = name.to_string(), why = e)),
-        }
-    };
-    let said = format!("{}{}", out.join().unwrap_or_default(), err.join().unwrap_or_default());
-    Ok(Ran { is_ok: status.success(), said })
 }
 
 static NOT_FOUND: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"LaTeX Error: File `([^']+)' not found").unwrap());
@@ -393,6 +354,16 @@ fn has_own_rules(folder: &str) -> bool {
 
 /// Builds the PDF of the document whose main file is `main`. `engine` is the one to set it with;
 /// `is_chosen` when the author chose it and the document's own rules for latexmk are passed over.
+/// A file's name as a program is given it. A name that begins with `-` would be read as one of the
+/// program's options (`-shell-escape.tex`); with its folder before it, it is a file's name and nothing else.
+fn as_file(name: &str) -> String {
+    if name.starts_with('-') {
+        format!("./{name}")
+    } else {
+        name.to_string()
+    }
+}
+
 /// The files are read from disk: the open document has to be saved.
 pub fn build(main: &str, engine: &str, is_chosen: bool, stop: &AtomicBool) -> Result<Built, Said> {
     build_with(main, engine, is_chosen, true, stop)
@@ -407,6 +378,9 @@ pub fn build_with(main: &str, engine: &str, is_chosen: bool, may_use_latexmk: bo
     else {
         return Err(said!("build.not-latex", "{file} is not a file LaTeX can build.", file = main.to_string()));
     };
+    // from here on the name is what the programs are given
+    let named = as_file(name);
+    let name = named.as_str();
     if !path.is_file() {
         return Err(said!("build.main-missing", "{file} is not there: LaTeX builds from the file on disk.", file = main.to_string()));
     }
@@ -560,6 +534,12 @@ mod tests {
         assert_eq!(broken.lines().next().unwrap().chars().count(), 79);
         assert_eq!(remarks(&broken).1, [format!("{}tail", "k".repeat(54))]);
         assert_eq!(remarks("Output written on paper.pdf (1 page, 9 bytes).").0, Some(1));
+    }
+
+    #[test]
+    fn a_main_file_whose_name_begins_like_an_option_is_given_to_the_programs_as_a_file() {
+        assert_eq!(as_file("paper.tex"), "paper.tex");
+        assert_eq!(as_file("-shell-escape.tex"), "./-shell-escape.tex");
     }
 
     /// A folder of its own below the system's temporary one, empty at the start.

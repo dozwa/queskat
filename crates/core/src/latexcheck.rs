@@ -80,7 +80,15 @@ fn masked(text: &str) -> String {
         } else if rest.starts_with("\\verb") && !is_escaped(text, at) && !rest[5..].starts_with(|c: char| c.is_ascii_alphabetic()) {
             let after = &rest[5..].trim_start_matches('*');
             let from = text.len() - after.len();
-            let end = after.chars().next().and_then(|mark| after[mark.len_utf8()..].find([mark, '\n']).map(|n| from + mark.len_utf8() + n + 1)).unwrap_or(text.len());
+            // up to and with what ends it: the mark again, which may be a character of several bytes, or the line's end
+            let end = after
+                .chars()
+                .next()
+                .and_then(|mark| {
+                    let inside = &after[mark.len_utf8()..];
+                    inside.find([mark, '\n']).map(|n| from + mark.len_utf8() + n + inside[n..].chars().next().map_or(1, char::len_utf8))
+                })
+                .unwrap_or(text.len());
             blank(&mut out, from.min(end), end);
             at = end.max(at + 5);
         } else if let Some(name) = rest.strip_prefix("\\begin{").and_then(|after| after.split_once('}')).map(|(name, _)| name).filter(|name| VERBATIM.contains(name)) {
@@ -229,6 +237,14 @@ mod tests {
 
     fn alone() -> Known<'static> {
         Known { labels_elsewhere: &[], unknown_keys: None, missing_files: &[], has_picture: None }
+    }
+
+    #[test]
+    fn verbatim_text_between_marks_of_several_bytes_is_left_out_like_any_other() {
+        // the mark is two bytes long; what follows it is looked at again, and what is between is not
+        let text = "\\verb§a_b§ and \\verb*§x§\n\\label{sec:one} \\verb|\\label{no}| \\verb§\\label{no}§ \\label{sec:two}\n\\verb§open to the line's end\n";
+        assert_eq!(labels(text), ["sec:one", "sec:two"]);
+        assert!(check(text, &alone()).iter().all(|hint| hint.rule != "label"), "nothing in it is taken for LaTeX");
     }
 
     /// The hints as rule, line, what is marked, and what it is about.

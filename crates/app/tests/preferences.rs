@@ -1,6 +1,6 @@
 //! The settings file on a real folder: what the author set survives, whatever else is saved.
 
-use queskat_app::preferences::{in_export_folder, is_tour_due, last_document, remember_document, tour_seen, Preferences, SettingsFile};
+use queskat_app::preferences::{in_export_folder, is_tour_due, last_document, last_document_gone, remember_document, tour_seen, Preferences, SettingsFile};
 use queskat_app::BackendSettings;
 use queskat_core::watch::Pace;
 use serde_json::{json, Value};
@@ -132,6 +132,7 @@ fn the_last_document_is_remembered_while_it_exists_and_exports_go_to_a_folder_th
     assert_eq!(last_document(&state), None);
     remember_document(&state, &document.to_string_lossy());
     assert_eq!(last_document(&state), None, "a document that is gone is not offered");
+    assert!(last_document_gone(&state).is_some(), "but it is known, for the text that may be kept for it");
     std::fs::write(&document, "text").unwrap();
     assert_eq!(last_document(&state), Some(document.to_string_lossy().into_owned()));
 
@@ -149,4 +150,21 @@ fn the_last_document_is_remembered_while_it_exists_and_exports_go_to_a_folder_th
     assert_eq!(in_export_folder(&beside, &exports.to_string_lossy()), beside, "a folder that is not there is not used");
     std::fs::create_dir_all(&exports).unwrap();
     assert_eq!(in_export_folder(&beside, &exports.to_string_lossy()), exports.join("thesis.pdf").to_string_lossy());
+}
+
+#[test]
+fn what_is_changed_at_the_same_time_in_the_editors_own_file_is_all_kept() {
+    let folder = std::env::temp_dir().join(format!("queskat-at-once-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for round in 0..20 {
+        let file = folder.join(format!("state-{round}.json"));
+        std::thread::scope(|all| {
+            all.spawn(|| queskat_app::preferences::remember_document(&file, "/work/thesis.md"));
+            all.spawn(|| queskat_app::preferences::tour_seen(&file));
+            all.spawn(|| queskat_app::preferences::latex_asked(&file));
+        });
+        let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!((&kept["lastDocument"], &kept["tourSeen"], &kept["latexAsked"]), (&"/work/thesis.md".into(), &true.into(), &true.into()), "round {round}: {kept}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
 }

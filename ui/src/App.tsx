@@ -5,14 +5,14 @@ import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeUse, seeView } from './diagnostics'
-import { Confirmed, Popover } from './parts'
+import { Confirmed, Popover, Working } from './parts'
 import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
 import type { LatexHints } from './api'
 import { FormatBar, MarkdownHelp } from './formatbar'
-import { SidecarDialog, SyncDialog } from './git'
+import { SidecarDialog, SyncDialog, TrustDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf, showKeys } from './preferences'
@@ -23,9 +23,13 @@ import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
 
-/** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
+/** The repository names programs the author did not say yes to: nothing of git is run there. */
+const isGitOff = (git: GitState | null) => (git?.programs?.length ?? 0) > 0
+/** How long something takes before the window says that it is at work. */
+const SHOW_WORK_MS = 500
 /** How often unsaved text is kept aside while the author writes. */
 const KEEP_ASIDE_MS = 5000
+/** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
@@ -90,8 +94,19 @@ export function App({ api, makeEditor = createEditor }: Props) {
   dirtyRef.current = isDirty
   /** The file's text, where the file was changed outside the editor while the window holds unsaved changes: nothing is saved until the author has chosen. */
   const [outside, setOutside] = useState<string | null>(null)
+  /** The document in the window, for what runs on while the window may go to another one. */
+  const docPath = useRef<string | null>(null)
+  docPath.current = doc?.path ?? null
   const outsideRef = useRef(outside)
   outsideRef.current = outside
+  /** The timer of saving by itself: it runs from the author's last change. */
+  const autosaving = useRef<number | undefined>(undefined)
+  /** Another document is on its way into the window: nothing is saved meanwhile, since the text here and the file there are no longer the same document's. */
+  const leaving = useRef(false)
+  /** Which question is being answered: counted up with each one, and when the window goes to another document. An answer that is not the present one's shows nothing. */
+  const asking = useRef(0)
+  /** Whether an answer is being awaited. */
+  const answering = useRef(false)
   /** Text typed and not saved when the editor last stopped without asking, until the author has taken it back or dropped it (#97). */
   const [left, setLeft] = useState<string | null>(null)
   const leftRef = useRef(left)
@@ -115,7 +130,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | 'trust' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -275,13 +290,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (editor.current === null) return true
     // the file was changed outside: the author chooses first which text stays
     if (outsideRef.current !== null) return false
+    // on the way to another document the text here is not the open file's any more
+    if (leaving.current) return false
     try {
-      const saved = await api.saveDocument(editor.current.getText())
+      const text = editor.current.getText()
+      const saved = await api.saveDocument(text)
       if (saved.changedOutside) {
         await lookAtDisk()
         return false
       }
-      setDirty(false)
+      // what was typed while the file was written is not saved yet: it stays marked, and is saved after the next pause
+      if (editor.current.getText() === text) setDirty(false)
+      else {
+        window.clearTimeout(autosaving.current)
+        const pause = preferencesRef.current.autosaveSeconds
+        if (pause > 0) autosaving.current = window.setTimeout(() => void saveRef.current(), pause * 1000)
+      }
       setError('')
       if (saved.found.length > 0) setFound(foundNotice(saved.found))
       await refreshLog()
@@ -487,7 +511,6 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [selectedLines, setSelectedLines] = useState<[number, number] | null>(null)
   /** The detail behind the count, asked for when its panel is opened. */
   const [figures, setFigures] = useState<Figures | null>(null)
-  const autosaving = useRef<number | undefined>(undefined)
 
   /** Asks for the hints on the LaTeX text as it is now, and marks them; an answer to a text that has changed meanwhile is dropped. */
   const lookForHints = useCallback(() => {
@@ -566,7 +589,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
       // in a repository the author says once what happens to the editor's own files there
       const repository = await api.gitState(opened.text).catch(() => null)
       setGit(repository)
-      if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
+      // one that names programs of its own: first whether git may run there at all
+      if (isGitOff(repository)) {
+        if (repository?.isLeftOff !== true) setDialog(now => now ?? 'trust')
+      } else if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
         setSidecarWas(null)
         setDialog(now => now ?? 'sidecar')
       }
@@ -642,7 +668,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
         // a new author is shown around first; setting up the AI is a step of that
         if (s.showTour) setTourStep(0)
         else if (s.isFirstRun) setDialog('settings')
-        if (s.openAtStart !== null) await show(await api.openDocument(s.openAtStart))
+        const first = s.openAtStart
+        if (first !== null) await openAt(first)
       })
       .catch(fail)
   }, [api, show])
@@ -659,13 +686,80 @@ export function App({ api, makeEditor = createEditor }: Props) {
     )
   }, [api])
 
+  /** What is at work in the window itself, in words: shown only once it takes a moment, so that a quick one does not flash. */
+  const [working, setWorking] = useState('')
+  const slowly = async <T,>(words: string, work: () => Promise<T>): Promise<T> => {
+    const timer = window.setTimeout(() => setWorking(words), SHOW_WORK_MS)
+    try {
+      return await work()
+    } finally {
+      window.clearTimeout(timer)
+      setWorking('')
+    }
+  }
   const leaveIsFine = async () => !isDirty || (await api.confirmLeave())
+  /** Puts the document that is being opened into the window. From the call on nothing is saved by itself: the session behind the window may be the new document's already while the text is still the old one's. */
+  const arrive = async (opening: () => Promise<Opened>) => {
+    // one document at a time: what was asked for while another is on its way is not done, the window says what it waits for
+    if (leaving.current) return
+    leaving.current = true
+    window.clearTimeout(autosaving.current)
+    editor.current?.hold(true)
+    try {
+      // an answer still on its way belongs to the document that is left: it is stopped there, where it is logged as
+      // far as it came, and nothing of it is shown in the next document
+      if (answering.current) {
+        asking.current += 1
+        answering.current = false
+        await api.stopAnswer().catch(() => {})
+      }
+      await slowly(m.app.opening, async () => show(await opening()))
+    } finally {
+      leaving.current = false
+      editor.current?.hold(false)
+    }
+  }
+
+  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
+  /** A document that could not be opened while unsaved text is kept for it: the text is offered without the document. */
+  const [unopened, setUnopened] = useState<string | null>(null)
+  const openAt = async (path: string) => {
+    setUnopened(null)
+    try {
+      await arrive(() => api.openDocument(path))
+    } catch (e) {
+      if (await api.keptUnsaved(path).catch(() => false)) setUnopened(path)
+      throw e
+    }
+  }
+  const saveKept = async () => {
+    if (unopened === null) return
+    try {
+      const target = await api.pickKept(unopened)
+      if (target === null) return
+      await api.saveKeptUnsaved(unopened, target)
+      setUnopened(null)
+      setError('')
+      // what another open document holds unsaved is asked about, as at any opening; the text is safe in its file either way
+      if (await leaveIsFine()) await openAt(target)
+      else setTold(m.app.keptSaved(target))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const unopenedBand = unopened !== null && (
+    <div className="notice waits" role="alert">
+      <p>{m.app.keptUnopened(fileName(unopened))}</p>
+      <button className="link" onClick={() => void saveKept()}>{m.app.keptSave}</button>
+      <button className="link" onClick={() => setUnopened(null)}>{m.app.dismiss}</button>
+    </div>
+  )
 
   const open = async () => {
     if (!(await leaveIsFine())) return
     try {
       const path = await api.pickDocument(preferences.documentsFolder)
-      if (path !== null) await show(await api.openDocument(path))
+      if (path !== null) await openAt(path)
     } catch (e) {
       fail(e)
     }
@@ -681,7 +775,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
       // pictures the text names from its folder would stay behind: the author says what becomes of them
       const pictures = await api.picturesToMove(target, text)
       if (pictures.inside.length + pictures.outside.length > 0) setMoving({ target, pictures })
-      else await show(await api.moveDocument(target, text))
+      else await arrive(() => api.moveDocument(target, text))
     } catch (e) {
       fail(e)
     }
@@ -691,7 +785,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setMoving(null)
     if (target === undefined || editor.current === null) return
     try {
-      await show(await api.moveDocument(target, editor.current.getText(), pictures))
+      const text = editor.current.getText()
+      await arrive(() => api.moveDocument(target, text, pictures))
     } catch (e) {
       fail(e)
     }
@@ -699,7 +794,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
 
   const adopt = async (name: string, folder?: string) => {
     try {
-      await show(await api.adoptLog(name, folder))
+      await arrive(() => api.adoptLog(name, folder))
     } catch (e) {
       fail(e)
     }
@@ -716,9 +811,11 @@ export function App({ api, makeEditor = createEditor }: Props) {
     setTab('ask')
     if (replyTo === null) setThread([])
     setLive({ asked: text, who: persona === null ? m.app.assistant : (shownParty?.experts.find(e => e.id === persona)?.name ?? persona), text: '', steps: [] })
+    const mine = ++asking.current
+    answering.current = true
     const onEvent = (event: AskEvent) =>
       setLive(now => {
-        if (now === null) return now
+        if (now === null || asking.current !== mine) return now
         if (event.kind === 'text') return { ...now, text: now.text + event.text }
         if (event.kind === 'tool') return { ...now, steps: [...now.steps, (m.app.toolSteps as Record<string, string>)[event.name] ?? m.app.askingFor(event.name)] }
         if (event.kind === 'refused') return { ...now, steps: [...now.steps.slice(0, -1), m.app.refusedWrite(event.input)] }
@@ -726,13 +823,18 @@ export function App({ api, makeEditor = createEditor }: Props) {
       })
     try {
       const result = await api.ask({ text, replyTo, persona, ...(command === undefined ? {} : { command }), ...(form === undefined || Object.values(form).every(set => set === undefined) ? {} : { form }), ...(part === undefined ? {} : { part }), ...(readsProject === true ? { readsProject } : {}), documentText: editor.current.getText() }, onEvent)
+      if (asking.current !== mine) return
       setWithoutTools(result.withoutTools)
       setThread(await api.thread(result.id))
     } catch (e) {
-      fail(e)
+      if (asking.current === mine) fail(e)
     } finally {
-      setLive(null)
-      await refreshLog()
+      // another document is in the window by now: its own answer and its own log are not this question's to touch
+      if (asking.current === mine) {
+        answering.current = false
+        setLive(null)
+        await refreshLog()
+      }
     }
   }
 
@@ -828,18 +930,22 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const saveIfChanged = async () => {
     if (!isDirty || editor.current === null) return
     if (outside !== null) throw m.app.outsideChoose
-    const saved = await api.saveDocument(editor.current.getText())
-    if (saved.changedOutside) {
-      await lookAtDisk()
-      throw m.app.outsideChoose
+    // what is typed while the file is written is saved too, before the other file takes this one's place
+    for (let text: string | null = null; text !== editor.current.getText(); ) {
+      text = editor.current.getText()
+      const saved = await api.saveDocument(text)
+      if (saved.changedOutside) {
+        await lookAtDisk()
+        throw m.app.outsideChoose
+      }
+      if (saved.found.length > 0) setFound(foundNotice(saved.found))
     }
     setDirty(false)
-    if (saved.found.length > 0) setFound(foundNotice(saved.found))
   }
   const openFile = async (path: string) => {
     try {
       await saveIfChanged()
-      await show(await api.openDocument(path))
+      await openAt(path)
     } catch (e) {
       fail(e)
     }
@@ -862,7 +968,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     try {
       await saveIfChanged()
       await change()
-      await show(await api.openDocument(doc.path))
+      await openAt(doc.path)
       setError('')
     } catch (e) {
       fail(e)
@@ -920,8 +1026,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
   const copyPicture = async (file: string, into: string) => {
     setChosenPicture(null)
+    const here = docPath.current
     try {
-      placePicture((await api.copyPicture(file, into)).path)
+      const copied = await slowly(m.app.copyingPicture, () => api.copyPicture(file, into))
+      // another document was opened meanwhile: the picture belongs to the one it was chosen for
+      if (docPath.current !== here) return
+      placePicture(copied.path)
       setPicturesFolder(await api.picturesFolder())
     } catch (e) {
       fail(e)
@@ -985,7 +1095,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (!isOpen || !isDirty) return
     const timer = window.setInterval(() => {
       const text = editor.current?.getText()
-      if (text === undefined || leftRef.current !== null || text === keptAside.current) return
+      if (text === undefined || leaving.current || leftRef.current !== null || text === keptAside.current) return
       keptAside.current = text
       api.keepUnsaved(text).catch(() => (keptAside.current = null))
     }, KEEP_ASIDE_MS)
@@ -1042,7 +1152,8 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }, [dialog])
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (dialogRef.current !== null) return
+      // under a dialog the window cannot be used, whichever part of the window opened the dialog
+      if (dialogRef.current !== null || document.querySelector('dialog[open]') !== null) return
       const pressed = keysOf(event)
       if (pressed === null) return
       const keys = shortcutsOf(preferencesRef.current.shortcuts)
@@ -1138,7 +1249,9 @@ export function App({ api, makeEditor = createEditor }: Props) {
         {settings !== null && !settings.isReady && (
           <p className="muted">{m.app.notSetUp(<button className="link" onClick={() => setDialog('settings')}>{m.app.setItUp}</button>)}</p>
         )}
+        {working !== '' && <Working>{working}</Working>}
         {error !== '' && <p className="error" role="alert">{error}</p>}
+        {unopenedBand}
         <p className="row foot">{version}{bugButton}{tourStep === null && <button className="link" onClick={() => toStep(0)}>{m.app.takeTour}</button>}</p>
         {settingsDialog}
         {otherDialogs}
@@ -1151,7 +1264,6 @@ export function App({ api, makeEditor = createEditor }: Props) {
   // is said in the status bar, whatever the row shows: a review that sends the text to a provider never runs out of sight
   const inRow = (which: Tab) => which === tab || !(preferences.hiddenTabs as Tab[]).includes(which)
   const stored = [...(settings?.notices ?? []), ...doc.notices]
-  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
   // in a project another file may have a record where this one has none
   const nothingToDisclose = log.stats.turns === 0 && log.external.length === 0 && files === null
@@ -1197,7 +1309,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} latex={isLatex ? latexWhole : null} />
         </Popover>
         {git !== null && (
-          <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
+          <button onClick={() => setDialog(isGitOff(git) ? 'trust' : 'sync')} title={isGitOff(git) ? m.git.openOff : m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
             {m.git.open}
             {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging)}</span>}
           </button>
@@ -1207,6 +1319,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
       </header>
+      {working !== '' && <Working>{working}</Working>}
       {doc.orphans.length > 0 && !orphansSeen && (
         <div className="notice" role="note">
           {doc.orphans.slice(0, 3).map(orphan => (
@@ -1266,6 +1379,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           {error} <button className="link" onClick={() => setError('')}>{m.app.dismiss}</button>
         </p>
       )}
+      {unopenedBand}
       <div className="work" ref={work} style={panelWidth === null ? undefined : ({ '--panel': `${panelWidth}px` } as CSSProperties)}>
         <section className="page" data-tour="write">
           {look.buttons && <FormatBar writing={doc.format} keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}
@@ -1380,9 +1494,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
               onSearch={query => withSources(text => api.searchSources(query, text))}
               onCheck={async (citedOnly, progress, isStopped) => {
                 // a few references at a time: the panel counts along, shows what is found, and can stop between two steps
+                // and it is this document's check: once another one is in the window, it asks about nothing more
+                const here = docPath.current
                 for (let from = 0; ; ) {
+                  if (docPath.current !== here) return
                   const part = await withSources(text => api.checkReferencesPart(text, from, citedOnly))
-                  if (part === null) return
+                  if (part === null || docPath.current !== here) return
                   from = part.checked.rows.length
                   progress(from, part.total)
                   if (from >= part.total || isStopped()) return
@@ -1465,6 +1582,24 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {dialog === 'outside' && outside === null && left !== null && <OutsideDialog words={m.dialogs.unsaved} present={editor.current?.getText() ?? ''} theirs={left} onTake={() => void takeLeft()} onKeep={() => void dropLeft()} onClose={() => setDialog(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
+      {dialog === 'trust' && git !== null && isGitOff(git) && (
+        <TrustDialog
+          api={api}
+          root={git.root}
+          programs={git.programs ?? []}
+          isLeftOff={git.isLeftOff === true}
+          onAnswered={async isTrusted => {
+            setDialog(null)
+            const found = await lookAtGit()
+            // the question about the editor's own files waited for this one
+            if (isTrusted && found !== null && !isGitOff(found) && found.sidecar === null && found.refused === undefined) {
+              setSidecarWas(null)
+              setDialog(now => now ?? 'sidecar')
+            }
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
       {dialog === 'sync' && doc !== null && (
         <SyncDialog

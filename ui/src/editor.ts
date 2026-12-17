@@ -336,6 +336,7 @@ const fromOutside = Annotation.define<boolean>()
 
 export type Editor = {
   getText(): string
+  /** Puts a whole text in place of the present one, as when a document is opened: nothing of before can be undone, and it is not a change of the author's, so `onChange` is not called. */
   setText(text: string): void
   /** Says what the document is written in. A LaTeX document is shown as its source, and the buttons write LaTeX. */
   setFormat(writing: Writing): void
@@ -354,6 +355,8 @@ export type Editor = {
   /** Opens the bar for finding and replacing, with the cursor in it. */
   find(): void
   setView(view: View): void
+  /** While another document is on its way the text takes nothing typed, pasted or undone: it is about to go. What the window itself puts there still comes in. */
+  hold(isHeld: boolean): void
   /** Puts the cursor at a point of the window, for what is dropped there. Outside the text it stays where it is. */
   cursorAt(x: number, y: number): void
   /** Shows where files held over that point of the window would be put: there, or at the cursor when the point is outside the text. Null takes the mark away. */
@@ -404,6 +407,9 @@ const citedAs = (hit: RefHit) => [[hit.authors, hit.year].filter(part => part !=
 
 export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Editor {
   const [numbering, styling, spelling, marking, lining, setting, speaking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
+  // what can be undone belongs to one document: a compartment of its own, so that another document starts with nothing to undo
+  const undoing = new Compartment()
+  const holding = new Compartment()
   // what the document is written in, and whether the author asked for the plain source: together they say how the text is styled
   let [isLatex, isSource] = [false, false]
   // a YAML block at the top of a markdown document is front matter, not a heading
@@ -428,7 +434,8 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
     state: EditorState.create({
       doc: '',
       extensions: [
-        history(),
+        undoing.of(history()),
+        holding.of([]),
         searching(),
         keymap.of([
           indentWithTab,
@@ -510,12 +517,20 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
   handlers.onChecked?.(view.state.field(exportDifferences))
   return {
     getText: () => view.state.doc.toString(),
-    setText: text => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 } }),
+    setText: text => {
+      // another document's pictures are not this one's, even under the same name
+      pictures.clear()
+      view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text }, selection: { anchor: 0 }, annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })
+      // taken out and put back, the history is a new one: undoing never leads to the text that stood here before
+      view.dispatch({ effects: undoing.reconfigure([]) })
+      view.dispatch({ effects: undoing.reconfigure(history()) })
+    },
     setFormat: writing => {
       if ((writing === 'latex') === isLatex) return
       isLatex = writing === 'latex'
       view.dispatch({ effects: [speaking.reconfigure(spoken()), styling.reconfigure(styledNow())] })
     },
+    hold: isHeld => view.dispatch({ effects: holding.reconfigure(isHeld ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(transaction => transaction.annotation(fromOutside) === true)] : []) }),
     replaceText: text => {
       const changes = changesTo(view.state.doc.toString(), text)
       if (changes.length > 0) view.dispatch({ changes, annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })

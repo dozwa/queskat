@@ -40,6 +40,8 @@ export const settings: typeof pattern = {
   claudeCodeNeeds: 'Claude Code muss installiert und angemeldet sein (einmal „claude“ in einem Terminal ausführen). Ob Ihr Tarif diese Nutzung erlaubt, ist eine Sache zwischen Ihnen und Anthropic.',
   address: 'Adresse der API',
   addressOptional: 'Adresse der API (optional)',
+  addressRefused: 'An diese Adresse gingen Ihr Schlüssel und Ihr Text unverschlüsselt, oder sie ist keine. Sie beginnt mit https://. Nur ein Server auf diesem Computer oder in Ihrem eigenen Netz ist mit http:// erreichbar (über seine Nummer oder einen Namen wie gpu.local).',
+  addressUnencrypted: 'Der Schlüssel und Ihr Text gehen unverschlüsselt an diesen Server. Verwenden Sie ihn nur in einem Netz, dem Sie vertrauen.',
   addressGateway: 'Nur für ein Gateway, das die Claude-API spricht, etwa eines Ihrer Einrichtung.',
   model: 'Modell',
   modelPlaceholder: 'Verbindung testen, um die Modelle aufzulisten',

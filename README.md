@@ -14,6 +14,8 @@ Everything it says is logged, and the log becomes your disclosure of AI use.
 QuesKat is the standalone sibling of the [CoWriting plugin for Claude Code](https://github.com/dozwa/claude-cowriting)
 and writes the same log format. It was called **CoWriting Editor** until November 2026.
 
+**Website and downloads:** [queskat.dorianzwanzig.de](https://queskat.dorianzwanzig.de/en/) ([Deutsch](https://queskat.dorianzwanzig.de/))
+
 **How to use it:** the [user guide in the wiki](https://github.com/dozwa/queskat/wiki) describes
 every feature, with screenshots.
 
@@ -24,8 +26,10 @@ every feature, with screenshots.
 - **A party of experts** (Reviewer #2, the Statistics Nerd, …) reviews your text on request or
   live while you write. You can brief them, give them background files and add experts of your own.
 - **A log of every exchange**, kept beside your document, and from it a **disclosure of AI use**
-  in English or German. AI text that ends up in your document is found and listed; AI use outside
-  the editor can be stated, with the chat kept as the record.
+  in English or German: a register with every exchange and the part of the text it was about, as
+  universities ask for it, or a statement of a few sentences for a journal. AI text that ends up
+  in your document is found and listed; AI use outside the editor can be stated, with the chat
+  kept as the record, and stands in the same overview.
 - **Writing tools:** markdown and LaTeX with buttons, a plan with targets and progress, references
   from Zotero or bibliography files with a check at Crossref, export to PDF and Word.
 - **LaTeX as it is:** a `.tex` file, also one of several files, is opened and saved without being
@@ -90,6 +94,15 @@ How the two are steered is in [`DEVELOPING.md`](DEVELOPING.md), signing and rele
 [`RELEASING.md`](RELEASING.md).
 
 ## What changed
+
+**0.3.4, alpha (December 2026):** the disclosure lists every exchange with the part of the text it
+was about, and has a short form for a journal; an API key goes only to the address it was given
+for, and nothing goes unencrypted through the internet; git runs a program that a repository names
+only after you say that you trust the repository; many faults that could cost text are mended.
+
+**0.3.2 and 0.3.3, alpha (2026-12-13):** text not yet saved survives a crash; an outline of the
+headings to click; citation keys proposed while you type; a whole project exports with a page for
+each file and a heading over its references.
 
 **0.3.0 and 0.3.1, alpha (2026-12-11):** the editor asks at its first start for agreement to its
 terms of use and, separately and freely, whether it may send its maker usage figures: a sign of

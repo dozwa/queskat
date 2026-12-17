@@ -199,6 +199,17 @@ fn each_answer_about_the_editors_own_files_is_kept_and_does_what_it_says() {
 }
 
 #[test]
+fn an_ignore_file_that_is_not_utf_8_is_left_as_it_is_and_the_author_is_told() {
+    let Some(repos) = repos() else { return };
+    // written in Latin-1 by an older program: "# Entwürfe" with one byte for the ü
+    let theirs = b"# Entw\xfcrfe\ndrafts/\n".to_vec();
+    std::fs::write(repos.mine().join(".gitignore"), &theirs).unwrap();
+    let refused = set_sidecar(&repos.mine, Sidecar::Ignore).unwrap_err();
+    assert!(refused.contains("is not written as UTF-8, so nothing was added to it"), "{refused}");
+    assert_eq!(std::fs::read(repos.mine().join(".gitignore")).unwrap(), theirs);
+}
+
+#[test]
 fn build_files_leave_the_versioning_in_a_commit_of_their_own_and_stay_on_disk() {
     let Some(repos) = repos() else { return };
     // a build that changed them: counted, and not offered for a commit, the built PDF neither
@@ -336,4 +347,18 @@ fn a_merge_over_work_that_is_not_committed_changes_nothing_and_says_so() {
     assert!(refused.contains("nothing was changed"), "{refused}");
     assert!(std::fs::read_to_string(repos.document()).unwrap().contains("Not committed."));
     assert!(!state(&repos.document(), "").unwrap().unwrap().is_merging);
+}
+
+#[test]
+fn two_commits_asked_for_at_once_are_both_made() {
+    let Some(repos) = repos() else { return };
+    let names: Vec<String> = (0..6).map(|n| format!("note-{n}.txt")).collect();
+    names.iter().for_each(|name| repos.write(name, "x\n"));
+    std::thread::scope(|all| {
+        let made: Vec<_> = names.iter().map(|name| all.spawn(|| commit(&repos.mine, std::slice::from_ref(name), name))).collect();
+        for one in made {
+            assert_eq!(one.join().unwrap(), Ok(Synced::Done { commits: 1 }));
+        }
+    });
+    assert_eq!(git(repos.mine(), &["rev-list", "--count", "@{upstream}..HEAD"]).trim(), "6");
 }

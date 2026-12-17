@@ -61,6 +61,7 @@ pub fn asking(state: &Path) -> Asking {
 
 /// The author agreed to this version, on this day (`YYYY-MM-DD`). Kept beside the settings, on this computer only.
 pub fn agreed(state: &Path, day: &str) -> Result<(), Said> {
+    let _one = crate::preferences::changing();
     let mut json = crate::preferences::read_json(state, &queskat_core::stored::STATE);
     json["terms"] = json!({ "agreed": VERSION, "on": day });
     crate::preferences::write_json(state, &queskat_core::stored::STATE, &json)

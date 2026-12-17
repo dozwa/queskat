@@ -2,7 +2,7 @@
 // in which the author commits what they chose, pulls and pushes. The app does the work through
 // the git installed on the computer; this is what the author sees of it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import type { Api, GitConflict, GitState, Sidecar, Synced, Take } from './api'
+import type { Api, GitConflict, GitProgram, GitState, Sidecar, Synced, Take } from './api'
 import { m } from './i18n'
 import { Dialog, Working } from './parts'
 import { sayReport } from './said'
@@ -11,6 +11,44 @@ const text = sayReport
 const CHOICES: Sidecar[] = ['exclude', 'ignore', 'commit']
 const TAKES: Take[] = ['mine', 'theirs', 'both']
 type Work = 'commit' | 'pull' | 'push' | 'build' | 'merge' | 'solve'
+
+/**
+ * Asked when a document in a repository is opened that names programs of its own for git to run:
+ * nothing of git is run there before the author says yes. The first button changes nothing, so
+ * that a press of Enter in haste trusts nobody.
+ */
+export function TrustDialog({ api, root, programs, isLeftOff, onAnswered, onClose }: { api: Api; root: string; programs: GitProgram[]; /** The author chose before to leave git off. */ isLeftOff: boolean; onAnswered(isTrusted: boolean): void; onClose(): void }) {
+  const t = m.git
+  const [error, setError] = useState('')
+  const answer = async (isTrusted: boolean) => {
+    try {
+      await api.gitTrust(programs, isTrusted)
+      onAnswered(isTrusted)
+    } catch (e) {
+      setError(text(e))
+    }
+  }
+  return (
+    <Dialog title={t.trustTitle} onClose={onClose} className="git-dialog">
+      <p>{t.trustWhat(<code>{root}</code>)}</p>
+      <p className="stays">{t.trustRisk}</p>
+      <ul className="git-programs" aria-label={t.trustPrograms}>
+        {programs.map((program, at) => (
+          <li key={at}>
+            <span className="muted stays">{program.setting}</span> <code>{program.runs}</code>
+          </li>
+        ))}
+      </ul>
+      <p className="muted stays">{t.trustUntil}</p>
+      {error !== '' && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button onClick={onClose}>{t.sidecarLater}</button>
+        {!isLeftOff && <button onClick={() => void answer(false)}>{t.trustNo}</button>}
+        <button className="primary" onClick={() => void answer(true)}>{t.trustYes}</button>
+      </div>
+    </Dialog>
+  )
+}
 
 /** The three answers about the editor's own files, each with what it means said beside it. */
 function SidecarChoices({ chosen, onChoose }: { chosen: Sidecar; onChoose(choice: Sidecar): void }) {
@@ -115,11 +153,12 @@ function ConflictFile({ file, isIdle, onSolve }: { file: GitConflict; isIdle: bo
 }
 
 /** What a pull, a merge or a push came to, in words. */
-function outcome(done: Synced, was: 'pull' | 'push' | 'merge'): ReactNode {
+function outcome(done: Synced, was: 'pull' | 'push' | 'merge' | 'commit'): ReactNode {
   const t = m.git
+  if (done.outcome === 'stopped') return t.stopped[was]
   if (done.outcome === 'upToDate') return t.upToDate[was]
   if (done.outcome === 'conflicts') return t.conflictsFound(done.files)
-  if (done.outcome === 'done') return was === 'pull' ? t.pulled(done.commits) : was === 'merge' ? t.merged(done.commits) : <>{t.pushed(done.commits)} {t.pushedOverleaf}</>
+  if (done.outcome === 'done') return was === 'commit' ? t.committed : was === 'pull' ? t.pulled(done.commits) : was === 'merge' ? t.merged(done.commits) : <>{t.pushed(done.commits)} {t.pushedOverleaf}</>
   if (done.outcome === 'diverged') return t.diverged(done.ahead, done.behind)
   if (done.outcome === 'rejected') return t.rejected
   return <>{t.noSignIn} <code>{done.said}</code></>
@@ -176,9 +215,10 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
   const chosen = state?.changed.filter(file => ticked.has(file.path)) ?? []
   const commit = () =>
     work('commit', async () => {
-      await api.gitCommit(chosen.map(file => file.path), aiLine === '' ? message.trim() : `${message.trim()}\n\n${aiLine}`)
-      setMessage(t.messageStart(name))
-      return t.committed
+      const done = await api.gitCommit(chosen.map(file => file.path), aiLine === '' ? message.trim() : `${message.trim()}\n\n${aiLine}`)
+      // a commit that was stopped keeps its message for the next try
+      if (done.outcome !== 'stopped') setMessage(t.messageStart(name))
+      return outcome(done, 'commit')
     })
   const sync = (what: 'pull' | 'push') =>
     work(what, async () => {
@@ -313,7 +353,7 @@ export function SyncDialog({ api, name, getText, beforeWork, onPulled, onSidecar
           </p>
         </>
       )}
-      {working === 'commit' || working === 'build' ? <Working>{t.committing}</Working> : working === 'merge' || working === 'solve' ? <Working>{t.merging}</Working> : working !== null && <Working onStop={() => void api.gitStop()}>{working === 'pull' ? t.pulling : t.pushing}</Working>}
+      {working === 'commit' ? <Working onStop={() => void api.gitStop()}>{t.committing}</Working> : working === 'build' ? <Working>{t.committing}</Working> : working === 'merge' || working === 'solve' ? <Working>{t.merging}</Working> : working !== null && <Working onStop={() => void api.gitStop()}>{working === 'pull' ? t.pulling : t.pushing}</Working>}
       <div ref={outcomeAt}>
         {said !== null && <p className="found" role="status">{said}</p>}
         {error !== '' && <p className="error" role="alert">{error}</p>}

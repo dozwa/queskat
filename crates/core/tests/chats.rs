@@ -75,3 +75,26 @@ fn pasted_text_is_a_chat_only_with_the_authors_marks() {
         assert!(from_text(unmarked).is_none(), "{unmarked}");
     }
 }
+
+#[test]
+fn a_chatgpt_export_that_names_a_message_it_does_not_hold_or_a_time_that_is_none_is_read_as_far_as_it_goes() {
+    let export = serde_json::json!([{
+        "title": "Cut short",
+        "current_node": "gone",
+        "mapping": {
+            "a": { "parent": "before-the-file", "children": ["b"], "message": { "author": { "role": "user" }, "create_time": 1e300, "content": { "parts": ["What is a p-value?"] } } },
+            "b": { "parent": "a", "children": [], "message": { "author": { "role": "assistant" }, "create_time": -5, "content": { "parts": ["A probability."] } } }
+        }
+    }, {
+        "title": "Whole",
+        "current_node": "b",
+        "mapping": {
+            "a": { "parent": "before-the-file", "children": ["b"], "message": { "author": { "role": "user" }, "create_time": 1e300, "content": { "parts": ["What is a p-value?"] } } },
+            "b": { "parent": "a", "children": [], "message": { "author": { "role": "assistant" }, "create_time": 1764000000, "content": { "parts": ["A probability."] } } }
+        }
+    }]);
+    // neither stops the reading; what the export does hold is there
+    let (form, chats) = read(&export.to_string()).unwrap();
+    assert_eq!(form, "chatgpt");
+    assert!(chats.iter().any(|chat| format!("{:?}", chat.turns).contains("p-value")), "{chats:?}");
+}
