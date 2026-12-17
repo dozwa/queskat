@@ -5,7 +5,7 @@ import { LivePanel, ScopePanel, span } from './plan'
 import { SourcesPanel } from './sources'
 import { ProjectPanel } from './project'
 import { seeUse, seeView } from './diagnostics'
-import { Confirmed, Popover } from './parts'
+import { Confirmed, Popover, Working } from './parts'
 import { BuildDialog, DisclosureDialog, LatexDialog, NewDialog, ExportDialog, FeedbackDialog, MovePicturesDialog, PictureDialog, SupportDialog, TermsDialog, UpdateDialog, UsageDialog } from './dialogs'
 import { Tour, TOUR } from './tour'
 import { createEditor, type Editor, type Format } from './editor'
@@ -23,9 +23,11 @@ import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
 
-/** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
+/** How long something takes before the window says that it is at work. */
+const SHOW_WORK_MS = 500
 /** How often unsaved text is kept aside while the author writes. */
 const KEEP_ASIDE_MS = 5000
+/** The side panel is never narrower than this, and the text never narrower than `TEXT_MIN`. */
 const PANEL_MIN = 300
 const TEXT_MIN = 320
 const PANEL_STANDARD = 400
@@ -679,11 +681,25 @@ export function App({ api, makeEditor = createEditor }: Props) {
     )
   }, [api])
 
+  /** What is at work in the window itself, in words: shown only once it takes a moment, so that a quick one does not flash. */
+  const [working, setWorking] = useState('')
+  const slowly = async <T,>(words: string, work: () => Promise<T>): Promise<T> => {
+    const timer = window.setTimeout(() => setWorking(words), SHOW_WORK_MS)
+    try {
+      return await work()
+    } finally {
+      window.clearTimeout(timer)
+      setWorking('')
+    }
+  }
   const leaveIsFine = async () => !isDirty || (await api.confirmLeave())
   /** Puts the document that is being opened into the window. From the call on nothing is saved by itself: the session behind the window may be the new document's already while the text is still the old one's. */
   const arrive = async (opening: () => Promise<Opened>) => {
+    // one document at a time: what was asked for while another is on its way is not done, the window says what it waits for
+    if (leaving.current) return
     leaving.current = true
     window.clearTimeout(autosaving.current)
+    editor.current?.hold(true)
     try {
       // an answer still on its way belongs to the document that is left: it is stopped there, where it is logged as
       // far as it came, and nothing of it is shown in the next document
@@ -692,9 +708,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
         answering.current = false
         await api.stopAnswer().catch(() => {})
       }
-      await show(await opening())
+      await slowly(m.app.opening, async () => show(await opening()))
     } finally {
       leaving.current = false
+      editor.current?.hold(false)
     }
   }
 
@@ -969,8 +986,12 @@ export function App({ api, makeEditor = createEditor }: Props) {
   }
   const copyPicture = async (file: string, into: string) => {
     setChosenPicture(null)
+    const here = docPath.current
     try {
-      placePicture((await api.copyPicture(file, into)).path)
+      const copied = await slowly(m.app.copyingPicture, () => api.copyPicture(file, into))
+      // another document was opened meanwhile: the picture belongs to the one it was chosen for
+      if (docPath.current !== here) return
+      placePicture(copied.path)
       setPicturesFolder(await api.picturesFolder())
     } catch (e) {
       fail(e)
@@ -1034,7 +1055,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     if (!isOpen || !isDirty) return
     const timer = window.setInterval(() => {
       const text = editor.current?.getText()
-      if (text === undefined || leftRef.current !== null || text === keptAside.current) return
+      if (text === undefined || leaving.current || leftRef.current !== null || text === keptAside.current) return
       keptAside.current = text
       api.keepUnsaved(text).catch(() => (keptAside.current = null))
     }, KEEP_ASIDE_MS)
@@ -1188,6 +1209,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         {settings !== null && !settings.isReady && (
           <p className="muted">{m.app.notSetUp(<button className="link" onClick={() => setDialog('settings')}>{m.app.setItUp}</button>)}</p>
         )}
+        {working !== '' && <Working>{working}</Working>}
         {error !== '' && <p className="error" role="alert">{error}</p>}
         <p className="row foot">{version}{bugButton}{tourStep === null && <button className="link" onClick={() => toStep(0)}>{m.app.takeTour}</button>}</p>
         {settingsDialog}
@@ -1257,6 +1279,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         <button data-tour="settings around" onClick={() => setDialog('settings')}>{m.app.settings}</button>
         {bugButton}
       </header>
+      {working !== '' && <Working>{working}</Working>}
       {doc.orphans.length > 0 && !orphansSeen && (
         <div className="notice" role="note">
           {doc.orphans.slice(0, 3).map(orphan => (

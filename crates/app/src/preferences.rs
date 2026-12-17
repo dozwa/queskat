@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 /// The author's preferences. Every field has a standard, so a file from an older version reads.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -260,6 +261,13 @@ pub struct SettingsFile {
     pub preferences: Preferences,
 }
 
+/// Held while one of the editor's own files is read, changed and written: the window's commands run
+/// side by side, and one would otherwise write back what another has just changed.
+pub(crate) fn changing() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// One of the editor's own files (`settings.json`, `state.json`) as JSON; empty when there is none.
 pub(crate) fn read_json(file: &Path, kind: &stored::Kind) -> Value {
     Value::Object(stored::read(&DiskHost, &file.to_string_lossy(), kind).unwrap_or_default())
@@ -288,6 +296,7 @@ impl SettingsFile {
     }
 
     pub fn save_backend(file: &Path, backend: &BackendSettings) -> Result<(), Said> {
+        let _one = changing();
         let mut json = read_json(file, &stored::SETTINGS);
         for (key, value) in json!(backend).as_object().expect("a struct") {
             json[key] = value.clone();
@@ -297,6 +306,7 @@ impl SettingsFile {
 
     /// Saves the preferences, within their limits, and returns them as saved.
     pub fn save_preferences(file: &Path, preferences: Preferences) -> Result<Preferences, Said> {
+        let _one = changing();
         let preferences = preferences.within_limits();
         let mut json = read_json(file, &stored::SETTINGS);
         // what a newer version keeps among the preferences and this one does not know stays
@@ -314,6 +324,7 @@ pub fn last_document(file: &Path) -> Option<String> {
 }
 
 pub fn remember_document(file: &Path, document: &str) {
+    let _one = changing();
     let mut json = read_json(file, &stored::STATE);
     json["lastDocument"] = json!(document);
     let _ = write_json(file, &stored::STATE, &json);
@@ -325,6 +336,7 @@ pub fn is_tour_due(file: &Path) -> bool {
 }
 
 pub fn tour_seen(file: &Path) {
+    let _one = changing();
     let mut json = read_json(file, &stored::STATE);
     json["tourSeen"] = json!(true);
     let _ = write_json(file, &stored::STATE, &json);
@@ -336,6 +348,7 @@ pub fn is_latex_check_due(file: &Path) -> bool {
 }
 
 pub fn latex_asked(file: &Path) {
+    let _one = changing();
     let mut json = read_json(file, &stored::STATE);
     json["latexAsked"] = json!(true);
     let _ = write_json(file, &stored::STATE, &json);

@@ -150,3 +150,20 @@ fn the_last_document_is_remembered_while_it_exists_and_exports_go_to_a_folder_th
     std::fs::create_dir_all(&exports).unwrap();
     assert_eq!(in_export_folder(&beside, &exports.to_string_lossy()), exports.join("thesis.pdf").to_string_lossy());
 }
+
+#[test]
+fn what_is_changed_at_the_same_time_in_the_editors_own_file_is_all_kept() {
+    let folder = std::env::temp_dir().join(format!("queskat-at-once-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for round in 0..20 {
+        let file = folder.join(format!("state-{round}.json"));
+        std::thread::scope(|all| {
+            all.spawn(|| queskat_app::preferences::remember_document(&file, "/work/thesis.md"));
+            all.spawn(|| queskat_app::preferences::tour_seen(&file));
+            all.spawn(|| queskat_app::preferences::latex_asked(&file));
+        });
+        let kept: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!((&kept["lastDocument"], &kept["tourSeen"], &kept["latexAsked"]), (&"/work/thesis.md".into(), &true.into(), &true.into()), "round {round}: {kept}");
+    }
+    let _ = std::fs::remove_dir_all(&folder);
+}

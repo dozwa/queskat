@@ -145,6 +145,7 @@ pub fn skip(state_file: &Path, version: &str) {
 
 /// Notes a version under `what` in the state file, beside what else it holds.
 fn keep(state_file: &Path, what: &str, version: &str) {
+    let _one = crate::preferences::changing();
     let mut json = state(state_file);
     if !json["update"].is_object() {
         json["update"] = json!({});

@@ -141,6 +141,7 @@ export const dialogs = {
   citedSummary: (cited: number, fromZotero: number) => `${cited} cited, ${fromZotero} of them from Zotero.`,
   fontsNotHere: (fonts: string) => `This computer does not have ${fonts}. Those parts of the PDF are set in another typeface. Install the typeface, or choose another one under “Type and layout”.`,
   notFound: (keys: string) => `Not found anywhere, and left as they are in the text: ${keys}.`,
+  writingDisclosure: 'Writing the disclosure…',
   exporting: 'Exporting…',
   // the PDF of a LaTeX document
   buildTitle: 'Build PDF',

@@ -77,6 +77,7 @@ pub fn installation(state: &Path) -> Option<String> {
 /// is none (`new_id` gives random characters); with both taken back the number, and figures that
 /// still waited to be sent, are deleted.
 pub fn decided(state: &Path, preferences: &Preferences, new_id: &dyn Fn() -> String) {
+    let _one = crate::preferences::changing();
     let mut json = read(state);
     let mut usage = json["usage"].as_object().cloned().unwrap_or_default();
     usage.insert("asked".into(), json!(true));
@@ -100,6 +101,7 @@ pub fn decided(state: &Path, preferences: &Preferences, new_id: &dyn Fn() -> Str
 
 /// A session's figures that could not be sent when the editor closed: they wait for the next start.
 pub fn keep_waiting(state: &Path, figures: &Value) {
+    let _one = crate::preferences::changing();
     let mut json = read(state);
     if json["usage"].is_object() {
         json["usage"]["waiting"] = figures.clone();
@@ -109,6 +111,7 @@ pub fn keep_waiting(state: &Path, figures: &Value) {
 
 /// The figures that waited, taken out of the file.
 pub fn take_waiting(state: &Path) -> Option<Value> {
+    let _one = crate::preferences::changing();
     let mut json = read(state);
     let waiting = json["usage"].as_object_mut()?.remove("waiting")?;
     write(state, &json);
@@ -118,6 +121,7 @@ pub fn take_waiting(state: &Path) -> Option<Value> {
 /// Counts of functions used that could not be sent when the editor closed: they wait for the next
 /// start, added to what waits already.
 pub fn keep_features_waiting(state: &Path, message: &Value) {
+    let _one = crate::preferences::changing();
     let mut json = read(state);
     if !json["usage"].is_object() {
         return;
@@ -135,6 +139,7 @@ pub fn keep_features_waiting(state: &Path, message: &Value) {
 
 /// The counts that waited, taken out of the file.
 pub fn take_features_waiting(state: &Path) -> Option<Value> {
+    let _one = crate::preferences::changing();
     let mut json = read(state);
     let waiting = json["usage"].as_object_mut()?.remove("waitingFeatures")?;
     write(state, &json);

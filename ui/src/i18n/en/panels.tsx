@@ -140,6 +140,7 @@ export const panels = {
   keptNotAsLogged: 'Not all of it is as it was kept.',
   takeAway: 'Take away',
   takeAwayThis: (what: string) => `Take away ${what}`,
+  readingFile: 'Reading the file…',
   addFile: 'Add a chat or file…',
   addPasted: 'Paste a chat…',
   chooseChats: (name: string, form: string) => `${name} (${form}): which conversations belong to this work?`,

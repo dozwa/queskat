@@ -102,6 +102,8 @@ export const app = {
     `Logged: ${words} words ${isPasted ? 'you pasted' : 'in your document'} match ${isCorrection ? 'a language correction from an AI answer' : 'text from an AI answer'}. Nothing was changed; the passage will be listed in your disclosure.`,
   outsideChanged: 'This document’s file was changed outside the editor, and your changes here are not saved. Nothing is saved until you choose which text stays; if you take the file’s, yours is kept as a saved state.',
   outsideCompare: 'Compare…',
+  opening: 'Opening the document…',
+  copyingPicture: 'Copying the picture…',
   unsavedLeft: 'The editor stopped before this document was saved. What you had typed until then was kept on this computer, and what you see is the file as it was last saved.',
   unsavedTake: 'Take it back',
   unsavedDrop: 'Drop it',

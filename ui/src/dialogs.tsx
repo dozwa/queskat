@@ -179,16 +179,20 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
   }, [api])
   const cannot = tools === undefined || (options.format !== 'docx' && options.format !== 'pdf') ? '' : !tools.hasPandoc ? m.dialogs.disclosureNoPandoc : options.format === 'pdf' && tools.pdfEngines.length === 0 ? m.dialogs.disclosureNoPdfEngine : ''
 
+  const [isWorking, setWorking] = useState(false)
   const write = async () => {
     try {
       // beside the document: what is there already is replaced only when the author says so
       const existing = await api.disclosureExisting(options)
       if (existing.length > 0 && !(await api.confirmReplace(existing.map(fileName)))) return
+      setWorking(true)
       setExported(await api.exportDisclosure(options))
       setTold(true)
       setError('')
     } catch (e) {
       setError(sayReport(e))
+    } finally {
+      setWorking(false)
     }
   }
 
@@ -269,9 +273,10 @@ export function DisclosureDialog({ api, language, open, hasOutside, project, not
           <pre className="preview" ref={preview}>{exported.register}</pre>
         </>
       )}
+      {isWorking && <Working>{t.writingDisclosure}</Working>}
       <div className="row end">
         <button onClick={onClose}>{exported === null ? t.pictureCancel : t.close}</button>
-        <button className="primary" disabled={nothing !== '' || cannot !== ''} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
+        <button className="primary" disabled={nothing !== '' || cannot !== '' || isWorking} onClick={() => void write()}>{exported === null ? t.writeDisclosure : t.writeAgain}</button>
       </div>
     </Dialog>
   )

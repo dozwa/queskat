@@ -348,3 +348,17 @@ fn a_merge_over_work_that_is_not_committed_changes_nothing_and_says_so() {
     assert!(std::fs::read_to_string(repos.document()).unwrap().contains("Not committed."));
     assert!(!state(&repos.document(), "").unwrap().unwrap().is_merging);
 }
+
+#[test]
+fn two_commits_asked_for_at_once_are_both_made() {
+    let Some(repos) = repos() else { return };
+    let names: Vec<String> = (0..6).map(|n| format!("note-{n}.txt")).collect();
+    names.iter().for_each(|name| repos.write(name, "x\n"));
+    std::thread::scope(|all| {
+        let made: Vec<_> = names.iter().map(|name| all.spawn(|| commit(&repos.mine, std::slice::from_ref(name), name))).collect();
+        for one in made {
+            assert_eq!(one.join().unwrap(), Ok(Synced::Done { commits: 1 }));
+        }
+    });
+    assert_eq!(git(repos.mine(), &["rev-list", "--count", "@{upstream}..HEAD"]).trim(), "6");
+}

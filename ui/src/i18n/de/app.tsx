@@ -96,6 +96,8 @@ export const app: typeof pattern = {
     `Protokolliert: ${words} ${isPasted ? (words === 1 ? 'eingefügtes Wort' : 'eingefügte Wörter') : words === 1 ? 'Wort im Dokument' : 'Wörter im Dokument'} ${words === 1 ? 'stimmt' : 'stimmen'} mit ${isCorrection ? 'einer Sprachkorrektur aus einer KI-Antwort' : 'Text aus einer KI-Antwort'} überein. Nichts wurde geändert; die Stelle wird in der Offenlegung aufgeführt.`,
   outsideChanged: 'Die Datei dieses Dokuments wurde außerhalb des Editors geändert, und Ihre Änderungen hier sind nicht gespeichert. Gespeichert wird erst, wenn Sie gewählt haben, welcher Text bleibt; nehmen Sie den der Datei, wird Ihrer als gespeicherter Stand aufbewahrt.',
   outsideCompare: 'Vergleichen…',
+  opening: 'Dokument wird geöffnet…',
+  copyingPicture: 'Bild wird kopiert…',
   unsavedLeft: 'Der Editor wurde beendet, bevor dieses Dokument gespeichert war. Was Sie bis dahin getippt hatten, wurde auf diesem Computer aufbewahrt; was Sie sehen, ist die Datei, wie sie zuletzt gespeichert wurde.',
   unsavedTake: 'Zurückholen',
   unsavedDrop: 'Verwerfen',

@@ -34,7 +34,7 @@ const plainEditor = (parent: HTMLElement, handlers: EditorHandlers): Editor & Se
   const pictures: string[] = []
   // kept by this editor itself: a late answer to an earlier test's window must not write into the editor of the test that runs now
   const own: { hints: { from: number; to: number }[] } = { hints: [] }
-  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), cursorLine: () => field.value.slice(0, field.selectionStart).split('\n').length, setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
+  lastEditor = { getText: () => field.value, setText: text => void (field.value = text), replaceText: text => void (field.value = text), cursorLine: () => field.value.slice(0, field.selectionStart).split('\n').length, setFormat: writing => void (lastEditor.writing = writing), insert: text => (field.setRangeText(text, field.selectionStart, field.selectionEnd, 'end'), handlers.onChange()), jumpToLine: line => void jumps.push(line), format: (kind, picture) => void (picture === undefined ? formats.push(kind) : pictures.push(picture)), loadPackage: name => (lastEditor.packages.push(name), field.value.includes('\\documentclass')), find: () => void lastEditor.finds.push(1), setView: view => void (lastEditor.view = view), cursorAt: (x, y) => void lastEditor.cursors.push([x, y]), dropAt: point => void lastEditor.drops.push(point), mend: finding => void lastEditor.mends.push(finding), markHints: hints => void (own.hints = hints), get hints() { return own.hints }, check: found => handlers.onChecked?.(found), mends: [], picture: file => handlers.onPicture?.(file), hold: is => void (field.readOnly = is), focus: () => {}, destroy: () => field.remove(), select: (from, to) => handlers.onSelect?.(from, to, [field.value.slice(0, from).split('\n').length, field.value.slice(0, to).split('\n').length]), jumps, formats, pictures, packages: [], finds: [], cursors: [], drops: [], view: null }
   return lastEditor
 }
 let lastEditor: Editor & Seen
@@ -2914,6 +2914,33 @@ test('Escape closes a dialog', async () => {
   await user.click(await screen.findByLabelText('Format'))
   await user.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByLabelText('Format')).toBeNull())
+})
+
+test('while a document takes long to open the window says so, takes nothing typed for the old one, and opens no second one', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  api.pickDocument = async () => '/work/methods.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const field = screen.getByRole('textbox', { name: 'Document' }) as HTMLTextAreaElement
+  const before = field.value
+  const opened = await api.openDocument('/work/methods.md')
+  const asked: string[] = []
+  let arrives: (document: typeof opened) => void = () => {}
+  api.openDocument = path => (asked.push(path), new Promise(resolve => (arrives = resolve)))
+  await user.keyboard('{Control>}o{/Control}')
+  expect(await screen.findByText('Opening the document…')).toBeTruthy()
+  await user.type(field, 'lost words')
+  expect(field.value).toBe(before)
+  await user.keyboard('{Control>}o{/Control}')
+  await user.keyboard('{Control>}s{/Control}')
+  expect(asked).toHaveLength(1)
+  expect(calls.saved).toEqual([])
+  arrives({ ...opened, text: 'The other one.' })
+  await waitFor(() => expect(field.value).toBe('The other one.'))
+  await waitFor(() => expect(screen.queryByText('Opening the document…')).toBeNull())
+  await user.type(field, ' And on.')
+  expect(field.value).toBe('The other one. And on.')
 })
 
 test('an answer that is still coming in when another document is opened is stopped where it was asked, and nothing of it shows in the new document', async () => {

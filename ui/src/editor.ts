@@ -355,6 +355,8 @@ export type Editor = {
   /** Opens the bar for finding and replacing, with the cursor in it. */
   find(): void
   setView(view: View): void
+  /** While another document is on its way the text takes nothing typed, pasted or undone: it is about to go. What the window itself puts there still comes in. */
+  hold(isHeld: boolean): void
   /** Puts the cursor at a point of the window, for what is dropped there. Outside the text it stays where it is. */
   cursorAt(x: number, y: number): void
   /** Shows where files held over that point of the window would be put: there, or at the cursor when the point is outside the text. Null takes the mark away. */
@@ -407,6 +409,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
   const [numbering, styling, spelling, marking, lining, setting, speaking] = [new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment(), new Compartment()]
   // what can be undone belongs to one document: a compartment of its own, so that another document starts with nothing to undo
   const undoing = new Compartment()
+  const holding = new Compartment()
   // what the document is written in, and whether the author asked for the plain source: together they say how the text is styled
   let [isLatex, isSource] = [false, false]
   // a YAML block at the top of a markdown document is front matter, not a heading
@@ -432,6 +435,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       doc: '',
       extensions: [
         undoing.of(history()),
+        holding.of([]),
         searching(),
         keymap.of([
           indentWithTab,
@@ -526,6 +530,7 @@ export function createEditor(parent: HTMLElement, handlers: EditorHandlers): Edi
       isLatex = writing === 'latex'
       view.dispatch({ effects: [speaking.reconfigure(spoken()), styling.reconfigure(styledNow())] })
     },
+    hold: isHeld => view.dispatch({ effects: holding.reconfigure(isHeld ? [EditorState.readOnly.of(true), EditorState.changeFilter.of(transaction => transaction.annotation(fromOutside) === true)] : []) }),
     replaceText: text => {
       const changes = changesTo(view.state.doc.toString(), text)
       if (changes.length > 0) view.dispatch({ changes, annotations: [fromOutside.of(true), Transaction.addToHistory.of(false)] })

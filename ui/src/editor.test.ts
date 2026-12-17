@@ -122,6 +122,20 @@ test('a table is a block of its own, with a first cell to type over', () => {
   expect(editing('Some text.\n[]').after('table')).toBe(`Some text.\n\n${table}`)
 })
 
+test('a text that is held takes nothing from the author, and still the text that comes in its place', () => {
+  const { editor, view } = editing('One.[]')
+  editor.hold(true)
+  view.dispatch({ changes: { from: 0, insert: 'typed' }, userEvent: 'input.type' })
+  editor.insert('pasted')
+  editor.format('bold')
+  expect(editor.getText()).toBe('One.')
+  editor.setText('Two.')
+  expect(editor.getText()).toBe('Two.')
+  editor.hold(false)
+  editor.insert('Now ')
+  expect(editor.getText()).toBe('Now Two.')
+})
+
 test('line numbers and the source view are switched on and off, and neither changes the text', () => {
   const { editor, parent, changes } = editing('# Title\n\nSome **bold** text.[]')
   const before = changes.length

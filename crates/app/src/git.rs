@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 /// The endings of files LaTeX makes while it builds: not the author's work, and never offered for a commit.
@@ -163,6 +163,13 @@ struct Ran {
 
 /// The step that can be stopped now (a pull, a push, a commit), if one is under way.
 static UNDER_WAY: Mutex<Option<Arc<AtomicBool>>> = Mutex::new(None);
+
+/// Held by each step that writes, so that no two do at once: the window's commands run side by side,
+/// and git refuses a second one while the first has its lock. Looking does not wait for it.
+fn writing() -> MutexGuard<'static, ()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    ONE.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// How long a look at the repository may take: nothing in the window can stop it.
 const LONGEST_LOOK: Duration = Duration::from_secs(120);
@@ -507,6 +514,7 @@ fn add_lines(file: &Path, lines: &[&str]) -> Result<(), Said> {
 
 /// Keeps the author's answer about the editor's own files, and does what it says.
 pub fn set_sidecar(root: &str, choice: Sidecar) -> Result<(), Said> {
+    let _one = writing();
     match choice {
         Sidecar::Exclude => {
             let path = look(root, &["rev-parse", "--git-path", "info/exclude"])?;
@@ -538,6 +546,7 @@ fn refused_now(root: &str) -> Result<(), Said> {
 
 /// Commits these files and no others: what was staged outside the editor stays staged, and is not in this commit.
 pub fn commit(root: &str, paths: &[String], message: &str) -> Result<Synced, Said> {
+    let _one = writing();
     commit_until(root, paths, message, &Step::begin().0)
 }
 
@@ -594,6 +603,7 @@ fn no_identity(said: &str) -> Option<Said> {
 /// Takes build files out of the versioning (they stay on disk), names their kinds in `.gitignore`
 /// and commits that, as a commit of its own. Refused while other changes are staged, which the commit would take along.
 pub fn untrack_build(root: &str, paths: &[String], message: &str) -> Result<(), Said> {
+    let _one = writing();
     if paths.is_empty() {
         return Ok(());
     }
@@ -677,6 +687,7 @@ fn branch_state(root: &str) -> Result<Status, Said> {
 /// Fetches, and moves the branch forward where that is all there is to do. Where both sides
 /// have commits of their own, nothing is changed and the outcome says so.
 pub fn pull(root: &str) -> Result<Synced, Said> {
+    let _one = writing();
     let step = Step::begin();
     branch_state(root)?;
     let Some(fetched) = run_until(root, &["fetch", "--quiet"], &step.0)? else { return Ok(Synced::Stopped) };
@@ -707,6 +718,7 @@ pub fn pull(root: &str) -> Result<Synced, Said> {
 
 /// Pushes the branch's commits to the branch it follows, plainly: what the server refuses is not forced.
 pub fn push(root: &str) -> Result<Synced, Said> {
+    let _one = writing();
     let step = Step::begin();
     let status = branch_state(root)?;
     if status.ahead == 0 {
@@ -822,6 +834,7 @@ fn unmerged(root: &str) -> Result<Vec<(String, String)>, Said> {
 /// Merges what the server has (as of the last pull) into the branch. Where git puts both sides
 /// together by itself, that is a commit; where not, the merge waits for the author.
 pub fn merge(root: &str) -> Result<Synced, Said> {
+    let _one = writing();
     let status = branch_state(root)?;
     if status.behind == 0 {
         return Ok(Synced::UpToDate);
@@ -869,6 +882,7 @@ pub fn conflicts(root: &str, document: &str) -> Result<Vec<Conflict>, Said> {
 /// Solves one file of the merge: a text place by place (one answer for each), any other file
 /// whole (one answer, mine or theirs). The file is then marked as solved; the merge is not finished by it.
 pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), Said> {
+    let _one = writing();
     if !is_merging(root) {
         return Err(said!("git.no-merge", "No merge is under way in this repository."));
     }
@@ -909,6 +923,7 @@ pub fn resolve(root: &str, path: &str, takes: &[Take]) -> Result<(), Said> {
 
 /// Stops the merge: the folder is again as it was before it.
 pub fn abort_merge(root: &str) -> Result<(), Said> {
+    let _one = writing();
     if !is_merging(root) {
         return Ok(());
     }
@@ -921,6 +936,7 @@ pub fn abort_merge(root: &str) -> Result<(), Said> {
 
 /// Finishes the merge with its commit, once every conflict is solved.
 pub fn finish_merge(root: &str) -> Result<(), Said> {
+    let _one = writing();
     if !is_merging(root) {
         return Err(said!("git.no-merge", "No merge is under way in this repository."));
     }

@@ -8,7 +8,7 @@ import type { Live } from './App'
 import { m } from './i18n'
 import { linkLines, USE_LABELS, when } from './text'
 import { More } from './more'
-import { Confirmed } from './parts'
+import { Confirmed, Working } from './parts'
 import { sayReport } from './said'
 
 type Node = { type: string; children?: Node[]; data?: { hProperties?: Record<string, unknown> } }
@@ -669,10 +669,13 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
     </label>
   )
   const add = (added: NewAttachment) => setStated(now => ({ ...now, add: [...now.add, added] }))
+  /** A chosen file is being read: an export of years of chats takes a while. */
+  const [isReading, setReading] = useState(false)
   const choose = async () => {
     try {
       const path = await chats.pick()
       if (path === null) return
+      setReading(true)
       const found = await chats.read(path)
       setSeen(now => ({ ...now, [path]: found }))
       setProblem('')
@@ -681,6 +684,8 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
       else setProblem(t.tooLargeToKeep(found.name))
     } catch (e) {
       setProblem(sayReport(e))
+    } finally {
+      setReading(false)
     }
   }
   return (
@@ -750,10 +755,11 @@ function ExternalDialog({ start, chats, onSave, onClose }: { start: ExternalUse;
         )}
         {offered === null && pasted === null && (
           <div className="row">
-            <button onClick={() => void choose()}>{t.addFile}</button>
+            <button disabled={isReading} onClick={() => void choose()}>{t.addFile}</button>
             <button onClick={() => setPasted('')}>{t.addPasted}</button>
           </div>
         )}
+        {isReading && <Working>{t.readingFile}</Working>}
         {problem !== '' && <p className="error" role="alert">{problem}</p>}
       </section>
       <div className="row end">

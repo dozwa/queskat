@@ -170,6 +170,7 @@ export const dialogs: typeof pattern = {
   citedSummary: (cited, fromZotero) => `${cited} zitiert, davon ${fromZotero} aus Zotero.`,
   fontsNotHere: fonts => `Dieser Computer hat ${fonts} nicht. Diese Teile des PDFs sind in einer anderen Schrift gesetzt. Installieren Sie die Schrift, oder wählen Sie unter „Schrift und Layout“ eine andere.`,
   notFound: keys => `Nirgends gefunden und im Text unverändert gelassen: ${keys}.`,
+  writingDisclosure: 'Offenlegung wird geschrieben…',
   exporting: 'Export läuft…',
   exportButton: 'Exportieren',
   feedbackTitle: 'Rückmeldung',

@@ -50,6 +50,7 @@ fn write(file: &Path, mut json: Value, support: Support) {
 
 /// Counts one start of the editor, and says whether it asks this time.
 pub fn started(file: &Path) -> Asking {
+    let _one = crate::preferences::changing();
     let (json, mut support) = read(file);
     support.starts = support.starts.saturating_add(1);
     write(file, json, support);
@@ -59,6 +60,7 @@ pub fn started(file: &Path) -> Asking {
 /// The author answered: 'feedback' or 'coffee' (asked again after twenty starts), 'star' (never
 /// asked for again; the rest after ten), or anything else for "not now" (again after ten).
 pub fn answered(file: &Path, what: &str) {
+    let _one = crate::preferences::changing();
     let (json, mut support) = read(file);
     let wait = if matches!(what, "feedback" | "coffee") { AFTER_GIVING } else { EVERY };
     // a longer wait that is already running is not cut short by a later "not now"
