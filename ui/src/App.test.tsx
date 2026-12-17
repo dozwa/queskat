@@ -374,6 +374,10 @@ function standIn(options: { /** The points an expert's first answer is a report 
       disk.theirs = null
     },
     gitState: async () => repository.state,
+    gitTrust: async (programs, isTrusted) => {
+      calls.git.push(`trust ${programs.map(program => program.setting).join(' ')} ${isTrusted}`)
+      if (repository.state !== null) repository.state = isTrusted ? { ...repository.state, programs: undefined, isLeftOff: false } : { ...repository.state, isLeftOff: true }
+    },
     gitSetSidecar: async choice => {
       calls.git.push(`sidecar ${choice}`)
       if (repository.state !== null) repository.state = { ...repository.state, sidecar: choice }
@@ -4227,6 +4231,40 @@ test('a document in no repository has no sync, and one whose question was answer
   render(<App api={second.api} makeEditor={plainEditor} />)
   await documentOpened()
   expect(await screen.findByRole('button', { name: /Sync…/ })).toBeTruthy()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+test('a repository that names programs of its own is asked about before anything of git runs, and its own files only after a yes', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn({ git: { branch: null, sidecar: null, programs: [{ setting: 'filter.sent.clean', runs: './tools/clean.sh', mark: '' }] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  const name = { name: 'Do you trust this repository?' }
+  let dialog = within(await screen.findByRole('dialog', name))
+  expect(dialog.getByText('./tools/clean.sh')).toBeTruthy()
+  // "Not now" answers nothing
+  await user.click(dialog.getByRole('button', { name: 'Not now' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.git).toEqual([])
+  // the button at the top leads back to the question, not to the sync dialog
+  await user.click(screen.getByRole('button', { name: /Sync…/ }))
+  dialog = within(await screen.findByRole('dialog', name))
+  await user.click(dialog.getByRole('button', { name: 'Leave git off here' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  // an author who thinks again: what was answered is not offered once more
+  await user.click(screen.getByRole('button', { name: /Sync…/ }))
+  dialog = within(await screen.findByRole('dialog', name))
+  expect(dialog.queryByRole('button', { name: 'Leave git off here' })).toBeNull()
+  await user.click(dialog.getByRole('button', { name: 'Trust this repository' }))
+  expect(await screen.findByRole('dialog', { name: 'This document lies in a git repository' })).toBeTruthy()
+  expect(calls.git).toEqual(['trust filter.sent.clean false', 'trust filter.sent.clean true'])
+})
+
+test('a repository where git was left off is not asked about again', async () => {
+  const { api } = standIn({ git: { branch: null, sidecar: null, isLeftOff: true, programs: [{ setting: 'hooks/pre-commit', runs: '/work/.git/hooks/pre-commit', mark: 'ab' }] } })
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect((await screen.findByRole('button', { name: /Sync…/ })).getAttribute('title')).toContain('git is off here')
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 

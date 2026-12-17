@@ -52,6 +52,9 @@ impl Bridge {
         let projects = std::env::var("QUESKAT_SETTINGS").ok().filter(|folder| !folder.trim().is_empty()).map(|folder| format!("{folder}/projects"));
         let (session, mut opened) = Session::open_in(Arc::new(DiskHost), &self.document.lock().unwrap().clone(), projects.as_deref())?;
         session.set_kept_states(self.preferences.lock().unwrap().states_to_keep());
+        if let Ok(folder) = std::env::var("QUESKAT_SETTINGS") {
+            session.set_trust_file(&std::path::Path::new(&folder).join("state.json"));
+        }
         let mut open = self.session.lock().unwrap();
         queskat_app::unsaved::hand_over(open.as_deref(), &session, &mut opened);
         *open = Some(Arc::new(session));
@@ -213,6 +216,10 @@ impl Bridge {
             }
             "keep_document" => Ok(self.session()?.keep_mine().map(|_| Value::Null)?),
             "git_state" => Ok(self.session()?.git_state(&text("documentText")).map(|found| json!(found))?),
+            "git_trust" => {
+                let programs: Vec<queskat_app::trust::Program> = serde_json::from_value(args["programs"].clone()).map_err(|e| e.to_string())?;
+                Ok(self.session()?.answer_trust(&programs, args["isTrusted"] == json!(true)).map(|_| Value::Null)?)
+            }
             "git_set_sidecar" => {
                 let choice = serde_json::from_value(args["choice"].clone()).map_err(|e| e.to_string())?;
                 Ok(queskat_app::git::set_sidecar(&self.session()?.git_root()?, choice).map(|_| Value::Null)?)

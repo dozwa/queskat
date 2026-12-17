@@ -12,7 +12,7 @@ import { createEditor, type Editor, type Format } from './editor'
 import type { Finding } from './exportcheck'
 import type { LatexHints } from './api'
 import { FormatBar, MarkdownHelp } from './formatbar'
-import { SidecarDialog, SyncDialog } from './git'
+import { SidecarDialog, SyncDialog, TrustDialog } from './git'
 import { AskPanel, LogPanel } from './panels'
 import { language as shownLanguage, languageFor, m, setLanguage } from './i18n'
 import { type Action, type Preferences, STANDARD, TABS, TAB_OF, type Tab, type TabAction, applyLook, keysOf, shortcutsOf, showKeys } from './preferences'
@@ -23,6 +23,8 @@ import { MODEL_NOTICE, when } from './text'
 import sign from './assets/queskat-sign.png'
 import { sayReport } from './said'
 
+/** The repository names programs the author did not say yes to: nothing of git is run there. */
+const isGitOff = (git: GitState | null) => (git?.programs?.length ?? 0) > 0
 /** How long something takes before the window says that it is at work. */
 const SHOW_WORK_MS = 500
 /** How often unsaved text is kept aside while the author writes. */
@@ -128,7 +130,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const [thread, setThread] = useState<ThreadMessage[]>([])
   const [live, setLive] = useState<Live | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'new' | 'disclosure' | 'export' | 'build' | 'latex' | 'markdown' | 'feedback' | 'bug' | 'states' | 'outside' | 'sync' | 'sidecar' | 'trust' | null>(null)
   /** The repository the document lies in; null for a document in none, or where git is not there. */
   const [git, setGit] = useState<GitState | null>(null)
   /** The answer about the editor's own files that the author is changing; undefined when they are asked for the first time. */
@@ -587,7 +589,10 @@ export function App({ api, makeEditor = createEditor }: Props) {
       // in a repository the author says once what happens to the editor's own files there
       const repository = await api.gitState(opened.text).catch(() => null)
       setGit(repository)
-      if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
+      // one that names programs of its own: first whether git may run there at all
+      if (isGitOff(repository)) {
+        if (repository?.isLeftOff !== true) setDialog(now => now ?? 'trust')
+      } else if (repository !== null && repository.sidecar === null && repository.refused === undefined) {
         setSidecarWas(null)
         setDialog(now => now ?? 'sidecar')
       }
@@ -1269,7 +1274,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           <CountDetail whole={{ words: log.words, chars: log.chars }} selected={selected} figures={figures} latex={isLatex ? latexWhole : null} />
         </Popover>
         {git !== null && (
-          <button onClick={() => setDialog('sync')} title={m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
+          <button onClick={() => setDialog(isGitOff(git) ? 'trust' : 'sync')} title={isGitOff(git) ? m.git.openOff : m.git.openTitle(git.branch ?? '–', git.changed.length, git.ahead, git.behind)}>
             {m.git.open}
             {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging) !== '' && <span className="git-marks"> {m.git.marks(git.changed.length, git.ahead, git.behind, git.isMerging)}</span>}
           </button>
@@ -1541,6 +1546,24 @@ export function App({ api, makeEditor = createEditor }: Props) {
       {dialog === 'outside' && outside === null && left !== null && <OutsideDialog words={m.dialogs.unsaved} present={editor.current?.getText() ?? ''} theirs={left} onTake={() => void takeLeft()} onKeep={() => void dropLeft()} onClose={() => setDialog(null)} />}
       {dialog === 'outside' && outside !== null && <OutsideDialog present={editor.current?.getText() ?? ''} theirs={outside} onTake={() => void takeOutside()} onKeep={() => void keepMine()} onClose={() => setDialog(null)} />}
       {dialog === 'states' && <StatesDialog api={api} getText={() => editor.current?.getText() ?? ''} isKeeping={preferences.keepStates} onRestored={text => (editor.current?.setText(text), setDirty(false), setError(''), void refreshLog())} onClose={() => setDialog(null)} />}
+      {dialog === 'trust' && git !== null && isGitOff(git) && (
+        <TrustDialog
+          api={api}
+          root={git.root}
+          programs={git.programs ?? []}
+          isLeftOff={git.isLeftOff === true}
+          onAnswered={async isTrusted => {
+            setDialog(null)
+            const found = await lookAtGit()
+            // the question about the editor's own files waited for this one
+            if (isTrusted && found !== null && !isGitOff(found) && found.sidecar === null && found.refused === undefined) {
+              setSidecarWas(null)
+              setDialog(now => now ?? 'sidecar')
+            }
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === 'sidecar' && <SidecarDialog api={api} was={sidecarWas} onAnswered={() => (setDialog(sidecarWas === null ? null : 'sync'), void lookAtGit())} onClose={() => setDialog(sidecarWas === null ? null : 'sync')} />}
       {dialog === 'sync' && doc !== null && (
         <SyncDialog

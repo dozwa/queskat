@@ -321,7 +321,8 @@ identifier, so the dev app and the alpha do not share keys.
   outside; a conflict is read from git's marks in the file and solved by writing the file anew. Its
   tests (`tests/git.rs`) make their own repositories and need git. `child.rs` is the one way
   git and LaTeX are run: in a group of their own, so that a stop reaches what they started, and never waited for
-  without end. A command of the window that can take long does its work through `apart` in
+  without end. `trust.rs` finds the programs a repository's own settings and hooks name; until the author said
+  that they trust it, `Session::git_root` refuses, and every step of git goes through that. A command of the window that can take long does its work through `apart` in
   `src-tauri/src/main.rs`; the head of that function says which commands stay on the main thread and why.
   `usage.rs` is everything the editor tells its maker, and only with consent: the three messages
   (a sign of use, a session's figures, the functions used), what is counted for them while the

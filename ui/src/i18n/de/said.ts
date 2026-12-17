@@ -114,6 +114,8 @@ export const said: typeof pattern = {
   'files.not-written': '{file} konnte nicht geschrieben werden: {why}',
   'files.this-not-read': 'Die Datei konnte nicht gelesen werden: {why}',
   'files.this-not-written': 'Die Datei konnte nicht geschrieben werden: {why}',
+  'git.not-trusted': 'Dieses Repository nennt Programme, die git ausführen würde, und Sie haben nicht gesagt, dass Sie ihm vertrauen. Bis dahin tut der Editor hier nichts mit git.',
+  'git.settings-not-read': 'Die Einstellungen dieses Repositorys konnten nicht gelesen werden, deshalb führt der Editor hier kein git aus: {why}',
   'git.too-long': 'git hat nicht innerhalb von {minutes} Minuten geantwortet und wurde angehalten.',
   'git.answer-not-kept': 'Die Antwort konnte nicht in den Einstellungen des Repositorys festgehalten werden: {why}',
   'git.branch-follows-none': 'Der Zweig {branch} folgt noch keinem Zweig auf dem Server. Pushen Sie ihn einmal im Terminal mit `git push -u origin {branch}`; danach synchronisiert ihn der Editor.',

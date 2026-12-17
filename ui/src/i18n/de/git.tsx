@@ -2,6 +2,7 @@ import type { git as pattern } from '../en/git'
 
 export const git: typeof pattern = {
   open: 'Sync…',
+  openOff: 'git ist hier aus, bis Sie sagen, dass Sie diesem Repository vertrauen',
   openTitle: (branch, changed, ahead, behind) => `Zweig ${branch}: ${changed} ${changed === 1 ? 'Datei' : 'Dateien'} geändert, ${ahead} zu pushen, ${behind} zu pullen (Stand der letzten Abfrage beim Server)`,
   marks: (changed, ahead, behind, isMerging = false) => [isMerging ? 'Zusammenführen läuft' : '', changed > 0 ? `${changed} geändert` : '', ahead > 0 ? `↑${ahead}` : '', behind > 0 ? `↓${behind}` : ''].filter(part => part !== '').join(' · '),
   title: 'Committen und synchronisieren',
@@ -83,6 +84,13 @@ export const git: typeof pattern = {
   buildMessage: 'Stop versioning LaTeX build files',
   buildDone: 'Die Build-Dateien sind aus der Versionierung; der Commit ist angelegt. Mit Push geht er an den Server.',
   close: 'Schließen',
+  trustTitle: 'Vertrauen Sie diesem Repository?',
+  trustWhat: root => <>Das Git-Repository in {root} bringt eigene Einstellungen mit, die Programme nennen. git würde sie ausführen, wenn der Editor das Repository ansieht, committet oder synchronisiert.</>,
+  trustRisk: 'Das ist üblich, wo Sie oder Ihre Gruppe sie eingerichtet haben. In einem Ordner, den Ihnen jemand geschickt hat, könnte ein solches Programm auf diesem Rechner alles tun, was Sie auch können.',
+  trustPrograms: 'Programme, die das Repository nennt',
+  trustUntil: 'Bis Sie ihm vertrauen, führt der Editor hier kein git aus. Schreiben und speichern können Sie wie immer, und antworten auch später über „Sync…“ oben.',
+  trustNo: 'git hier auslassen',
+  trustYes: 'Diesem Repository vertrauen',
   sidecarTitle: 'Dieses Dokument liegt in einem Git-Repository',
   sidecarWhat: folders => (
     <>

@@ -21,6 +21,7 @@ pub mod shown;
 pub mod states;
 pub mod support;
 pub mod terms;
+pub mod trust;
 pub mod unsaved;
 pub mod update_check;
 pub mod usage;
@@ -551,6 +552,8 @@ pub struct Session {
     kept_states: std::sync::atomic::AtomicU32,
     /// Set to stop the build of a LaTeX document's PDF that is running.
     build_stop: Arc<AtomicBool>,
+    /// The editor's file with the author's answers about repositories that name programs (`trust`); None where there is none, and then none is trusted.
+    trust_file: Mutex<Option<std::path::PathBuf>>,
     /// Unsaved text from before the editor last stopped is offered and the author has not chosen yet (`unsaved`).
     unsaved_offered: AtomicBool,
 }
@@ -792,6 +795,7 @@ impl Session {
             kept_states: Default::default(),
             unsaved_offered: AtomicBool::new(opened.unsaved.is_some()),
             build_stop: Default::default(),
+            trust_file: Default::default(),
         };
         session.remember_place();
         session.refresh_linked();

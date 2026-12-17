@@ -96,6 +96,7 @@ export const bridgeApi: Api = {
   keepUnsaved: text => call('keep_unsaved', { text }),
   dropUnsaved: () => call('drop_unsaved'),
   gitState: documentText => call('git_state', { documentText }),
+  gitTrust: (programs, isTrusted) => call('git_trust', { programs, isTrusted }),
   gitSetSidecar: choice => call('git_set_sidecar', { choice }),
   gitCommit: (paths, message) => call('git_commit', { paths, message }),
   gitUntrackBuild: (paths, message) => call('git_untrack_build', { paths, message }),

@@ -930,6 +930,9 @@ dialog.git-dialog section { margin-top: 14px; }
 dialog.git-dialog .git-files { display: grid; gap: 4px; max-height: 30vh; overflow: auto; margin: 6px 0; padding: 1px; list-style: none; }
 dialog.git-dialog .git-files li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 dialog.git-dialog .git-files label { display: flex; gap: 6px; align-items: baseline; }
+dialog.git-dialog .git-programs { display: grid; gap: 6px; max-height: 30vh; overflow: auto; margin: 10px 0; padding: 1px; list-style: none; }
+dialog.git-dialog .git-programs li { display: grid; gap: 1px; }
+dialog.git-dialog .git-programs code { white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog.git-dialog .git-message { display: grid; gap: 4px; margin-top: 10px; }
 dialog.git-dialog .git-message textarea { width: 100%; resize: vertical; font: inherit; }
 dialog.git-dialog .git-choices { display: grid; gap: 10px; margin: 12px 0; padding: 0; border: 0; }

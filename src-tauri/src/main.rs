@@ -893,6 +893,9 @@ fn open_here(app: &tauri::AppHandle, path: &str) -> Result<Opened, Said> {
     let _one = editor.opening.lock().unwrap_or_else(PoisonError::into_inner);
     let (session, mut opened) = Session::open_in(Arc::new(DiskHost), path, projects_folder(app).as_deref())?;
     apply_here(&session, &read_file(app).preferences);
+    if let Some(state) = state_file(app) {
+        session.set_trust_file(&state);
+    }
     let before = editor.session.lock().unwrap().clone();
     queskat_app::unsaved::hand_over(before.as_deref(), &session, &mut opened);
     *editor.session.lock().unwrap() = Some(Arc::new(session));
@@ -1056,6 +1059,13 @@ fn document_on_disk(editor: State<Editor>) -> Result<queskat_app::disk::OnDisk, 
 async fn git_state(editor: State<'_, Editor>, document_text: String) -> Result<Option<queskat_app::git::GitState>, Said> {
     let session = editor.session()?;
     apart(move || session.git_state(&document_text)).await
+}
+
+/// Whether the author trusts the open document's repository with the programs it names, as they were shown.
+#[tauri::command]
+async fn git_trust(editor: State<'_, Editor>, programs: Vec<queskat_app::trust::Program>, is_trusted: bool) -> Result<(), Said> {
+    let session = editor.session()?;
+    apart(move || session.answer_trust(&programs, is_trusted)).await
 }
 
 /// What the author answered about the editor's own files in this repository.
@@ -1766,6 +1776,7 @@ fn main() {
             keep_unsaved,
             drop_unsaved,
             git_state,
+            git_trust,
             git_set_sidecar,
             git_commit,
             git_untrack_build,

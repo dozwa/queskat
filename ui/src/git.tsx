@@ -2,7 +2,7 @@
 // in which the author commits what they chose, pulls and pushes. The app does the work through
 // the git installed on the computer; this is what the author sees of it.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import type { Api, GitConflict, GitState, Sidecar, Synced, Take } from './api'
+import type { Api, GitConflict, GitProgram, GitState, Sidecar, Synced, Take } from './api'
 import { m } from './i18n'
 import { Dialog, Working } from './parts'
 import { sayReport } from './said'
@@ -11,6 +11,44 @@ const text = sayReport
 const CHOICES: Sidecar[] = ['exclude', 'ignore', 'commit']
 const TAKES: Take[] = ['mine', 'theirs', 'both']
 type Work = 'commit' | 'pull' | 'push' | 'build' | 'merge' | 'solve'
+
+/**
+ * Asked when a document in a repository is opened that names programs of its own for git to run:
+ * nothing of git is run there before the author says yes. The first button changes nothing, so
+ * that a press of Enter in haste trusts nobody.
+ */
+export function TrustDialog({ api, root, programs, isLeftOff, onAnswered, onClose }: { api: Api; root: string; programs: GitProgram[]; /** The author chose before to leave git off. */ isLeftOff: boolean; onAnswered(isTrusted: boolean): void; onClose(): void }) {
+  const t = m.git
+  const [error, setError] = useState('')
+  const answer = async (isTrusted: boolean) => {
+    try {
+      await api.gitTrust(programs, isTrusted)
+      onAnswered(isTrusted)
+    } catch (e) {
+      setError(text(e))
+    }
+  }
+  return (
+    <Dialog title={t.trustTitle} onClose={onClose} className="git-dialog">
+      <p>{t.trustWhat(<code>{root}</code>)}</p>
+      <p className="stays">{t.trustRisk}</p>
+      <ul className="git-programs" aria-label={t.trustPrograms}>
+        {programs.map((program, at) => (
+          <li key={at}>
+            <span className="muted stays">{program.setting}</span> <code>{program.runs}</code>
+          </li>
+        ))}
+      </ul>
+      <p className="muted stays">{t.trustUntil}</p>
+      {error !== '' && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        <button onClick={onClose}>{t.sidecarLater}</button>
+        {!isLeftOff && <button onClick={() => void answer(false)}>{t.trustNo}</button>}
+        <button className="primary" onClick={() => void answer(true)}>{t.trustYes}</button>
+      </div>
+    </Dialog>
+  )
+}
 
 /** The three answers about the editor's own files, each with what it means said beside it. */
 function SidecarChoices({ chosen, onChoose }: { chosen: Sidecar; onChoose(choice: Sidecar): void }) {

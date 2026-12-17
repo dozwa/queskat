@@ -9,6 +9,7 @@
 
 use crate::child::{self, End};
 use crate::export::find_program;
+use crate::trust::{self, Program};
 use queskat_core::said;
 use queskat_core::said::Said;
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,11 @@ pub struct Changed {
 #[serde(rename_all = "camelCase")]
 pub struct GitState {
     pub root: String,
+    /// Programs the repository names that the author did not say yes to (`trust`): then nothing was looked at, and nothing else here says anything.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub programs: Vec<Program>,
+    /// The author answered that git stays off here: they are not asked again by themselves.
+    pub is_left_off: bool,
     /// None with a detached HEAD.
     pub branch: Option<String>,
     /// The branch on the server this one follows, as `origin/main`.
@@ -155,10 +161,10 @@ pub enum Synced {
 }
 
 /// What a command of git gave back.
-struct Ran {
-    ok: bool,
-    out: String,
-    err: String,
+pub(crate) struct Ran {
+    pub ok: bool,
+    pub out: String,
+    pub err: String,
 }
 
 /// The step that can be stopped now (a pull, a push, a commit), if one is under way.
@@ -248,7 +254,7 @@ fn finish(command: Command, stop: &AtomicBool, longest: Option<Duration>) -> Res
 }
 
 /// A look at the repository, which changes nothing: ended when it takes too long.
-fn look(folder: impl AsRef<Path>, args: &[&str]) -> Result<Ran, Said> {
+pub(crate) fn look(folder: impl AsRef<Path>, args: &[&str]) -> Result<Ran, Said> {
     Ok(finish(command_in(folder.as_ref(), args)?, &AtomicBool::new(false), Some(LONGEST_LOOK))?.expect("nobody stops a look"))
 }
 
@@ -458,6 +464,8 @@ pub fn state(document: &str, text: &str) -> Result<Option<GitState>, Said> {
     Ok(Some(GitState {
         refused: refusal(&root, &status, has_remote),
         root,
+        programs: Vec::new(),
+        is_left_off: false,
         branch: status.branch,
         upstream: status.upstream,
         has_remote,
@@ -957,6 +965,10 @@ pub fn finish_merge(root: &str) -> Result<(), Said> {
     Ok(())
 }
 
+fn no_repository() -> Said {
+    said!("git.no-repository", "This document does not lie in a git repository.")
+}
+
 impl crate::Session {
     /// The conflicts of the merge under way in the open document's repository.
     pub fn git_conflicts(&self) -> Result<Vec<Conflict>, Said> {
@@ -966,6 +978,11 @@ impl crate::Session {
     /// The repository the open document lies in, with how often the AI was asked since the
     /// document's last commit; None for a document in no repository.
     pub fn git_state(&self, document_text: &str) -> Result<Option<GitState>, Said> {
+        let Some(root) = root_of(&self.workspace.sidecar.document) else { return Ok(None) };
+        let (programs, answer) = self.trust(&root)?;
+        if !programs.is_empty() && answer != Some(true) {
+            return Ok(Some(GitState { root, programs, is_left_off: answer == Some(false), ..Default::default() }));
+        }
         let Some(mut found) = state(&self.workspace.sidecar.document, document_text)? else { return Ok(None) };
         let entries = self.workspace.log.read().map_err(|e| e.to_string())?;
         // the log's times are UTC, to the second as the commit's is
@@ -975,10 +992,39 @@ impl crate::Session {
         Ok(Some(found))
     }
 
-    /// The folder of the open document's repository, or why there is nothing to do.
+    /// Where the editor keeps the author's answers about repositories that name programs.
+    pub fn set_trust_file(&self, file: &Path) {
+        *self.trust_file.lock().unwrap() = Some(file.to_path_buf());
+    }
+
+    /// The programs this repository names, and what the author answered about them.
+    fn trust(&self, root: &str) -> Result<(Vec<Program>, Option<bool>), Said> {
+        let programs = trust::programs_of(root)?;
+        let answer = self.trust_file.lock().unwrap().as_deref().and_then(|file| trust::answered(file, root, &programs));
+        Ok((programs, answer))
+    }
+
+    /// Keeps the author's answer about the open document's repository: `programs` are the ones they were shown.
+    pub fn answer_trust(&self, programs: &[Program], is_trusted: bool) -> Result<(), Said> {
+        let root = root_of(&self.workspace.sidecar.document).ok_or_else(no_repository)?;
+        let file = self.trust_file.lock().unwrap().clone().ok_or_else(|| said!("settings.no-folder", "The editor has no folder for its settings."))?;
+        trust::answer(&file, &root, programs, is_trusted)
+    }
+
+    /// The folder of the open document's repository, or why there is nothing to do. Everything the
+    /// editor does with git goes through here, so nothing is done where the author did not say yes
+    /// to the programs the repository names.
     pub fn git_root(&self) -> Result<String, Said> {
         git()?;
-        root_of(&self.workspace.sidecar.document).ok_or_else(|| said!("git.no-repository", "This document does not lie in a git repository."))
+        let root = root_of(&self.workspace.sidecar.document).ok_or_else(no_repository)?;
+        let (programs, answer) = self.trust(&root)?;
+        if !programs.is_empty() && answer != Some(true) {
+            return Err(said!(
+                "git.not-trusted",
+                "This repository names programs that git would run, and you have not said that you trust it. The editor does nothing with git here until you do."
+            ));
+        }
+        Ok(root)
     }
 }
 

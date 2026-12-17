@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 // The repository a document lies in: what the window says about commits, the server and Overleaf.
 export const git = {
   open: 'Sync…',
+  openOff: 'git is off here until you say that you trust this repository',
   openTitle: (branch: string, changed: number, ahead: number, behind: number) =>
     `Branch ${branch}: ${changed} ${changed === 1 ? 'file' : 'files'} changed, ${ahead} to push, ${behind} to pull (as of the last look at the server)`,
   marks: (changed: number, ahead: number, behind: number, isMerging = false) => [isMerging ? 'merge under way' : '', changed > 0 ? `${changed} changed` : '', ahead > 0 ? `↑${ahead}` : '', behind > 0 ? `↓${behind}` : ''].filter(part => part !== '').join(' · '),
@@ -86,6 +87,13 @@ export const git = {
   buildMessage: 'Stop versioning LaTeX build files',
   buildDone: 'The build files are out of the versioning; the commit is made. Push sends it.',
   close: 'Close',
+  trustTitle: 'Do you trust this repository?',
+  trustWhat: (root: ReactNode): ReactNode => <>The git repository in {root} brings settings of its own that name programs. git would run them when the editor looks at the repository, commits or syncs.</>,
+  trustRisk: 'That is usual where you or your group set them up. In a folder someone sent you, such a program could do anything on this computer that you can.',
+  trustPrograms: 'Programs the repository names',
+  trustUntil: 'Until you trust it, the editor runs no git here. You can write and save as always, and answer later with “Sync…” at the top.',
+  trustNo: 'Leave git off here',
+  trustYes: 'Trust this repository',
   sidecarTitle: 'This document lies in a git repository',
   sidecarWhat: (folders: ReactNode): ReactNode => (
     <>

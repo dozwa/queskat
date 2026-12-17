@@ -18,7 +18,9 @@ export type Sidecar = 'exclude' | 'ignore' | 'commit'
 /** A file that differs from the last commit. */
 export type GitChanged = { path: string; what: 'new' | 'changed' | 'deleted' | 'conflict'; kind: 'document' | 'named' | 'sidecar' | 'other' | 'disclosure'; isTicked: boolean }
 /** The repository a document lies in. `ahead` and `behind` are as of the last look at the server. */
-export type GitState = { root: string; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
+/** A program a repository names for git to run: the setting or hook, what it says, and a checksum of a hook's file. */
+export type GitProgram = { setting: string; runs: string; mark: string }
+export type GitState = { root: string; /** Programs the repository names and the author did not say yes to: git is off here, and nothing else is known. */ programs?: GitProgram[]; /** The author chose to leave git off here. */ isLeftOff?: boolean; branch: string | null; upstream: string | null; hasRemote: boolean; ahead: number; behind: number; changed: GitChanged[]; buildFiles: number; trackedBuild: string[]; stagedElsewhere: number; sidecar: Sidecar | null; /** Why the editor does nothing here for now. */ refused?: string | Said; documentCommitted?: string; /** How often the AI was asked about the document since its last commit. */ aiTurns: number; /** A merge is under way: its conflicts are solved and it is finished, or it is stopped. */ isMerging: boolean }
 /** What a pull or a push came to. */
 export type Synced = { outcome: 'upToDate' } | { outcome: 'done'; commits: number } | { outcome: 'diverged'; ahead: number; behind: number } | { outcome: 'rejected' } | { outcome: 'noSignIn'; said: string } | { outcome: 'conflicts'; files: number } | { outcome: 'stopped' }
 /** How one place of a conflict, or one file, is solved. */
@@ -621,6 +623,8 @@ export const api = {
   dropUnsaved: () => invoke<void>('drop_unsaved'),
   /** The repository the open document lies in; null for a document in none. */
   gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),
+  /** Whether the author trusts the repository with the programs they were shown. */
+  gitTrust: (programs: GitProgram[], isTrusted: boolean) => invoke<void>('git_trust', { programs, isTrusted }),
   gitSetSidecar: (choice: Sidecar) => invoke<void>('git_set_sidecar', { choice }),
   /** Commits these files, named from the repository's folder, and no others. */
   gitCommit: (paths: string[], message: string) => invoke<Synced>('git_commit', { paths, message }),
