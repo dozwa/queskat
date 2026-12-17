@@ -13,7 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
-Nothing yet.
+- For developers: the notes on the branches name alpha 0.3.4 and `0.3.5-dev`.
 
 ## Releases
 
