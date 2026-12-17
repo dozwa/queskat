@@ -127,16 +127,13 @@ fn gather(folder: &Path, of: &str, seen: &mut BTreeSet<PathBuf>, found: &mut Vec
 
 /// Whether git would run the file as a hook: the samples it puts there itself it does not.
 fn is_active(path: &Path) -> bool {
-    if !path.is_file() || path.extension().is_some_and(|ending| ending == "sample") {
-        return false;
-    }
+    let is_hook = path.is_file() && !path.extension().is_some_and(|ending| ending == "sample");
     #[cfg(unix)]
-    {
+    let is_hook = {
         use std::os::unix::fs::PermissionsExt;
-        path.metadata().is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
-    }
-    #[cfg(not(unix))]
-    true
+        is_hook && path.metadata().is_ok_and(|about| about.permissions().mode() & 0o111 != 0)
+    };
+    is_hook
 }
 
 fn hex(bytes: &[u8]) -> String {
