@@ -13,6 +13,12 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+Nothing yet.
+
+## Releases
+
+### 0.3.4, alpha (2026-12-17)
+
 - What you had typed and not saved is offered also when its document cannot be opened any more: the file is gone (a drive that is not connected, a folder that was moved), cannot be read, or was written in another encoding by another program. Until now the editor said only that it could not open the file, and nothing that the text was still there. You can save it as a file of its own; the document's file is left as it is.
 - **Nothing is sent unencrypted through the internet.** An address with `http://` works for a server on this computer and, with a note at the field, in your own network (by its number, a name without a dot, or one that ends in `.local`, `.lan`, `.internal` or `.home.arpa`). Any other is refused: such a server needs `https://`.
 - **An API key belongs to the address it was given for.** Until now a key was kept for the kind of provider, and went along when the address was changed, to a gateway or another server. The key you have stored is kept for the address you have set now; for any other address the settings ask for the key that belongs there, also where a document has an AI address of its own. `ANTHROPIC_API_KEY` from the environment is used for Anthropic's own address only. A server that sends a call on to another server no longer takes the key there.
@@ -44,8 +50,6 @@ to a new heading with its version and date; the release workflow does that (see 
 - **AI use outside the editor stands in the same overview** (#96, #65): each statement is a row in the table of purposes, and the exchanges of a kept chat are listed one by one beside the editor's own, with what you did with the chat. Until now they stood in a section of their own only.
 - For developers: a landing page in `site/`, in German and English, built by `python3 site/build.py` with the released version and its downloads; `site/server/` serves it from a container without rights, without a port on the server and in a closed network of its own. A published release brings its version and downloads onto the page by itself. The app is unchanged.
 - For developers: the notes on the branches name alpha 0.3.3 and `0.3.4-dev`.
-
-## Releases
 
 ### 0.3.3, alpha (2026-12-13)
 
