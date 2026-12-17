@@ -669,7 +669,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         if (s.showTour) setTourStep(0)
         else if (s.isFirstRun) setDialog('settings')
         const first = s.openAtStart
-        if (first !== null) await arrive(() => api.openDocument(first))
+        if (first !== null) await openAt(first)
       })
       .catch(fail)
   }, [api, show])
@@ -720,11 +720,46 @@ export function App({ api, makeEditor = createEditor }: Props) {
     }
   }
 
+  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
+  /** A document that could not be opened while unsaved text is kept for it: the text is offered without the document. */
+  const [unopened, setUnopened] = useState<string | null>(null)
+  const openAt = async (path: string) => {
+    setUnopened(null)
+    try {
+      await arrive(() => api.openDocument(path))
+    } catch (e) {
+      if (await api.keptUnsaved(path).catch(() => false)) setUnopened(path)
+      throw e
+    }
+  }
+  const saveKept = async () => {
+    if (unopened === null) return
+    try {
+      const target = await api.pickKept(unopened)
+      if (target === null) return
+      await api.saveKeptUnsaved(unopened, target)
+      setUnopened(null)
+      setError('')
+      // what another open document holds unsaved is asked about, as at any opening; the text is safe in its file either way
+      if (await leaveIsFine()) await openAt(target)
+      else setTold(m.app.keptSaved(target))
+    } catch (e) {
+      fail(e)
+    }
+  }
+  const unopenedBand = unopened !== null && (
+    <div className="notice waits" role="alert">
+      <p>{m.app.keptUnopened(fileName(unopened))}</p>
+      <button className="link" onClick={() => void saveKept()}>{m.app.keptSave}</button>
+      <button className="link" onClick={() => setUnopened(null)}>{m.app.dismiss}</button>
+    </div>
+  )
+
   const open = async () => {
     if (!(await leaveIsFine())) return
     try {
       const path = await api.pickDocument(preferences.documentsFolder)
-      if (path !== null) await arrive(() => api.openDocument(path))
+      if (path !== null) await openAt(path)
     } catch (e) {
       fail(e)
     }
@@ -910,7 +945,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
   const openFile = async (path: string) => {
     try {
       await saveIfChanged()
-      await arrive(() => api.openDocument(path))
+      await openAt(path)
     } catch (e) {
       fail(e)
     }
@@ -933,7 +968,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
     try {
       await saveIfChanged()
       await change()
-      await arrive(() => api.openDocument(doc.path))
+      await openAt(doc.path)
       setError('')
     } catch (e) {
       fail(e)
@@ -1216,6 +1251,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
         )}
         {working !== '' && <Working>{working}</Working>}
         {error !== '' && <p className="error" role="alert">{error}</p>}
+        {unopenedBand}
         <p className="row foot">{version}{bugButton}{tourStep === null && <button className="link" onClick={() => toStep(0)}>{m.app.takeTour}</button>}</p>
         {settingsDialog}
         {otherDialogs}
@@ -1228,7 +1264,6 @@ export function App({ api, makeEditor = createEditor }: Props) {
   // is said in the status bar, whatever the row shows: a review that sends the text to a provider never runs out of sight
   const inRow = (which: Tab) => which === tab || !(preferences.hiddenTabs as Tab[]).includes(which)
   const stored = [...(settings?.notices ?? []), ...doc.notices]
-  const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path
 
   // in a project another file may have a record where this one has none
   const nothingToDisclose = log.stats.turns === 0 && log.external.length === 0 && files === null
@@ -1344,6 +1379,7 @@ export function App({ api, makeEditor = createEditor }: Props) {
           {error} <button className="link" onClick={() => setError('')}>{m.app.dismiss}</button>
         </p>
       )}
+      {unopenedBand}
       <div className="work" ref={work} style={panelWidth === null ? undefined : ({ '--panel': `${panelWidth}px` } as CSSProperties)}>
         <section className="page" data-tour="write">
           {look.buttons && <FormatBar writing={doc.format} keys={shortcutsOf(preferences.shortcuts)} onFormat={format} onHelp={() => setDialog('markdown')} />}

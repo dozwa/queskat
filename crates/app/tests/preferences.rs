@@ -1,6 +1,6 @@
 //! The settings file on a real folder: what the author set survives, whatever else is saved.
 
-use queskat_app::preferences::{in_export_folder, is_tour_due, last_document, remember_document, tour_seen, Preferences, SettingsFile};
+use queskat_app::preferences::{in_export_folder, is_tour_due, last_document, last_document_gone, remember_document, tour_seen, Preferences, SettingsFile};
 use queskat_app::BackendSettings;
 use queskat_core::watch::Pace;
 use serde_json::{json, Value};
@@ -132,6 +132,7 @@ fn the_last_document_is_remembered_while_it_exists_and_exports_go_to_a_folder_th
     assert_eq!(last_document(&state), None);
     remember_document(&state, &document.to_string_lossy());
     assert_eq!(last_document(&state), None, "a document that is gone is not offered");
+    assert!(last_document_gone(&state).is_some(), "but it is known, for the text that may be kept for it");
     std::fs::write(&document, "text").unwrap();
     assert_eq!(last_document(&state), Some(document.to_string_lossy().into_owned()));
 

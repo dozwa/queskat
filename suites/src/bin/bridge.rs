@@ -216,6 +216,13 @@ impl Bridge {
             }
             "keep_document" => Ok(self.session()?.keep_mine().map(|_| Value::Null)?),
             "git_state" => Ok(self.session()?.git_state(&text("documentText")).map(|found| json!(found))?),
+            "kept_unsaved" => {
+                Ok(json!(std::env::var("QUESKAT_SETTINGS").is_ok_and(|folder| queskat_app::unsaved::kept_for(&DiskHost, &text("path"), &format!("{folder}/projects")).is_some())))
+            }
+            "save_kept_unsaved" => {
+                let projects = format!("{}/projects", std::env::var("QUESKAT_SETTINGS").unwrap_or_default());
+                Ok(queskat_app::unsaved::save_kept_as(&DiskHost, &text("path"), &projects, &text("target")).map(|_| Value::Null)?)
+            }
             "has_key" => Ok(json!(self.key.lock().unwrap().is_some())),
             "git_trust" => {
                 let programs: Vec<queskat_app::trust::Program> = serde_json::from_value(args["programs"].clone()).map_err(|e| e.to_string())?;

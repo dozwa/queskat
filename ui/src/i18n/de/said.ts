@@ -69,6 +69,8 @@ export const said: typeof pattern = {
   'document.from-newer-editor': 'An {file} wurde zuletzt mit einer neueren Version des Editors gearbeitet, und diese Version kann sein KI-Protokoll nicht sicher fortführen. Bitte aktualisieren Sie den Editor.',
   'document.not-opened': '{file} konnte nicht geöffnet werden: {why}',
   'document.not-saved': 'Das Dokument konnte nicht gespeichert werden: {why}',
+  'unsaved.needs-other-file': '{file} ist die Datei, die sich nicht öffnen ließ, und sie bleibt, wie sie ist. Wählen Sie einen anderen Namen.',
+  'unsaved.none-kept': 'Für {file} ist kein ungespeicherter Text mehr aufbewahrt.',
   'unsaved.not-kept': 'Was Sie seit dem letzten Speichern getippt haben, konnte nicht für den Fall aufbewahrt werden, dass der Editor beendet wird: {why}',
   'document.not-saved-changed-outside': 'Das Dokument wurde nicht gespeichert: Seine Datei wurde außerhalb des Editors geändert, seit sie zuletzt gelesen wurde. Nichts wurde überschrieben.',
   'document.not-saved-unreadable': 'Das Dokument wurde nicht gespeichert: Seine Datei wurde außerhalb des Editors geändert und lässt sich nicht mehr lesen ({why}). Nichts wurde überschrieben.',

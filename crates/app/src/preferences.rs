@@ -323,6 +323,11 @@ pub fn last_document(file: &Path) -> Option<String> {
     read_json(file, &stored::STATE)["lastDocument"].as_str().filter(|path| Path::new(path).is_file()).map(String::from)
 }
 
+/// The document that was open last, where its file is not there now: an unplugged drive, a file that was removed.
+pub fn last_document_gone(file: &Path) -> Option<String> {
+    read_json(file, &stored::STATE)["lastDocument"].as_str().filter(|path| !path.is_empty() && !Path::new(path).is_file()).map(String::from)
+}
+
 pub fn remember_document(file: &Path, document: &str) {
     let _one = changing();
     let mut json = read_json(file, &stored::STATE);

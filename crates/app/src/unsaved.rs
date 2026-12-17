@@ -7,6 +7,7 @@
 //! author did not save, so nothing of it belongs into a synced folder or a repository. It is
 //! manuscript text and goes nowhere else: not into the technical log, not into any request.
 
+use crate::project_files::native;
 use crate::{Opened, Session};
 use queskat_core::host::Host;
 use queskat_core::said;
@@ -29,6 +30,28 @@ pub(crate) fn left(host: &dyn Host, sidecar: &Sidecar, text: &str) -> Option<Str
         return None;
     }
     Some(kept)
+}
+
+/// The unsaved text kept for a document that could not be opened: the file is gone, cannot be read
+/// or is not UTF-8 any more. Found by where the document lay, without reading it.
+pub fn kept_for(host: &dyn Host, path: &str, projects: &str) -> Option<String> {
+    let path = native(path);
+    let folder = format!("{}/{}", projects.trim_end_matches(['/', '\\']), Sidecar::project_key(&path));
+    let kept = host.read(&file(&Sidecar::for_document(&path).with_project(&folder))?).ok()?;
+    Some(kept).filter(|text| !text.trim().is_empty())
+}
+
+/// Writes that text to a file of its own, which the author chose. The document's own file is not
+/// written over, since nobody could read what stands in it; and the copy stays, to be offered when
+/// the document can be opened again.
+pub fn save_kept_as(host: &dyn Host, path: &str, projects: &str, target: &str) -> Result<(), Said> {
+    let Some(kept) = kept_for(host, path, projects) else {
+        return Err(said!("unsaved.none-kept", "No unsaved text is kept for {file} any more.", file = path.to_string()));
+    };
+    if native(path) == native(target) || host.same_file(path, target) {
+        return Err(said!("unsaved.needs-other-file", "{file} is the file that could not be opened, and it stays as it is. Choose another name.", file = path.to_string()));
+    }
+    host.write_whole(target, &kept).map_err(|e| said!("files.not-written", "{file} could not be written: {why}", file = target.to_string(), why = e))
 }
 
 impl Session {

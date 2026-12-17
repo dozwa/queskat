@@ -7,7 +7,7 @@
 
 use queskat_app::diagnostics::{name_only, Diagnostics, Seen};
 use queskat_app::keys::{self, KeyStore};
-use queskat_app::preferences::{in_export_folder, last_document, remember_document, Preferences, SettingsFile};
+use queskat_app::preferences::{in_export_folder, last_document, last_document_gone, remember_document, Preferences, SettingsFile};
 use queskat_app::update_check;
 use queskat_app::usage::{self, Counted, Sender};
 use queskat_app::{
@@ -638,7 +638,12 @@ fn settings_view(app: &tauri::AppHandle) -> SettingsView {
     let (asking, notices) = (*editor.asking.lock().unwrap(), editor.notices.lock().unwrap().clone());
     let model_status = model_status(&tested_models(), &settings.backend, &settings.model);
     let is_first_run = file.backend.is_none() && std::env::var("QUESKAT_BACKEND").is_err();
-    let last = || if file.preferences.reopen_last { state_file(app).and_then(|state| last_document(&state)) } else { None };
+    // a document whose file is gone is opened too where unsaved text is kept for it: opening fails, and the window offers the text
+    let gone = || {
+        let (document, projects) = (last_document_gone(&state_file(app)?)?, projects_folder(app)?);
+        queskat_app::unsaved::kept_for(&DiskHost, &document, &projects).map(|_| document)
+    };
+    let last = || if file.preferences.reopen_last { state_file(app).and_then(|state| last_document(&state)) } else { None }.or_else(gone);
     SettingsView {
         is_ai_own: session.as_deref().is_some_and(|session| session.project_view().overrides.ai.is_some()),
         general,
@@ -1202,6 +1207,22 @@ fn reload_document(editor: State<Editor>, unsaved: Option<String>) -> Result<Str
 #[tauri::command]
 fn keep_document(editor: State<Editor>) -> Result<(), Said> {
     editor.session()?.keep_mine()
+}
+
+/// Whether unsaved text is kept for a document that could not be opened.
+#[tauri::command]
+async fn kept_unsaved(app: tauri::AppHandle, path: String) -> Result<bool, Said> {
+    apart(move || Ok(projects_folder(&app).is_some_and(|projects| queskat_app::unsaved::kept_for(&DiskHost, &path, &projects).is_some()))).await
+}
+
+/// Writes that text to a file of its own, which the author chose.
+#[tauri::command]
+async fn save_kept_unsaved(app: tauri::AppHandle, path: String, target: String) -> Result<(), Said> {
+    apart(move || {
+        let projects = projects_folder(&app).ok_or_else(|| said!("settings.no-folder", "The editor has no folder for its settings."))?;
+        queskat_app::unsaved::save_kept_as(&DiskHost, &path, &projects, &target)
+    })
+    .await
 }
 
 /// What the window holds unsaved, kept aside in the editor's own folder in case the editor stops without asking.
@@ -1820,6 +1841,8 @@ fn main() {
             reload_document,
             keep_document,
             keep_unsaved,
+            kept_unsaved,
+            save_kept_unsaved,
             drop_unsaved,
             git_state,
             git_trust,

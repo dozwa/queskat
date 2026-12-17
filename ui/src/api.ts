@@ -623,6 +623,12 @@ export const api = {
   /** Keeps the window's unsaved text aside on this computer, in case the editor stops without asking. A save removes the copy. */
   keepUnsaved: (text: string) => invoke<void>('keep_unsaved', { text }),
   /** Removes that copy: the author gave the changes up, or dropped a copy that was offered. */
+  /** Whether unsaved text is kept for a document that could not be opened. */
+  keptUnsaved: (path: string) => invoke<boolean>('kept_unsaved', { path }),
+  /** Writes that text to a file of its own. */
+  saveKeptUnsaved: (path: string, target: string) => invoke<void>('save_kept_unsaved', { path, target }),
+  /** Asks where that file goes: beside the document, under a name that says what it is. */
+  pickKept: (path: string) => save({ filters: /\.tex$/i.test(path) ? latex() : markdown(), defaultPath: path.replace(/(\.[^./\\]+)?$/, ending => `-${m.app.keptName}${ending}`) }),
   dropUnsaved: () => invoke<void>('drop_unsaved'),
   /** The repository the open document lies in; null for a document in none. */
   gitState: (documentText: string) => invoke<GitState | null>('git_state', { documentText }),

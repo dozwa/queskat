@@ -266,6 +266,8 @@
   "states.not-kept": "The document is saved, but its state could not be kept to go back to: {why}",
   "states.not-read": "The saved state could not be read: {why}",
   "states.present-not-kept": "The present text could not be kept, so nothing was changed: {why}",
+  "unsaved.needs-other-file": "{file} is the file that could not be opened, and it stays as it is. Choose another name.",
+  "unsaved.none-kept": "No unsaved text is kept for {file} any more.",
   "unsaved.not-kept": "What you typed since the last save could not be kept aside in case the editor stops: {why}",
   "updates.answer-too-long": "The server's answer is too long to be a release.",
   "updates.cannot-update-itself": "This copy of the editor cannot update itself. The installer is on {releases}.",

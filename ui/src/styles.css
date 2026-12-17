@@ -378,6 +378,9 @@ code { font-family: var(--mono); font-size: 0.9em; }
 .welcome .row button { padding: 8px 16px; }
 .welcome > .muted, .welcome > .error { grid-column: 1; }
 .welcome > .error { border: 0; border-radius: var(--radius); }
+/* unsaved text kept for a document that could not be opened, under the reason why */
+.welcome > .notice.waits { grid-column: 1; padding: 8px 16px; border-radius: var(--radius); font-size: var(--size-aside); background: var(--red-wash); color: var(--red); }
+.welcome > .notice.waits .link { margin-right: 14px; }
 @media (max-width: 760px) {
   .welcome { grid-template-columns: minmax(0, 30rem); }
 }

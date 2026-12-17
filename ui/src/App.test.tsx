@@ -371,6 +371,9 @@ function standIn(options: { /** The points an expert's first answer is a report 
     },
     keepUnsaved: async text => void calls.unsaved.push(`keep ${text}`),
     dropUnsaved: async () => void calls.unsaved.push('drop'),
+    keptUnsaved: async () => false,
+    saveKeptUnsaved: async (path, target) => void calls.unsaved.push(`save ${path} as ${target}`),
+    pickKept: async path => path.replace('.md', '-unsaved.md'),
     keepDocument: async () => {
       calls.kept += 1
       disk.theirs = null
@@ -4682,4 +4685,34 @@ test('an address that would send the text unencrypted through the internet is re
   expect(screen.getByText(/go to this server unencrypted/)).toBeTruthy()
   await user.click(button('Save'))
   await waitFor(() => expect(calls.settings[0]?.[0].baseUrl).toBe('http://192.168.1.20:8000/v1'))
+})
+
+test('a document that cannot be opened offers what was typed in it and not saved, as a file of its own', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  const openAny = api.openDocument
+  const asked: string[] = []
+  api.openDocument = async path => {
+    asked.push(path)
+    if (path === '/work/thesis.md') throw 'thesis.md could not be opened: it is gone'
+    return openAny(path)
+  }
+  api.keptUnsaved = async path => path === '/work/thesis.md'
+  render(<App api={api} makeEditor={plainEditor} />)
+  // at the start already, where the last document is opened by itself
+  expect(await screen.findByText(/could not be opened: it is gone/)).toBeTruthy()
+  expect(screen.getByText(/What you had typed in thesis\.md and not saved is still kept/)).toBeTruthy()
+  await user.click(screen.getByRole('button', { name: 'Save it as a file…' }))
+  await waitFor(() => expect(asked).toEqual(['/work/thesis.md', '/work/thesis-unsaved.md']))
+  expect(calls.unsaved).toContain('save /work/thesis.md as /work/thesis-unsaved.md')
+  await waitFor(() => expect(screen.queryByText(/is still kept/)).toBeNull())
+  expect(screen.queryByText(/could not be opened/)).toBeNull()
+})
+
+test('a document that cannot be opened and has nothing kept says only why', async () => {
+  const { api } = standIn()
+  api.openDocument = () => Promise.reject('thesis.md could not be opened: it is gone')
+  render(<App api={api} makeEditor={plainEditor} />)
+  expect(await screen.findByText(/could not be opened: it is gone/)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Save it as a file…' })).toBeNull()
 })
