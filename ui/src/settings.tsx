@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
 import type { Api, ModelChoice, ProjectOverrides, ProjectView, Settings, SettingsView } from './api'
 import { Dialog, FeedbackDialog, UsageChoice } from './dialogs'
@@ -20,6 +20,14 @@ const KINDS: Record<Kind, { backend: string; address: string; model: string }> =
   claudeCode: { backend: 'claude-code', address: '', model: 'sonnet' },
   other: { backend: 'openai-compatible', address: '', model: '' },
 }
+
+/** Providers whose address the set-up fills in at a click, each as its own documentation gives it: the editor adds `/models` and `/chat/completions` to it. */
+export const PROVIDERS: { name: string; address: string }[] = [
+  { name: 'OpenAI', address: 'https://api.openai.com/v1' },
+  { name: 'Google Gemini', address: 'https://generativelanguage.googleapis.com/v1beta/openai' },
+  { name: 'Mistral', address: 'https://api.mistral.ai/v1' },
+  { name: 'OpenRouter', address: 'https://openrouter.ai/api/v1' },
+]
 
 const isLocalAddress = (url: string) => reachOf(url) === 'thisComputer'
 /** How long after the last key is pressed in the address the key store is asked about it. */
@@ -136,6 +144,17 @@ function AiPane({ ai }: { ai: ReturnType<typeof useAi> }) {
           {kind === 'local' && (
             <small>
               <button className="link" onClick={() => ai.setBaseUrl('http://localhost:11434/v1')}>Ollama</button> · <button className="link" onClick={() => ai.setBaseUrl('http://localhost:1234/v1')}>LM Studio</button>
+            </small>
+          )}
+          {kind === 'other' && (
+            <small>
+              {PROVIDERS.map((provider, i) => (
+                <Fragment key={provider.name}>
+                  {i > 0 && ' · '}
+                  {/* a model's name is one provider's: it does not go along to another */}
+                  <button className="link" onClick={() => (ai.baseUrl !== provider.address && ai.setModel(''), ai.setBaseUrl(provider.address), ai.setChoices(null))}>{provider.name}</button>
+                </Fragment>
+              ))}
             </small>
           )}
           {kind === 'anthropic' && <small>{m.settings.addressGateway}</small>}

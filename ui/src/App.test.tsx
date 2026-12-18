@@ -4687,6 +4687,35 @@ test('an address that would send the text unencrypted through the internet is re
   await waitFor(() => expect(calls.settings[0]?.[0].baseUrl).toBe('http://192.168.1.20:8000/v1'))
 })
 
+test('another provider is chosen by its name: the address is filled in, tested and saved as the provider gives it', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  await user.click(screen.getByRole('button', { name: 'Settings…' }))
+  const settings = within(screen.getByRole('dialog', { name: 'Settings' }))
+  // the names stand only where an address has to be typed
+  expect(settings.queryByRole('button', { name: 'Mistral' })).toBeNull()
+  await user.click(settings.getByRole('radio', { name: /Another provider/ }))
+  const address = settings.getByLabelText(/^Address of the API/) as HTMLInputElement
+  for (const [name, at] of [['OpenAI', 'https://api.openai.com/v1'], ['Google Gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'], ['OpenRouter', 'https://openrouter.ai/api/v1'], ['Mistral', 'https://api.mistral.ai/v1']] as const) {
+    await user.click(settings.getByRole('button', { name }))
+    expect(address.value).toBe(at)
+    expect(address.getAttribute('aria-invalid')).toBe('false')
+  }
+  await user.type(settings.getByLabelText(/^API key/), 'key-of-mistral')
+  await user.click(settings.getByRole('button', { name: 'Test the connection' }))
+  await settings.findByText('Connected: 2 models')
+  expect(calls.tested.at(-1)).toMatchObject({ backend: 'openai-compatible', baseUrl: 'https://api.mistral.ai/v1' })
+  // another name afterwards: the models listed were the other provider's
+  await user.click(settings.getByRole('button', { name: 'OpenAI' }))
+  expect(settings.queryByText('Connected: 2 models')).toBeNull()
+  await user.click(settings.getByRole('button', { name: 'Mistral' }))
+  await user.type(settings.getByRole('textbox', { name: /^Model/ }), 'mistral-large-latest')
+  await user.click(settings.getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(calls.settings[0]).toEqual([{ backend: 'openai-compatible', model: 'mistral-large-latest', baseUrl: 'https://api.mistral.ai/v1', maxTokens: 0 }, 'key-of-mistral']))
+})
+
 test('a document that cannot be opened offers what was typed in it and not saved, as a file of its own', async () => {
   const user = userEvent.setup()
   const { api, calls } = standIn()

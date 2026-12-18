@@ -1,6 +1,9 @@
 [
   ["", "encrypted"],
   ["https://api.openai.com/v1", "encrypted"],
+  ["https://generativelanguage.googleapis.com/v1beta/openai", "encrypted"],
+  ["https://api.mistral.ai/v1", "encrypted"],
+  ["https://openrouter.ai/api/v1", "encrypted"],
   ["HTTPS://Gateway.Example.org:8443/v1", "encrypted"],
   ["https://192.168.1.20/v1", "encrypted"],
   ["http://localhost:11434/v1", "thisComputer"],

@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- Setting up the AI: under "Another provider" the names OpenAI, Google Gemini, Mistral and OpenRouter fill in that provider's address, so that it need not be looked up and typed. The key and the model are still the author's to give; "Test the connection" lists the models.
 - For developers: the notes on the branches name alpha 0.3.4 and `0.3.5-dev`.
 
 ## Releases
