@@ -8,7 +8,7 @@ export const app: typeof pattern = {
   openFile: 'Dokument öffnen…',
   notSetUp: (link: ReactNode) => <>Die KI ist noch nicht eingerichtet. {link}</>,
   setItUp: 'Einrichten',
-  takeTour: 'Rundgang ansehen',
+  firstSteps: 'Erste Schritte',
 
   open: 'Öffnen…',
   new: 'Neu…',

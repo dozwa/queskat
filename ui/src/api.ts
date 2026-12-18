@@ -598,7 +598,7 @@ export const api = {
   setPrompt: (id: string, prompt: string) => invoke<void>('set_prompt', { id, prompt }),
   /** The author answered the editor's asking for support: 'coffee', 'feedback', 'star' or 'later'. */
   supportAnswered: (what: 'coffee' | 'feedback' | 'star' | 'later') => invoke<void>('support_answered', { what }),
-  /** The author went through the tour or closed it: it does not start by itself again. */
+  /** The author went through the first steps or ended them: they do not begin by themselves again. (The app keeps the name from when they were a tour.) */
   tourSeen: () => invoke<void>('tour_seen'),
   adoptLog: (name: string, folder?: string) => invoke<Opened>('adopt_log', { name, folder: folder ?? null }),
   /** Asks the author where the document should go; null when they cancel. */

@@ -243,8 +243,8 @@ language are set apart in the settings, and each has its own places:
 
 And besides those: the experts that come with the editor (`crates/core/src/personas.rs`, English
 and German), the terms of use and the privacy statement (`docs/TERMS.md` and its three siblings,
-read by `crates/app/src/terms.rs` and `usage.rs`, which choose by `"de"` or not), the pictures of
-the tour, and the user guide in the wiki.
+read by `crates/app/src/terms.rs` and `usage.rs`, which choose by `"de"` or not), and the user
+guide in the wiki with its pictures.
 
 What stays English whatever the window shows: the AI log and what is kept in it (an answer, the
 reason it was cut off), the technical log, the experts' names in the log and the disclosure, and

@@ -3,9 +3,9 @@
  * in proof blue, the pencil an editor uses in the margin because it never reaches the print.
  * Blue is used for nothing else, so the colour alone says who is speaking. Red pencil is for
  * what waits for the author or went wrong; highlighter yellow marks AI text in the document, and
- * the line the tour draws around the part it speaks about.
+ * the line the first steps draw around the part they speak about.
  *
- * One shape as well: controls and boxes have --radius, dialogs and the tour's card --radius-card and
+ * One shape as well: controls and boxes have --radius, dialogs and the card of the first steps --radius-card and
  * --lift, small marks inside a line (a key, a flag, a bar of progress) --radius-small; only chips (a
  * choice among a few) are fully round. Labels and names are weight 650.
  *
@@ -13,7 +13,7 @@
  * --size-small for hints and notes under a thing, --size-aside for what stands beside the main thing
  * (lists in the side panel, secondary lines), --size-ui for controls and running text of the window,
  * --size-lead for the line a place opens with. Titles are set in the serif: --size-title for a
- * dialog's, with one step down for the tour's card and one more for a name inside a page, and
+ * dialog's, with one step down for the card of the first steps and one more for a name inside a page, and
  * --size-title-large for a figure that is the point of its panel. The author's text has its own size,
  * which they set, and what is set within it (headings, code) is a share of that. All of it is in this
  * one place: below, only the first page's large title and sizes relative to the text name a value.
@@ -430,7 +430,7 @@ code { font-family: var(--mono); font-size: 0.9em; }
 /* the standard width of the side panel grows with the size chosen for buttons and panels */
 .work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) min(var(--panel, calc(clamp(340px, 34vw, 460px) * var(--ui-zoom, 1))), calc(100% - 320px)); min-height: 0; }
 /* everything around the text as large as the author set it; the text has its own size. Never on something inside these, or it is enlarged twice */
-.bar, .formatbar, .panel, .status, .app > .notice, .app > .error, .app > .found, .welcome > *, dialog, .tour { zoom: var(--ui-zoom, 1); }
+.bar, .formatbar, .panel, .status, .app > .notice, .app > .error, .app > .found, .welcome > *, dialog, .first-steps { zoom: var(--ui-zoom, 1); }
 .looks { display: flex; gap: 2px; margin-right: 8px; }
 .looks button { font-size: var(--size-small); padding: 0 7px; border-color: transparent; background: none; color: var(--soft); border-radius: var(--radius-small); }
 .looks button:hover { color: var(--ink); border-color: transparent; }
@@ -1011,26 +1011,32 @@ dialog .kept li { display: flex; gap: 10px; justify-content: space-between; alig
 dialog .kept .list { max-height: 220px; overflow: auto; }
 :root[data-calm] .external li p.muted { display: block; }
 
-/* The tour: a card at the lower left, over the text, so the bar and the side panel it speaks about stay in sight. */
-.tour { position: fixed; z-index: 30; left: 24px; bottom: 52px; width: min(25rem, calc((100vw - 48px) / var(--ui-zoom, 1))); max-height: calc((100vh - 96px) / var(--ui-zoom, 1)); overflow: auto; padding: 18px 20px 16px; border: 1px solid var(--rule); border-top: 3px solid var(--highlight); border-radius: var(--radius-card); background: var(--page); color: var(--ink); box-shadow: var(--lift); font-size: var(--size-ui); line-height: 1.55; }
-.tour.right { left: auto; right: 24px; }
-.tour.top { bottom: auto; top: 64px; }
-.tour .count { font-size: var(--size-small); color: var(--soft); font-variant-numeric: tabular-nums; }
-.tour progress { display: block; width: 100%; height: 3px; margin: 6px 0 14px; border: 0; border-radius: var(--radius-small); overflow: hidden; appearance: none; background: var(--rule); }
-.tour progress::-webkit-progress-bar { background: var(--rule); }
-.tour progress::-webkit-progress-value { background: var(--highlight); }
-.tour progress::-moz-progress-bar { background: var(--highlight); }
-.tour h2 { font: 600 var(--size-title-card)/1.2 var(--serif); letter-spacing: -0.01em; margin-bottom: 8px; }
-.tour h2:focus { outline: none; }
-.tour p + p { margin-top: 10px; }
-.tour .missing { padding: 8px 10px; border-radius: var(--radius); background: var(--marker-wash); color: var(--marker); font-size: var(--size-aside); }
-.tour .steps { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
-/* what the tour speaks about: a highlighter's line around it, drawn inside so nothing cuts it off */
-.toured { outline: 3px solid var(--highlight); outline-offset: -3px; }
-button.toured { outline-offset: 2px; }
+/* The first steps: a card at the lower left, so the bar and the side panel it speaks about stay in sight; it moves aside when the text being written reaches it. */
+.first-steps { position: fixed; z-index: 30; left: 24px; bottom: 52px; width: min(25rem, calc((100vw - 48px) / var(--ui-zoom, 1))); max-height: calc((100vh - 96px) / var(--ui-zoom, 1)); overflow: auto; padding: 18px 20px 16px; border: 1px solid var(--rule); border-top: 3px solid var(--highlight); border-radius: var(--radius-card); background: var(--page); color: var(--ink); box-shadow: var(--lift); font-size: var(--size-ui); line-height: 1.55; }
+.first-steps.right { left: auto; right: 24px; }
+.first-steps.top { bottom: auto; top: 64px; }
+.first-steps .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--size-small); }
+.first-steps .count { color: var(--soft); font-variant-numeric: tabular-nums; }
+.first-steps progress { display: block; width: 100%; height: 3px; margin: 6px 0 14px; border: 0; border-radius: var(--radius-small); overflow: hidden; appearance: none; background: var(--rule); }
+.first-steps progress::-webkit-progress-bar { background: var(--rule); }
+.first-steps progress::-webkit-progress-value { background: var(--highlight); }
+.first-steps progress::-moz-progress-bar { background: var(--highlight); }
+.first-steps h2 { font: 600 var(--size-title-card)/1.2 var(--serif); letter-spacing: -0.01em; margin-bottom: 8px; }
+.first-steps h2:focus { outline: none; }
+.first-steps p + p { margin-top: 10px; }
+.first-steps .missing { padding: 8px 10px; border-radius: var(--radius); background: var(--marker-wash); color: var(--marker); font-size: var(--size-aside); }
+/* how far the task is, and the tick once the editor saw it done */
+.first-steps .so-far { font-size: var(--size-aside); color: var(--soft); font-variant-numeric: tabular-nums; }
+.first-steps .sent { font-size: var(--size-aside); color: var(--soft); }
+.first-steps .ticked .confirmed { font-size: var(--size-ui); font-weight: 650; }
+.first-steps .steps { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.first-steps .steps button { white-space: nowrap; }
+/* what the first steps speak about: a highlighter's line around it, drawn inside so nothing cuts it off */
+.pointed-at { outline: 3px solid var(--highlight); outline-offset: -3px; }
+button.pointed-at { outline-offset: 2px; }
 @media (prefers-reduced-motion: no-preference) {
-  .toured { animation: toured 0.9s ease-out 1; }
-  @keyframes toured { from { outline-color: transparent; } }
+  .pointed-at { animation: pointed-at 0.9s ease-out 1; }
+  @keyframes pointed-at { from { outline-color: transparent; } }
 }
 /* a link that stands alone under a field belongs to that field's note */
 dialog > button.link { display: block; margin-top: -6px; font-size: var(--size-aside); }

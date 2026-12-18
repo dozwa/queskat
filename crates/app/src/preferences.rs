@@ -335,7 +335,8 @@ pub fn remember_document(file: &Path, document: &str) {
     let _ = write_json(file, &stored::STATE, &json);
 }
 
-/// The tour of the editor is shown by itself until the author went through it or closed it once.
+/// The first steps begin by themselves until the author went through them or ended them once. They were a tour of
+/// the editor before; the name the file keeps this under (`tourSeen`) is from then and stays, since a stored name is not changed.
 pub fn is_tour_due(file: &Path) -> bool {
     read_json(file, &stored::STATE)["tourSeen"] != json!(true)
 }

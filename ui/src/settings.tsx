@@ -289,8 +289,8 @@ type Props = {
   /** How the window would look with what is being set; null when the dialog closes without saving. */
   onPreview(preferences: Preferences | null): void
   onClose(saved: SettingsView | null): void
-  /** The author wants the tour of the editor: the settings close without saving, and it starts. */
-  onTour(): void
+  /** The author wants the first steps: the settings close without saving, and they begin. */
+  onFirstSteps(): void
   /** Closes the settings and asks whether there is a newer version. */
   onUpdate(): void
 }
@@ -299,7 +299,7 @@ const LANGUAGES_OF_A_PROJECT = ['writingLanguage', 'aiLanguage', 'disclosureLang
 const PACE_OF_A_PROJECT = ['livePauseSeconds', 'liveGapSeconds', 'livePerHour', 'liveHints'] as const
 const REPORTS_OF_A_PROJECT = ['reportExtent', 'reportThreshold', 'reportDetail'] as const
 
-export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onTour, onUpdate }: Props) {
+export function SettingsDialog({ api, settings, project, documentName, getText, onPreview, onClose, onFirstSteps, onUpdate }: Props) {
   const [isLogDeleted, setLogDeleted] = useState(false)
   const ai = useAi(api, settings)
   const [section, setSection] = useState<Section>('ai')
@@ -745,10 +745,10 @@ export function SettingsDialog({ api, settings, project, documentName, getText, 
                   <Markdown components={{ a: ({ children }) => <span>{children}</span>, img: () => null }}>{legal.text}</Markdown>
                 </div>
               )}
-              <h3>{m.settings.tourHeading}</h3>
-              <p className="muted">{m.settings.tourAbout}</p>
+              <h3>{m.settings.firstStepsHeading}</h3>
+              <p className="muted">{m.settings.firstStepsAbout}</p>
               <div className="row">
-                <button onClick={() => (onPreview(null), onTour())}>{m.settings.tourAgain}</button>
+                <button onClick={() => (onPreview(null), onFirstSteps())}>{m.settings.firstStepsAgain}</button>
               </div>
               {settings.canCheckForUpdate && (
                 <>

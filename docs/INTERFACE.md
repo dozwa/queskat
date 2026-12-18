@@ -27,6 +27,7 @@ a form the rule does not allow changes the rule here first, in the same commit, 
 | **Explanation, hidden in the calm mode** | What a newcomer needs once and a practised author does not. The calm mode hides these and nothing else; it stays as it is. | The cases of the row above. |
 | **"More"** | The second level of an explanation: detail, reasons, exceptions; at its end, where there is one, the way to the page of the user guide. | Anything one must know to act; anything one agrees to. |
 | **Tooltip** | The name of a button that shows only a sign, its keyboard shortcut, the full form of something cut short. | Instructions, warnings, anything that stands nowhere else. |
+| **Card of the first steps** | Leading a newcomer through the window once, by doing: one task at a time, beside the window and not over it, so that what it speaks about can be tried at once. | Anything needed in daily use; a message; a question that must be answered. There is one such card, and no second guide of this kind. |
 | **Hint on form at the field** | The form an entry must have (a date, a number): an example in or under the field, and the mark of a wrong entry at that field. | A paragraph that describes a format to type by hand. |
 
 ## How each form behaves
@@ -63,6 +64,19 @@ a form the rule does not allow changes the rule here first, in the same commit, 
   the one way to show further information on request, and closed whenever it is drawn. There is
   no third level in the window: where there is more to say, the opened text ends with a link to
   its page of the user guide (the repository's wiki), which opens in the browser.
+- **Card of the first steps.** It lies in a corner and the window stays usable; a dialog would lock
+  what the author is to try. It names one thing to do, in a sentence or two, with the rest behind
+  "More" and from there the page of the user guide. Once the editor sees the thing done, the card
+  says so with the tick of a message that stays; the tick is read from what is there (the
+  document, the log, the set-up), so first steps begun again know what is done. It never holds
+  the author: a step that is not done has "Skip this step" in place of the emphasised "Next", a
+  step that cannot be done says what it lacks, and the whole can be ended at every step. What a
+  step sends to whom is said in the card before the author acts, as an explanation that is
+  always shown. The part of the window a step is about is marked with the highlighter's line.
+  The card keeps off the buttons it speaks about and, while the text is the task, off the lines
+  being written. It is away while a dialog is open. It takes the keyboard's focus when the
+  author moves to a step or comes back from a dialog, and never when a tick appears, so that it
+  takes no key from someone who is typing. The calm mode does not hide it: it was asked for.
 - **Tooltip.** A few words. Whatever it says is also reachable without a pointer.
 
 ## What each form looks like
@@ -107,7 +121,7 @@ the same in every one of them:
 - One thing has one name in every tab and in both languages of the interface.
 - Where a setting cannot do what its box says, the window says so at the box.
 - Each form is one component (`More` for the second level of an explanation; `Dialog`, `Popover`,
-  `Done` and `Confirmed` for the two kinds of message, and `Working` in `ui/src/parts.tsx`). A new place uses the component and builds no form
+  `Done` and `Confirmed` for the two kinds of message, and `Working` in `ui/src/parts.tsx`; `FirstSteps` in `ui/src/firststeps.tsx` for the card of the first steps). A new place uses the component and builds no form
   of its own.
 
 ## What it rests on

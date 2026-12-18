@@ -596,7 +596,7 @@ struct SettingsView {
     repository: &'static str,
     /// This start is one at which the editor asks for a coffee, feedback or a star.
     asking: queskat_app::support::Asking,
-    /// The tour of the editor was not seen yet: the window starts with it.
+    /// The first steps were not seen yet: the window begins with them. (Named after the tour they were before.)
     show_tour: bool,
     /// The author was not yet told that no working LaTeX is on this computer: the first LaTeX document looks for one.
     ask_about_latex: bool,
@@ -903,7 +903,7 @@ fn latex_asked(app: tauri::AppHandle) {
     }
 }
 
-/// The author went through the tour of the editor, or closed it: it does not start by itself again.
+/// The author went through the first steps, or ended them: they do not begin by themselves again.
 #[tauri::command]
 fn tour_seen(app: tauri::AppHandle) {
     if let Some(state) = state_file(&app) {

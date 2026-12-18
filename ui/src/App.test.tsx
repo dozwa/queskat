@@ -2671,91 +2671,213 @@ test('a file that is no chat is kept as it is', async () => {
   expect((screen.getByRole('button', { name: 'Disclosure…' }) as HTMLButtonElement).disabled).toBe(false)
 })
 
-test('a new author is shown around: the tour goes through the window part by part, marks what it speaks about, and is told to the app once it is through', async () => {
+test('a new author writes a first text: each of the first steps is ticked by what they do in the window, from a new document to the disclosure', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ settings: { showTour: true } })
+  const { api, calls } = standIn({ isReady: false, settings: { isFirstRun: true, hasKey: false, showTour: true, openAtStart: null } })
+  // the count follows the text, as the app's does
+  const view = api.logView
+  api.logView = async text => ({ ...(await view(text)), words: text.split(/\s+/).filter(Boolean).length })
   const { container } = render(<App api={api} makeEditor={plainEditor} />)
-  await documentOpened()
-  const tour = within(await screen.findByRole('dialog', { name: 'You write, the AI reads' }))
-  tour.getByText('Step 1 of 12')
-  expect(tour.queryByRole('button', { name: 'Back' })).toBeNull()
-  const marked = () => [...container.querySelectorAll('.toured')].map(part => part.textContent)
+  const card = async (title: string) => within(await screen.findByRole('dialog', { name: title }))
+  const marked = () => [...container.querySelectorAll('.pointed-at')].map(part => part.textContent)
+  const names = (steps: ReturnType<typeof within>) => steps.getAllByRole('button').map((button: HTMLElement) => button.textContent)
 
-  // the AI is set up here, so that step offers nothing to do; Settings is marked
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  screen.getByRole('dialog', { name: 'Choose the AI' })
-  expect(tour.queryByRole('button', { name: 'Set up the AI…' })).toBeNull()
+  let steps = await card('Your first text with QuesKat')
+  steps.getByText('Step 1 of 15')
+  // the set-up waits: connecting the AI is one of the steps
+  expect(screen.queryByRole('dialog', { name: 'Set up the AI' })).toBeNull()
+  expect(names(steps)).toEqual(['Not now', 'More', 'Start'])
+  await user.click(steps.getByRole('button', { name: 'Start' }))
+
+  // a document: nothing emphasised in the card while the thing to do is in the window
+  steps = await card('Begin a document')
+  expect(marked()).toEqual(['Open a document…', 'New…'])
+  expect(names(steps)).toEqual(['End the first steps', 'More', 'Back', 'Skip this step'])
+  await user.click(screen.getByRole('button', { name: 'New…' }))
+  const begin = within(await screen.findByRole('dialog', { name: 'New' }))
+  // the card is away while a dialog is open
+  expect(screen.queryByRole('dialog', { name: 'Begin a document' })).toBeNull()
+  await user.type(begin.getByLabelText('Title'), 'First text')
+  await user.click(begin.getByRole('button', { name: 'Create…' }))
+  steps = await card('Begin a document')
+  expect(steps.getByRole('status').textContent).toBe('A document is open.')
+  expect(steps.queryByRole('button', { name: 'Skip this step' })).toBeNull()
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+
+  // writing: words alone are not the text asked for, and the tick takes the keyboard from nothing
+  steps = await card('Write')
+  steps.getByText('0 of 40 words')
+  const text = screen.getByLabelText('Document') as HTMLTextAreaElement
+  const sentences = Array.from({ length: 8 }, (_, i) => `This is sentence ${i + 1} of it.`).join(' ')
+  await user.click(text)
+  fireEvent.input(text, { target: { value: sentences } })
+  await steps.findByText('48 of 40 words', undefined, { timeout: 3000 })
+  expect(steps.queryByRole('status')).toBeNull()
+  fireEvent.input(text, { target: { value: `## What I work on\n\n${sentences}` } })
+  expect((await steps.findByRole('status', undefined, { timeout: 3000 })).textContent).toBe('A heading and enough words to ask about.')
+  expect(document.activeElement).toBe(text)
+  expect(container.querySelector('.page')?.classList.contains('pointed-at')).toBe(true)
+  // what was opened to read at one step is closed at the next
+  await user.click(steps.getByRole('button', { name: 'More' }))
+  steps.getByRole('button', { name: 'Less' })
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+
+  steps = await card('Save')
+  expect(steps.queryByRole('button', { name: 'Less' })).toBeNull()
+  expect(marked()).toEqual(['Save'])
+  expect(steps.queryByRole('status')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  expect((await steps.findByRole('status')).textContent).toBe('Nothing is unsaved.')
+  expect(calls.saved).toHaveLength(1)
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+
+  // the AI: the step leads to the set-up, and is done once that is saved
+  steps = await card('Connect your AI')
   expect(marked()).toEqual(['Settings…'])
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  expect(marked()).toEqual(['Open…', 'New…'])
+  await user.click(steps.getByRole('button', { name: 'Set up the AI…' }))
+  const setUp = within(await screen.findByRole('dialog', { name: 'Set up the AI' }))
+  await user.type(setUp.getByLabelText(/^API key/), 'sk-mine')
+  await user.click(setUp.getByRole('button', { name: 'Save' }))
+  steps = await card('Connect your AI')
+  expect((await steps.findByRole('status')).textContent).toBe('The AI is set up.')
+  expect(steps.queryByRole('button', { name: 'Set up the AI…' })).toBeNull()
+  await user.click(steps.getByRole('button', { name: 'Next' }))
 
-  // the steps about the side panel show the tab they speak about
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  screen.getByRole('dialog', { name: 'Ask about your text' })
+  // asking: the card says where the text goes before anything is sent
+  steps = await card('Ask about your text')
+  steps.getByText('Your question and your text go to the AI you set up.')
+  expect(calls.asked).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Feedback' }))
+  expect((await steps.findByRole('status')).textContent).toBe('The AI has answered.')
+  expect(calls.asked).toHaveLength(1)
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+
+  steps = await card('Say what became of it')
+  expect(steps.queryByRole('status')).toBeNull()
+  await user.click(screen.getAllByRole('button', { name: '✓ used' })[0]!)
+  expect((await steps.findByRole('status')).textContent).toBe('You have said what became of it.')
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+
+  // the log: opening the tab is the task, so the card does not do it
+  steps = await card('Look at the log')
   expect(screen.getByRole('tab', { name: 'Ask' }).getAttribute('aria-selected')).toBe('true')
-  for (const name of ['Experts', 'Live review', 'Plan', 'Sources', 'Log']) {
-    await user.click(tour.getByRole('button', { name: 'Next' }))
-    expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) }).getAttribute('aria-selected')).toBe('true')
-    expect(container.querySelector('.panel')?.classList.contains('toured')).toBe(true)
-  }
-  // back is a step back, tab and all
-  await user.click(tour.getByRole('button', { name: 'Back' }))
-  expect(screen.getByRole('tab', { name: 'Sources' }).getAttribute('aria-selected')).toBe('true')
-  await user.click(tour.getByRole('button', { name: 'Next' }))
+  expect(marked().map(name => name?.replace(/\d.*$/, '').trim())).toEqual(['Log'])
+  await user.click(screen.getByRole('tab', { name: /^Log/ }))
+  expect((await steps.findByRole('status')).textContent).toBe('The log is open.')
+  await user.click(steps.getByRole('button', { name: 'Next' }))
 
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  expect(marked()).toEqual(['Export…', 'Disclosure…'])
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  tour.getByText('Step 12 of 12')
+  steps = await card('Write the disclosure')
+  expect(marked()).toEqual(['Disclosure…'])
+  expect(steps.queryByRole('status')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  await user.click(within(await screen.findByRole('dialog', { name: 'Disclosure of AI use' })).getByRole('button', { name: /Close|Cancel/ }))
+  steps = await card('Write the disclosure')
+  expect(steps.getByRole('status').textContent).toBe('You have seen your disclosure.')
+
+  // the rest is shown: each step opens the tab it speaks about, and Back is a step back, tab and all
+  for (const name of ['Experts', 'Live review', 'Plan', 'Sources']) {
+    await user.click(screen.getByRole('dialog').querySelector<HTMLButtonElement>('button.primary')!)
+    steps = await card(name)
+    expect(screen.getByRole('tab', { name: new RegExp(`^${name}`) }).getAttribute('aria-selected')).toBe('true')
+    expect(container.querySelector('.panel')?.classList.contains('pointed-at')).toBe(true)
+    expect(names(steps).slice(-2)).toEqual(['Back', 'Next'])
+  }
+  await user.click(steps.getByRole('button', { name: 'Back' }))
+  expect(screen.getByRole('tab', { name: /^Plan/ }).getAttribute('aria-selected')).toBe('true')
+  await user.click((await card('Plan')).getByRole('button', { name: 'Next' }))
+  await user.click((await card('Sources')).getByRole('button', { name: 'Next' }))
+  steps = await card('Export')
+  expect(marked()).toEqual(['Export…'])
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+  steps = await card('Around the edges')
+  steps.getByText('Step 15 of 15')
+  expect(steps.queryByRole('button', { name: 'End the first steps' })).toBeNull()
   expect(calls.support).toEqual([])
-  await user.click(tour.getByRole('button', { name: 'Done' }))
+  await user.click(steps.getByRole('button', { name: 'Done' }))
   expect(calls.support).toEqual(['tour'])
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(marked()).toEqual([])
 })
 
-test('at the very first start the tour comes before the set-up, offers it, and skipping the tour leads to it', async () => {
+test('without an AI the first steps say which step needs one and offer the set-up, every step can be skipped, and ending them early at the first start leads to the set-up', async () => {
   const user = userEvent.setup()
-  const { api, calls } = standIn({ isReady: false, settings: { isFirstRun: true, hasKey: false, showTour: true, openAtStart: null } })
-  render(<App api={api} makeEditor={plainEditor} />)
-  const tour = within(await screen.findByRole('dialog', { name: 'You write, the AI reads' }))
-  expect(screen.queryByRole('dialog', { name: 'Set up the AI' })).toBeNull()
-
-  // no document is open: the tour says so where it speaks about parts that are not there
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  tour.getByRole('button', { name: 'Set up the AI…' })
-  expect(tour.queryByRole('note')).toBeNull()
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  await user.click(tour.getByRole('button', { name: 'Next' }))
-  expect(tour.getByRole('note').textContent).toBe('Open a document to see this part of the window.')
-
-  await user.click(tour.getByRole('button', { name: 'Skip the tour' }))
-  expect(calls.support).toEqual(['tour'])
-  expect(screen.queryByRole('dialog', { name: 'Write' })).toBeNull()
-  await screen.findByRole('dialog', { name: 'Set up the AI' })
-})
-
-test('the tour can be seen again: from the first page, and from About in the settings', async () => {
-  const user = userEvent.setup()
-  const { api } = standIn()
+  const { api, calls } = standIn({ isReady: false, settings: { isFirstRun: true, hasKey: false, showTour: true } })
   render(<App api={api} makeEditor={plainEditor} />)
   await documentOpened()
-  expect(screen.queryByRole('dialog')).toBeNull() // seen before: it does not start by itself
-  await user.click(screen.getByRole('button', { name: 'Settings…' }))
-  const settings = within(await screen.findByRole('dialog', { name: 'Settings' }))
-  await user.click(settings.getByRole('tab', { name: 'About' }))
-  await user.click(settings.getByRole('button', { name: 'Show the tour' }))
-  expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
-  screen.getByRole('dialog', { name: 'You write, the AI reads' })
-  // Escape closes it
+  const card = async (title: string) => within(await screen.findByRole('dialog', { name: title }))
+  await user.click((await card('Your first text with QuesKat')).getByRole('button', { name: 'Start' }))
+
+  // a document is open already: that step is done, and the text that is there is counted
+  let steps = await card('Begin a document')
+  expect(steps.getByRole('status').textContent).toBe('A document is open.')
+  await user.click(steps.getByRole('button', { name: 'Next' }))
+  steps = await card('Write')
+  steps.getByText('7 of 40 words')
+  await user.click(steps.getByRole('button', { name: 'Skip this step' }))
+  await user.click((await card('Save')).getByRole('button', { name: 'Next' }))
+  steps = await card('Connect your AI')
+  steps.getByRole('button', { name: 'Set up the AI…' })
+  expect(steps.queryByRole('note')).toBeNull()
+  await user.click(steps.getByRole('button', { name: 'Skip this step' }))
+
+  steps = await card('Ask about your text')
+  expect(steps.getByRole('note').textContent).toBe('This step needs the AI. Set it up, or skip the step.')
+  steps.getByRole('button', { name: 'Set up the AI…' })
+  await user.click(steps.getByRole('button', { name: 'Skip this step' }))
+  steps = await card('Say what became of it')
+  expect(steps.getByRole('note').textContent).toBe('There is no answer yet: ask first, in the step before, or skip this one.')
+  expect(steps.queryByRole('button', { name: 'Set up the AI…' })).toBeNull()
+  await user.click(steps.getByRole('button', { name: 'Skip this step' }))
+  // the log is there without an answer too
+  steps = await card('Look at the log')
+  expect(steps.queryByRole('note')).toBeNull()
+
+  expect(screen.queryByRole('dialog', { name: 'Set up the AI' })).toBeNull()
+  await user.click(steps.getByRole('button', { name: 'End the first steps' }))
+  expect(calls.support).toEqual(['tour'])
+  expect(calls.asked).toEqual([])
+  await screen.findByRole('dialog', { name: 'Set up the AI' })
+  expect(screen.queryByRole('dialog', { name: 'Look at the log' })).toBeNull()
+})
+
+test('the first steps are found again on the start page and under About, tick at once what is done already, and say what a step lacks while no document is open', async () => {
+  const user = userEvent.setup()
+  const { api, calls } = standIn()
+  render(<App api={api} makeEditor={plainEditor} />)
+  await documentOpened()
+  expect(screen.queryByRole('dialog')).toBeNull() // seen before: they do not begin by themselves
+  const card = async (title: string) => within(await screen.findByRole('dialog', { name: title }))
+  const fromAbout = async () => {
+    await user.click(screen.getByRole('button', { name: 'Settings…' }))
+    const settings = within(await screen.findByRole('dialog', { name: 'Settings' }))
+    await user.click(settings.getByRole('tab', { name: 'About' }))
+    await user.click(settings.getByRole('button', { name: 'Begin the first steps' }))
+    expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull()
+    return card('Your first text with QuesKat')
+  }
+  // Escape ends them
+  await fromAbout()
   await user.keyboard('{Escape}')
   expect(screen.queryByRole('dialog')).toBeNull()
+  expect(calls.support).toEqual(['tour'])
+
+  // a disclosure looked at before they began is not this round's
+  await user.click(screen.getByRole('button', { name: 'Disclosure…' }))
+  await user.click(within(await screen.findByRole('dialog', { name: 'Disclosure of AI use' })).getByRole('button', { name: /Close|Cancel/ }))
+  await user.click((await fromAbout()).getByRole('button', { name: 'Start' }))
+  for (const [title, done] of [['Begin a document', 'A document is open.'], ['Write', null], ['Save', 'Nothing is unsaved.'], ['Connect your AI', 'The AI is set up.'], ['Ask about your text', null], ['Say what became of it', null], ['Look at the log', null], ['Write the disclosure', null]] as const) {
+    const steps = await card(title)
+    expect([title, steps.queryByRole('status')?.textContent ?? null]).toEqual([title, done])
+    await user.click(steps.getByRole('button', { name: done === null ? 'Skip this step' : 'Next' }))
+  }
+  await card('Experts')
 
   const fresh = standIn({ settings: { openAtStart: null } })
   render(<App api={fresh.api} makeEditor={plainEditor} />)
-  await user.click(await screen.findByRole('button', { name: 'Take the tour' }))
-  screen.getByRole('dialog', { name: 'You write, the AI reads' })
+  await user.click(await screen.findByRole('button', { name: 'First steps' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Your first text with QuesKat' })).getByRole('button', { name: 'Start' }))
+  await user.click(within(screen.getByRole('dialog', { name: 'Begin a document' })).getByRole('button', { name: 'Skip this step' }))
+  expect(within(screen.getByRole('dialog', { name: 'Write' })).getByRole('note').textContent).toBe('This step needs an open document.')
 })
 
 test('usage figures are asked for once, nothing is ticked, and only what was ticked is agreed to', async () => {
@@ -3395,21 +3517,21 @@ test('at the first start the terms are shown before anything else, and the edito
   await waitFor(() => expect(calls.updates).toEqual(['start']))
 })
 
-test('at a first start the question about usage figures follows the terms at once, and the tour and setting up the AI wait for the answer', async () => {
+test('at a first start the question about usage figures follows the terms at once, and the first steps and setting up the AI wait for the answer', async () => {
   const user = userEvent.setup()
   const due = { terms: { isDue: true, isChange: false, version: '2026-12-11' }, usage: { isAvailable: true, isAsked: false, installation: null } }
-  // a new author with the tour ahead
+  // a new author with the first steps ahead
   const toured = standIn({ isReady: false, settings: { ...due, isFirstRun: true, showTour: true } })
   const first = render(<App api={toured.api} makeEditor={plainEditor} />)
   await user.click(await screen.findByRole('checkbox', { name: /I have read the terms of use/ }))
   await user.click(screen.getByRole('button', { name: 'Agree and go on' }))
   const question = within(await screen.findByRole('dialog', { name: 'May the editor say that it is used?' }))
   expect(screen.getAllByRole('dialog')).toHaveLength(1)
-  expect(screen.queryByRole('dialog', { name: 'You write, the AI reads' })).toBeNull()
+  expect(screen.queryByRole('dialog', { name: 'Your first text with QuesKat' })).toBeNull()
   await user.click(question.getByRole('button', { name: 'Send nothing' }))
   await waitFor(() => expect(toured.calls.usage).toEqual([[false, false, false]]))
-  // only now the tour begins
-  expect(await screen.findByRole('dialog', { name: 'You write, the AI reads' })).toBeTruthy()
+  // only now the first steps begin
+  expect(await screen.findByRole('dialog', { name: 'Your first text with QuesKat' })).toBeTruthy()
   first.unmount()
 
   // a new author without a tour: setting up the AI waited too

@@ -8,7 +8,7 @@ export const app = {
   openFile: 'Open a document…',
   notSetUp: (link: ReactNode) => <>The AI is not set up yet. {link}</>,
   setItUp: 'Set it up',
-  takeTour: 'Take the tour',
+  firstSteps: 'First steps',
 
   // the top bar
   open: 'Open…',
