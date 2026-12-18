@@ -13,6 +13,7 @@ to a new heading with its version and date; the release workflow does that (see 
 
 ## On `dev`, in no release
 
+- - The notes on the branches say that `dev` holds the first steps and the named providers beyond alpha 0.3.4.
 - First steps: the tour of twelve cards that only described the window is replaced by a lesson to do. The author begins a document, writes a short text of their own, saves it, connects their AI, asks for feedback, says what became of it, looks at the log and opens the disclosure; each step is ticked once the editor sees it done, and the last six show the parts not practised (experts, live review, plan, sources, export, the edges). Every step can be skipped, a step that needs a document or the AI says so, and the card says where the text goes before the one step that sends it. It begins by itself for a new author; whoever has seen the tour finds it on the start page and in Settings under About.
 - Setting up the AI: under "Another provider" the names OpenAI, Google Gemini, Mistral and OpenRouter fill in that provider's address, so that it need not be looked up and typed. The key and the model are still the author's to give; "Test the connection" lists the models.
 - For developers: the notes on the branches name alpha 0.3.4 and `0.3.5-dev`.
